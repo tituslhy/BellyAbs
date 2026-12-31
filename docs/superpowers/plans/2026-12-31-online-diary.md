@@ -82,6 +82,7 @@ export type Cloud = {
   signIn(email: string, password: string): Promise<SignInResult>
   signOut(): Promise<void>
   owner(): Promise<string> // user ID; throws SignInNeeded or OfflineError
+  savedOwner(): string | undefined // who is signed in on this device, without asking the server
   read(): Promise<Diary>
   saveMeal(entry: Entry, favouriteId?: string): Promise<void>
   removeEntry(id: string): Promise<void>
@@ -90,7 +91,7 @@ export type Cloud = {
   addMissing(diary: Diary): Promise<Added>
 }
 export type Added = { entries: number; favourites: number; skipped: string[] } // skipped: names
-export function createCloud(client: SupabaseClient, timeoutMs = 8000): Cloud
+export function createCloud(client: SupabaseClient, storage: Pick<Storage, 'getItem' | 'removeItem'>, timeoutMs = 8000): Cloud
 ```
 
 - [ ] Write failing tests with a fake client:
@@ -153,12 +154,12 @@ export function createCloud(client: SupabaseClient, timeoutMs = 8000): Cloud
 
 - [ ] Write failing tests:
   - Three meals and one favourite move once. A second run returns `null`.
-  - A failure halfway leaves no marker, and the next run finishes without duplicates.
+  - A failure halfway doesn't count as done, and the next run finishes without duplicates.
   - Online preferences and an online version of the same meal are kept.
-  - One refused meal: the rest move, its name is returned and no marker is written.
-  - After a move to account A, signing in as B moves nothing.
+  - One refused meal: the rest move and its name is returned once. It isn't retried, because retrying could bring back meals deleted since. It stays in the browser.
+  - Once a move to account A has started, signing in as B moves nothing.
   - The `bellyabs` database is identical before and after.
-- [ ] Implement it with a `bellyabs.moved` marker holding the owner's ID, written only after everything succeeds. Run it whenever the app opens signed in without the marker, before the first read. Show “Moved 3 meals and 1 favourite from this browser.” A failed move shows Try again and doesn't block the diary. Skipped meals are named.
+- [ ] Implement it with a `bellyabs.moved` marker holding the owner's ID and whether the move is done. Run it whenever the app opens signed in and the move isn't done, before the first read. Show “Moved 3 meals and 1 favourite from this browser.” A failed move shows Try again and doesn't block the diary. Skipped meals are named.
 - [ ] Run all checks, then commit.
 
 ### 6. Restore from a backup — Astra

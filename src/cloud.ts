@@ -20,6 +20,7 @@ export type Cloud = {
   signIn(email: string, password: string): Promise<SignInResult>
   signOut(): Promise<void>
   owner(): Promise<string> // user ID; throws SignInNeeded or OfflineError
+  savedOwner(): string | undefined // who is signed in on this device, without asking the server
   read(): Promise<Diary>
   saveMeal(entry: Entry, favouriteId?: string): Promise<void>
   removeEntry(id: string): Promise<void>
@@ -28,6 +29,7 @@ export type Cloud = {
   addMissing(diary: Diary): Promise<Added>
 }
 
+export const SESSION_KEY = 'bellyabs.session'
 const PAGE = 500
 const BATCH = 100
 
@@ -45,7 +47,13 @@ function unwrapReply<T>({ data, error, status }: Reply<T>): T {
   throw new Error(error.message)
 }
 
-export function createCloud(client: SupabaseClient, timeoutMs = 8000): Cloud {
+/** `storage` is where the client keeps the login, under SESSION_KEY. */
+export function createCloud(
+  client: SupabaseClient,
+  storage: Pick<Storage, 'getItem' | 'removeItem'>,
+  timeoutMs = 8000,
+): Cloud {
+  let signedOut = false
   // Login calls can't be cancelled, so stop waiting for them instead.
   const inTime = <T>(work: Promise<T>): Promise<T> => {
     let timer: ReturnType<typeof setTimeout>
@@ -57,6 +65,7 @@ export function createCloud(client: SupabaseClient, timeoutMs = 8000): Cloud {
   const signal = () => AbortSignal.timeout(timeoutMs)
 
   async function owner(): Promise<string> {
+    if (signedOut) throw new SignInNeeded()
     const { data, error } = await inTime(client.auth.getSession())
     if (error?.name === 'AuthRetryableFetchError') throw new OfflineError()
     if (!data.session) throw new SignInNeeded()
@@ -115,7 +124,10 @@ export function createCloud(client: SupabaseClient, timeoutMs = 8000): Cloud {
         const { error } = await inTime(
           client.auth.signInWithPassword({ email: email.trim().toLowerCase(), password }),
         )
-        if (!error) return 'ok'
+        if (!error) {
+          signedOut = false
+          return 'ok'
+        }
         if (error.name === 'AuthRetryableFetchError') return 'offline'
         if (error.code === 'invalid_credentials') return 'wrong'
         return error.status === 429 ? 'wait' : 'error'
@@ -124,10 +136,21 @@ export function createCloud(client: SupabaseClient, timeoutMs = 8000): Cloud {
       }
     },
     async signOut() {
-      // The login is forgotten here first. Telling the server is a courtesy that may fail offline.
+      signedOut = true
+      // Telling the server may fail offline. The client may also be stuck renewing an old login, so
+      // forget it here whatever happens. Its own sign-out still runs once it is free.
       await inTime(client.auth.signOut({ scope: 'local' })).catch(() => {})
+      storage.removeItem(SESSION_KEY)
     },
     owner,
+    savedOwner() {
+      if (signedOut) return undefined
+      try {
+        return JSON.parse(storage.getItem(SESSION_KEY) ?? 'null')?.user?.id
+      } catch {
+        return undefined
+      }
+    },
     async read() {
       await owner()
       const [entries, favourites, preferences] = await Promise.all([

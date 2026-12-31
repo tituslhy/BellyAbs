@@ -24,11 +24,11 @@ export const readCopy = () => withCopy((db) => db.get('copy', 'latest'))
 export const writeCopy = (copy: DeviceCopy) => withCopy((db) => db.put('copy', copy, 'latest'))
 export const clearCopy = () => withCopy((db) => db.clear('copy'))
 
-/** Applies a change that is already saved online. Does nothing when there is no copy yet. */
-export const changeCopy = (change: (diary: Diary) => Diary) =>
+/** Applies a change that is already saved online. Does nothing when this person has no copy yet. */
+export const changeCopy = (owner: string | undefined, change: (diary: Diary) => Diary) =>
   withCopy(async (db) => {
     const tx = db.transaction('copy', 'readwrite')
     const copy = await tx.store.get('latest')
-    if (copy) await tx.store.put({ ...copy, diary: change(copy.diary) }, 'latest')
+    if (copy && copy.owner === owner) await tx.store.put({ ...copy, diary: change(copy.diary) }, 'latest')
     await tx.done
   })

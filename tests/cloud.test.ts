@@ -20,7 +20,7 @@ beforeEach(async () => {
   server = new FakeSupabase()
   server.addPerson('person-a', 'mei@example.com', 'soup')
   storage = memoryStorage()
-  cloud = createCloud(server.client(storage), 50)
+  cloud = createCloud(server.client(storage), storage, 50)
   assert.equal(await cloud.signIn(' Mei@Example.com ', 'soup'), 'ok')
   server.requests = []
 })
@@ -68,7 +68,7 @@ test('an ended login asks for sign-in, but only once the server has said so', as
   server.mode = 'offline'
   await assert.rejects(cloud.owner(), OfflineError)
   server.mode = 'online'
-  cloud = createCloud(server.client(storage), 1000) // the app is opened again
+  cloud = createCloud(server.client(storage), storage, 1000) // the app is opened again
   assert.equal(await cloud.owner(), 'person-a')
 
   server.people.delete('person-a')
@@ -76,6 +76,30 @@ test('an ended login asks for sign-in, but only once the server has said so', as
   await cloud.signOut()
   await assert.rejects(cloud.owner(), SignInNeeded)
   await assert.rejects(cloud.saveMeal(meal('1')), SignInNeeded)
+})
+
+test('signing out forgets the login on this device even when nothing answers', async () => {
+  assert.equal(cloud.savedOwner(), 'person-a')
+  server.mode = 'hanging'
+  await cloud.signOut()
+  assert.equal(storage.getItem('bellyabs.session'), null)
+  assert.equal(cloud.savedOwner(), undefined)
+
+  // An expired login is still being renewed when the person signs out.
+  server.mode = 'online'
+  await cloud.signIn('mei@example.com', 'soup')
+  storage.setItem('bellyabs.session', JSON.stringify(server.session('person-a', -10)))
+  server.mode = 'hanging'
+  const renewing = cloud.owner().catch(() => {})
+  await cloud.signOut()
+  await renewing
+  assert.equal(storage.getItem('bellyabs.session'), null)
+  await assert.rejects(cloud.owner(), SignInNeeded)
+
+  // The renewal finally goes through, and the login still doesn't come back.
+  server.mode = 'online'
+  await new Promise((resolve) => setTimeout(resolve, 5000))
+  assert.equal(storage.getItem('bellyabs.session'), null)
 })
 
 test('saving, changing and removing a meal and its favourite', async () => {

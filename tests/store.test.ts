@@ -16,7 +16,8 @@ import {
   signOut,
   useCloud,
 } from '../src/store'
-import { FakeSupabase } from './fake-supabase'
+import { readCopy, writeCopy } from '../src/device-copy'
+import { FakeSupabase, memoryStorage } from './fake-supabase'
 
 const drink: Entry = {
   ...blankEntry('2028-01-28'),
@@ -31,13 +32,15 @@ const drink: Entry = {
 const preferences = { name: 'Mina', birthday: '01-28', quiet: true }
 const empty = { entries: [], favourites: [], preferences: { name: '', birthday: '', quiet: false } }
 let server: FakeSupabase
+let storage: ReturnType<typeof memoryStorage>
 
 beforeEach(async () => {
   globalThis.indexedDB = new IDBFactory()
   server = new FakeSupabase()
   server.addPerson('person-a', 'mei@example.com', 'soup')
   server.addPerson('person-b', 'ravi@example.com', 'laksa')
-  useCloud(createCloud(server.client(), 100))
+  storage = memoryStorage()
+  useCloud(createCloud(server.client(storage), storage, 100))
   assert.equal(await signIn('mei@example.com', 'soup'), 'ok')
 })
 const names = async () => (await readDiary()).entries.map((e) => e.name)
@@ -191,6 +194,31 @@ test('signing out, even offline, removes the copy and the login', async () => {
   await assert.rejects(readDiary(), SignInNeeded)
   server.mode = 'online'
   await assert.rejects(readDiary(), SignInNeeded)
+})
+
+test('a refresh that starts while signing out cannot leave a copy behind', async () => {
+  await putEntry(drink, false)
+  await readDiary()
+  await Promise.all([signOut(), readDiary().catch(() => {}), readDiary().catch(() => {})])
+  assert.equal(await readCopy(), undefined)
+})
+
+test('a sign-out in another tab stops this tab from saving a copy', async () => {
+  server.intercept = (_, path) => {
+    if (path.includes('/preferences')) storage.removeItem('bellyabs.session')
+    return undefined
+  }
+  await readDiary().catch(() => {})
+  assert.equal(await readCopy(), undefined)
+})
+
+test('a copy that belongs to someone else is never shown or changed', async () => {
+  const theirs = { owner: 'person-b', savedAt: '2028-01-28T00:00:00Z', diary: { ...empty, entries: [drink] } }
+  await writeCopy(theirs)
+  await putEntry({ ...drink, id: 'drink-2' }, false)
+  assert.deepEqual(await readCopy(), theirs)
+  server.mode = 'offline'
+  await assert.rejects(readDiary(), OfflineError)
 })
 
 test('someone else signing in never sees the previous diary', async () => {

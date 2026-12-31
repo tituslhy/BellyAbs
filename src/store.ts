@@ -1,7 +1,8 @@
 // The one place the app reads and saves the diary. It lives online, with a view-only copy on this device.
-import { OfflineError, type Cloud, type SignInResult } from './cloud'
+import { OfflineError, type Added, type Cloud, type SignInResult } from './cloud'
 import { changeCopy, clearCopy, readCopy, writeCopy } from './device-copy'
 import type { Diary, Entry, Preferences } from './diary'
+import { moveIn } from './move-in'
 
 let cloud: Cloud
 export function useCloud(connection: Cloud): void {
@@ -14,30 +15,34 @@ let changes = 0
 /** The copy is a convenience. A full disk must never make a meal that was saved online look unsaved. */
 async function updateCopy(change: (diary: Diary) => Diary): Promise<void> {
   changes++
-  await changeCopy(change).catch(() => {})
+  await changeCopy(cloud.savedOwner(), change).catch(() => {})
 }
 
 export async function signIn(email: string, password: string): Promise<SignInResult> {
   const result = await cloud.signIn(email, password)
   if (result === 'ok') {
     changes++
-    const owner = await cloud.owner().catch(() => undefined)
-    if ((await readCopy())?.owner !== owner) await clearCopy()
+    if ((await readCopy())?.owner !== cloud.savedOwner()) await clearCopy()
   }
   return result
 }
 
 export async function signOut(): Promise<void> {
-  changes++
-  await clearCopy()
   await cloud.signOut()
+  changes++ // after the login is gone, so no read that starts now can bring the copy back
+  await clearCopy()
+}
+
+/** Copies the old browser diary online, once. Returns null when there is nothing to do. */
+export function moveBrowserDiary(): Promise<Added | null> {
+  return moveIn(cloud, localStorage)
 }
 
 /** `copySavedAt` is there only when this is the device copy, which can be viewed but not changed. */
 export async function readDiary(): Promise<Diary & { copySavedAt?: string }> {
   const fromCopy = async () => {
     const copy = await readCopy().catch(() => undefined)
-    return copy && { ...copy.diary, copySavedAt: copy.savedAt }
+    if (copy && copy.owner === cloud.savedOwner()) return { ...copy.diary, copySavedAt: copy.savedAt }
   }
   // Renewing a login can take a while to give up, so don't try when the device knows it is offline.
   if (globalThis.navigator?.onLine === false) {
@@ -48,7 +53,7 @@ export async function readDiary(): Promise<Diary & { copySavedAt?: string }> {
   try {
     const owner = await cloud.owner()
     const diary = await cloud.read()
-    if (before === changes) {
+    if (before === changes && owner === cloud.savedOwner()) {
       await writeCopy({ owner, savedAt: new Date().toISOString(), diary }).catch(() => {})
     }
     return diary
