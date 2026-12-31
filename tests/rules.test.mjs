@@ -26,7 +26,7 @@ before(async () => {
   const folder = new URL('../supabase/migrations/', import.meta.url)
   for (const file of (await readdir(folder)).sort()) await db.exec(await readFile(new URL(file, folder), 'utf8'))
 })
-beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences'))
+beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences, public.bao_lines'))
 
 /** Runs one statement as a signed-in person, or as a signed-out visitor when who is null. */
 const as = (who, sql, params = []) =>
@@ -104,4 +104,47 @@ test('broken meals are refused', async () => {
   for (const entry of broken) await assert.rejects(save(A, entry), JSON.stringify(entry).slice(0, 80))
   await assert.rejects(as(A, "insert into public.entries (id, details) values ('other', $1::jsonb)", [JSON.stringify(meal())]))
   assert.equal(await count('entries'), 0)
+})
+
+const leave = (who, line, day = '2028-01-28') =>
+  as(who, 'insert into public.bao_lines (day, line) values ($1, $2)', [day, line])
+
+test('bao_lines: a person can add, read, change and delete their own', async () => {
+  await leave(A, 'Soup day!')
+  assert.equal((await as(A, "update public.bao_lines set line = 'Kopi first.'")).affectedRows, 1)
+  assert.deepEqual((await as(A, 'select day, line from public.bao_lines')).rows, [{ day: '2028-01-28', line: 'Kopi first.' }])
+  assert.equal((await as(A, 'delete from public.bao_lines')).affectedRows, 1)
+})
+
+test("bao_lines: someone else can't read, change, delete or add as them", async () => {
+  await leave(A, 'Soup day!')
+  assert.equal((await as(B, 'select * from public.bao_lines')).rows.length, 0)
+  assert.equal((await as(B, "update public.bao_lines set line = 'x'")).affectedRows, 0)
+  assert.equal((await as(B, 'delete from public.bao_lines')).affectedRows, 0)
+  await assert.rejects(
+    as(B, `insert into public.bao_lines (user_id, day, line) values ('${A}', '2028-01-29', 'x')`),
+    /row-level security/,
+  )
+  await leave(B, 'Mine')
+  await assert.rejects(as(B, `update public.bao_lines set user_id = '${A}', day = '2028-01-30'`), /row-level security/)
+  assert.equal(await count('bao_lines'), 2)
+})
+
+test('bao_lines: a signed-out visitor gets nothing', async () => {
+  for (const sql of ['select * from public.bao_lines', 'delete from public.bao_lines', "update public.bao_lines set line = 'x'"])
+    await assert.rejects(as(null, sql), /permission denied/)
+  await assert.rejects(leave(null, 'x'), /permission denied/)
+})
+
+test('bao_lines: one line a day, of 1 to 160 characters', async () => {
+  await leave(A, '🥟'.repeat(160))
+  await assert.rejects(leave(A, 'Another'), /duplicate key/)
+  await as(
+    A,
+    `insert into public.bao_lines (day, line) values ('2028-01-28', 'Newer') on conflict (user_id, day) do update set line = excluded.line`,
+  )
+  assert.deepEqual((await as(A, 'select line from public.bao_lines')).rows, [{ line: 'Newer' }])
+  await assert.rejects(leave(A, '', '2028-01-29'), /check constraint/)
+  await assert.rejects(leave(A, 'x'.repeat(161), '2028-01-29'), /check constraint/)
+  await assert.rejects(leave(A, 'x', '29 Jan 2028'), /check constraint/)
 })
