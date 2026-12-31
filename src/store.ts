@@ -2,7 +2,7 @@
 import { OfflineError, SignInNeeded, type Added, type Cloud, type SignInResult } from './cloud'
 import { changeCopy, clearCopy, readCopy, writeCopy } from './device-copy'
 import type { Diary, Entry, Preferences } from './diary'
-import { moveIn } from './move-in'
+import { moveIn, noteRemoved } from './move-in'
 
 let cloud: Cloud
 export function useCloud(connection: Cloud): void {
@@ -20,7 +20,9 @@ export async function signIn(email: string, password: string): Promise<SignInRes
   if (result === 'ok') {
     changes++
     shownTo = cloud.savedOwner()
-    if ((await readCopy())?.owner !== cloud.savedOwner()) await clearCopy()
+    // The login worked, even in a browser that can't keep a copy. A copy is only ever shown to its owner.
+    const copy = await readCopy().catch(() => undefined)
+    if (copy?.owner !== shownTo) await clearCopy().catch(() => {})
   }
   return result
 }
@@ -32,9 +34,19 @@ export async function signOut(): Promise<void> {
   await clearCopy()
 }
 
+let moving: Promise<unknown> = Promise.resolve()
+
 /** Copies the old browser diary online, once. Returns null when there is nothing to do. */
 export function moveBrowserDiary(): Promise<Added | null> {
-  return moveIn(cloud, localStorage)
+  const move = moveIn(cloud, localStorage)
+  moving = move.catch(() => {})
+  return move
+}
+
+/** An unfinished move must not bring back what is deleted now. */
+async function keepRemoved(id: string, owner: string): Promise<void> {
+  await moving
+  noteRemoved(localStorage, id, owner)
 }
 
 /** `copySavedAt` is there only when this is the device copy, which can be viewed but not changed. */
@@ -71,10 +83,10 @@ export async function readDiary(): Promise<Diary & { copySavedAt?: string }> {
 const without = (list: Entry[], id: string) => list.filter((item) => item.id !== id)
 
 /** Saves online, then updates the copy, but only for the person whose diary is on screen. */
-async function save(online: () => Promise<void>, change: (diary: Diary) => Diary): Promise<void> {
+async function save(online: (owner: string) => Promise<void>, change: (diary: Diary) => Diary): Promise<void> {
   const owner = cloud.savedOwner()
   if (!owner || owner !== shownTo) throw new SignInNeeded()
-  await online()
+  await online(owner)
   changes++
   // The copy is a convenience. A full disk must never make a meal that was saved online look unsaved.
   await changeCopy(owner, change).catch(() => {})
@@ -83,7 +95,7 @@ async function save(online: () => Promise<void>, change: (diary: Diary) => Diary
 export async function putEntry(entry: Entry, favourite: boolean): Promise<void> {
   const id = favourite ? entry.name.trim().replace(/\s+/g, ' ').toLowerCase() : undefined
   await save(
-    () => cloud.saveMeal(entry, id),
+    (owner) => cloud.saveMeal(entry, id, owner),
     (diary) => ({
       ...diary,
       entries: [...without(diary.entries, entry.id), entry],
@@ -94,21 +106,27 @@ export async function putEntry(entry: Entry, favourite: boolean): Promise<void> 
 
 export async function removeEntry(id: string): Promise<void> {
   await save(
-    () => cloud.removeEntry(id),
+    async (owner) => {
+      await keepRemoved(id, owner)
+      await cloud.removeEntry(id, owner)
+    },
     (diary) => ({ ...diary, entries: without(diary.entries, id) }),
   )
 }
 
 export async function removeFavourite(id: string): Promise<void> {
   await save(
-    () => cloud.removeFavourite(id),
+    async (owner) => {
+      await keepRemoved(id, owner)
+      await cloud.removeFavourite(id, owner)
+    },
     (diary) => ({ ...diary, favourites: without(diary.favourites, id) }),
   )
 }
 
 export async function putPreferences(preferences: Preferences): Promise<void> {
   await save(
-    () => cloud.savePreferences(preferences),
+    (owner) => cloud.savePreferences(preferences, owner),
     (diary) => ({ ...diary, preferences }),
   )
 }

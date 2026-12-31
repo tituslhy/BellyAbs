@@ -221,6 +221,7 @@ export function EntryForm({ initial, editing, favourites, viewOnly, onSignIn, on
             required
             pattern=".*\S.*"
             title="Enter a food or drink name"
+            maxLength={200} // the most the online diary takes for a favourite
             placeholder="e.g. chicken rice, extra egg, $6.80"
             value={draft.name}
             onChange={(event) => {
@@ -350,6 +351,7 @@ export function EntryForm({ initial, editing, favourites, viewOnly, onSignIn, on
               Source
               <input
                 placeholder="e.g. Package label"
+                maxLength={300}
                 value={draft.source}
                 onChange={(event) => {overrides.current.add('source');setDraft({ ...draft, source: event.target.value })}}
               />
@@ -358,6 +360,7 @@ export function EntryForm({ initial, editing, favourites, viewOnly, onSignIn, on
               Notes
               <textarea
                 rows={2}
+                maxLength={1500}
                 value={draft.note}
                 onChange={(event) => setDraft({ ...draft, note: event.target.value })}
               />

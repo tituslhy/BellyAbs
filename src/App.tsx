@@ -54,13 +54,16 @@ function Navigation({ page, go, add, viewOnly }: {
 function Sheet({
   panel,
   close,
+  saving,
   children,
 }: {
   panel: Panel
   close?: () => void
+  saving: boolean // stay open, so a failed save is seen
   children: React.ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const dismiss = saving ? undefined : close
   useEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
@@ -70,15 +73,17 @@ function Sheet({
     <dialog
       ref={ref}
       aria-labelledby="sheet-title"
-      onCancel={(event) => close ? close() : event.preventDefault()}
+      onCancel={(event) => dismiss ? dismiss() : event.preventDefault()}
+      // Browsers close a dialog on a second Escape whatever the page says.
+      onClose={(event) => dismiss ? dismiss() : event.currentTarget.showModal()}
       onClick={(e) => {
-        if (e.target === e.currentTarget) close?.()
+        if (e.target === e.currentTarget) dismiss?.()
       }}
     >
       <div>
         <header className="sheet-header">
           <h2 id="sheet-title">{panel.title}</h2>
-          {close && <button aria-label="Close" onClick={close}><X /></button>}
+          {close && <button aria-label="Close" disabled={saving} onClick={close}><X /></button>}
         </header>
         {children}
       </div>
@@ -136,6 +141,15 @@ export function App() {
   const [offlineError, setOfflineError] = useState(false)
   const day = selected || today
   const viewOnly = !!diary?.copySavedAt
+  const [saving, setSaving] = useState(false)
+  async function holdOpen(write: () => Promise<void>) {
+    setSaving(true)
+    try {
+      await write()
+    } finally {
+      setSaving(false)
+    }
+  }
   // A new login gets its own sequence. Neither late reads nor late writes can reopen a session.
   const session = useRef<{ revision: number; move?: Promise<void> } | null>({ revision: 0 })
   const [moved, setMoved] = useState<Added | 'waiting'>()
@@ -435,7 +449,7 @@ export function App() {
     <>
       {content}
       {panel && (
-        <Sheet panel={panel} close={diary ? close : undefined}>
+        <Sheet panel={panel} close={diary ? close : undefined} saving={saving}>
           {status}
           {'entry' in panel && (
             <EntryForm
@@ -445,7 +459,7 @@ export function App() {
               viewOnly={viewOnly}
               onSignIn={!diary ? close : undefined}
               onSave={(entry, favourite) => change(
-                () => putEntry(entry, favourite),
+                () => holdOpen(() => putEntry(entry, favourite)),
                 current => ({
                   ...current,
                   entries: [...current.entries.filter(e => e.id !== entry.id), entry].sort(newestFirst),
@@ -456,7 +470,7 @@ export function App() {
                 },
               )}
               onDelete={() => change(
-                () => removeEntry(panel.entry.id),
+                () => holdOpen(() => removeEntry(panel.entry.id)),
                 current => ({
                   ...current,
                   entries: current.entries.filter(e => e.id !== panel.entry.id),

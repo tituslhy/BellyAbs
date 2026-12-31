@@ -22,11 +22,12 @@ export type Cloud = {
   owner(): Promise<string> // user ID; throws SignInNeeded or OfflineError
   savedOwner(): string | undefined // who is signed in on this device, without asking the server
   read(): Promise<Diary>
-  saveMeal(entry: Entry, favouriteId?: string): Promise<void>
-  removeEntry(id: string): Promise<void>
-  removeFavourite(id: string): Promise<void>
-  savePreferences(prefs: Preferences): Promise<void>
-  addMissing(diary: Diary, owner: string): Promise<Added> // refused unless owner is still signed in
+  // With an owner, a change is refused unless that person is still the one signed in.
+  saveMeal(entry: Entry, favouriteId?: string, owner?: string): Promise<void>
+  removeEntry(id: string, owner?: string): Promise<void>
+  removeFavourite(id: string, owner?: string): Promise<void>
+  savePreferences(prefs: Preferences, owner?: string): Promise<void>
+  addMissing(diary: Diary, owner: string): Promise<Added>
 }
 
 export const SESSION_KEY = 'bellyabs.session'
@@ -41,10 +42,24 @@ class Refused extends Error {}
 
 function unwrapReply<T>({ data, error, status }: Reply<T>): T {
   if (!error) return data
-  if (!status || status >= 500) throw new OfflineError()
+  if (!status || status >= 500 || status === 429) throw new OfflineError()
   if (status === 401) throw new SignInNeeded()
   if (/^2[23]/.test(error.code ?? '')) throw new Refused(error.message)
   throw new Error(error.message)
+}
+
+/**
+ * Supabase's client forgets the login unless it knows a failed renewal is temporary, and it doesn't know
+ * the replies of a paused (540) or restricted (402) project. Report those as an ordinary server fault.
+ */
+export function steadyFetch(send: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    const reply = await send(input, init)
+    const url = input instanceof Request ? input.url : String(input)
+    // Only these mean that the login itself was turned down.
+    const renewalFailed = url.includes('grant_type=refresh_token') && !reply.ok && ![400, 401, 403].includes(reply.status)
+    return reply.status > 530 || reply.status === 402 || renewalFailed ? new Response(null, { status: 503 }) : reply
+  }
 }
 
 /** `storage` is where the client keeps the login, under SESSION_KEY. */
@@ -70,6 +85,12 @@ export function createCloud(
     if (error?.name === 'AuthRetryableFetchError') throw new OfflineError()
     if (!data.session) throw new SignInNeeded()
     return data.session.user.id
+  }
+
+  /** Renewing a login takes time, and another tab may have changed the account meanwhile. */
+  async function check(expected?: string): Promise<void> {
+    const now = await owner()
+    if (expected && expected !== now) throw new SignInNeeded()
   }
 
   async function all(table: 'entries' | 'favourites'): Promise<Entry[]> {
@@ -113,8 +134,8 @@ export function createCloud(
     return { added, skipped }
   }
 
-  async function remove(table: 'entries' | 'favourites', id: string) {
-    await owner()
+  async function remove(table: 'entries' | 'favourites', id: string, person?: string) {
+    await check(person)
     unwrapReply(await client.from(table).delete().eq('id', id).abortSignal(signal()))
   }
 
@@ -165,21 +186,21 @@ export function createCloud(
       ])
       return { entries, favourites, preferences: preferences[0]?.details ?? { name: '', birthday: '', quiet: false } }
     },
-    async saveMeal(entry, favouriteId) {
-      await owner()
+    async saveMeal(entry, favouriteId, person) {
+      await check(person)
       unwrapReply(
         await client.rpc('save_meal', { meal: entry, favourite_id: favouriteId ?? null }).abortSignal(signal()),
       )
     },
-    removeEntry: (id) => remove('entries', id),
-    removeFavourite: (id) => remove('favourites', id),
-    async savePreferences(prefs) {
-      await owner()
+    removeEntry: (id, person) => remove('entries', id, person),
+    removeFavourite: (id, person) => remove('favourites', id, person),
+    async savePreferences(prefs, person) {
+      await check(person)
       const row = { details: prefs, updated_at: new Date().toISOString() }
       unwrapReply(await client.from('preferences').upsert(row, { onConflict: 'user_id' }).abortSignal(signal()))
     },
     async addMissing({ entries, favourites, preferences }, user_id) {
-      await owner()
+      await check(user_id)
       const rows = (list: Entry[]) => list.map((details) => ({ user_id, id: details.id, details }))
       const meals = await add('entries', rows(entries))
       const saved = await add('favourites', rows(favourites))

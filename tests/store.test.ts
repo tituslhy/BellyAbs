@@ -9,6 +9,7 @@ import { blankEntry, type Entry } from '../src/diary'
 import {
   putEntry,
   putPreferences,
+  moveBrowserDiary,
   readDiary,
   removeEntry,
   removeFavourite,
@@ -40,6 +41,7 @@ beforeEach(async () => {
   server.addPerson('person-a', 'mei@example.com', 'soup')
   server.addPerson('person-b', 'ravi@example.com', 'laksa')
   storage = memoryStorage()
+  globalThis.localStorage = memoryStorage() as unknown as Storage
   useCloud(createCloud(server.client(storage), storage, 100))
   assert.equal(await signIn('mei@example.com', 'soup'), 'ok')
 })
@@ -219,6 +221,96 @@ test('a copy that belongs to someone else is never shown or changed', async () =
   assert.deepEqual(await readCopy(), theirs)
   server.mode = 'offline'
   await assert.rejects(readDiary(), OfflineError)
+})
+
+test('a paused project shows the copy even after the login has expired', async () => {
+  await putEntry(drink, false)
+  await readDiary()
+  for (const status of [540, 402, 429]) {
+    storage.setItem('bellyabs.session', JSON.stringify(server.session('person-a', -10)))
+    useCloud(createCloud(server.client(storage), storage, 300)) // the app is opened again
+    server.intercept = () => Response.json({ message: 'paused' }, { status })
+    const shown = await readDiary()
+    assert.ok(shown.copySavedAt, String(status))
+    assert.deepEqual(shown.entries, [drink])
+    assert.ok(storage.getItem('bellyabs.session'))
+  }
+  server.intercept = () => undefined
+  useCloud(createCloud(server.client(storage), storage, 300))
+  assert.equal((await readDiary()).copySavedAt, undefined) // it woke up, and nobody had to sign in again
+})
+
+test('what was deleted before the move could finish stays deleted', async () => {
+  const db = await openDB('bellyabs', 1, {
+    upgrade(db) {
+      for (const name of ['entries', 'favourites']) db.createObjectStore(name, { keyPath: 'id' })
+      db.createObjectStore('preferences')
+    },
+  })
+  const second = { ...drink, id: 'drink-2', name: 'Teh' }
+  await db.put('entries', drink)
+  await db.put('entries', second)
+  await db.put('favourites', { ...drink, id: 'caramel ice blend' })
+  await db.put('favourites', { ...second, id: 'teh' })
+  await db.put('preferences', preferences, 'profile')
+  db.close()
+
+  server.intercept = (_, path) => (path.includes('/preferences') ? new TypeError('Failed to fetch') : undefined)
+  await assert.rejects(moveBrowserDiary(), OfflineError)
+  server.intercept = () => undefined
+  await readDiary()
+  await removeEntry(drink.id)
+  await removeFavourite('teh')
+  assert.deepEqual(await moveBrowserDiary(), { entries: 0, favourites: 0, skipped: [] })
+  const { entries, favourites } = await readDiary()
+  assert.deepEqual(entries, [second])
+  assert.deepEqual(favourites.map((f) => f.id), ['caramel ice blend'])
+  assert.equal(await moveBrowserDiary(), null)
+})
+
+test('a meal deleted while the move is still running stays deleted', async () => {
+  const db = await openDB('bellyabs', 1, {
+    upgrade(db) {
+      for (const name of ['entries', 'favourites']) db.createObjectStore(name, { keyPath: 'id' })
+      db.createObjectStore('preferences')
+    },
+  })
+  await db.put('entries', drink)
+  db.close()
+  await putEntry(drink, false)
+  const moving = moveBrowserDiary()
+  await removeEntry(drink.id)
+  await moving
+  assert.deepEqual((await readDiary()).entries, [])
+})
+
+test('a meal never lands in another diary when the account changes during a login renewal', async () => {
+  await readDiary()
+  const renewing = () => {
+    storage.setItem('bellyabs.session', JSON.stringify(server.session('person-a', -10)))
+    server.intercept = (_, path) => {
+      if (path.includes('refresh_token')) storage.setItem('bellyabs.session', JSON.stringify(server.session('person-b')))
+      return undefined
+    }
+  }
+  const other = structuredClone(server.people.get('person-b'))
+  for (const change of [
+    () => putEntry(drink, true),
+    () => removeEntry(drink.id),
+    () => removeFavourite('teh'),
+    () => putPreferences(preferences),
+  ]) {
+    renewing()
+    await assert.rejects(change(), SignInNeeded)
+  }
+  assert.deepEqual(server.people.get('person-b'), other)
+})
+
+test('signing in works even when this browser cannot keep a copy', async () => {
+  await signOut()
+  globalThis.indexedDB = { open() { throw new DOMException('no', 'InvalidStateError') } } as unknown as IDBFactory
+  assert.equal(await signIn('mei@example.com', 'soup'), 'ok')
+  assert.deepEqual(await readDiary(), empty)
 })
 
 test('switching accounts while a meal is saving leaves the new person’s copy alone', async () => {

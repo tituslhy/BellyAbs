@@ -46,6 +46,7 @@ try {
     expires_in: 3600,
   })
   let offline = false
+  let hold // while set, saves wait for it
   const setOffline = async (value) => {
     offline = value
     await context.setOffline(value)
@@ -61,6 +62,7 @@ try {
       'access-control-allow-headers': request.headers()['access-control-request-headers'] || '*',
     }
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    if (hold && request.method() === 'POST') await hold
     const response = await fake.fetch(request.url(), {
       method: request.method(),
       headers: await request.allHeaders(),
@@ -122,7 +124,7 @@ try {
   fake.intercept = () => undefined
   await setOffline(true)
   await button('Sign in').click()
-  await page.getByRole('alert').filter({ hasText: /no connection/i }).waitFor()
+  await page.getByRole('alert').filter({ hasText: /can’t reach your online diary/i }).waitFor()
   await setOffline(false)
   fake.intercept = method => method === 'GET' ? Response.json({ message: 'Error' }, { status: 400 }) : undefined
   await button('Sign in').click()
@@ -296,6 +298,21 @@ try {
   await button('Close').click()
   await page.getByText('Chicken rice', { exact: true }).first().click()
   await input('Amount paid').fill('6.80')
+  // Nothing closes the form while a save is on its way, so a failed one is always seen.
+  let release
+  hold = new Promise((resolve) => { release = resolve })
+  fake.intercept = (method) => method === 'POST' ? new Response(null, { status: 503 }) : undefined
+  await button('Save entry').click()
+  await page.getByText('Saving…').waitFor()
+  await disabled(button('Close'))
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await page.mouse.click(5, 5)
+  release()
+  hold = undefined
+  await page.getByRole('alert').filter({ hasText: /your changes are still here/i }).waitFor()
+  assert.equal(await input('Amount paid').inputValue(), '6.80')
+  fake.intercept = () => undefined
   // The write succeeds, then the connection drops before the next read.
   fake.intercept = (method) => method === 'GET' ? new Response(null, {status:503}) : undefined
   await button('Save entry').click()
@@ -458,6 +475,21 @@ try {
   await visible('Quick add')
   await page.locator('.meals').getByText('Old prata').waitFor()
   assert.equal(await page.getByText(/Moved|Old congee/).count(), 0)
+  // The project is paused and the login has run out: the copy still opens, and nobody is signed out.
+  await page.evaluate(() => {
+    const login = JSON.parse(localStorage.getItem('bellyabs.session'))
+    login.expires_at = Math.floor(Date.now() / 1000) - 10
+    localStorage.setItem('bellyabs.session', JSON.stringify(login))
+  })
+  fake.intercept = () => Response.json({ message: 'paused' }, { status: 540 })
+  await page.reload()
+  await copy.waitFor({ timeout: 15000 })
+  await page.locator('.meals').getByText('Old prata').waitFor()
+  await disabled(button('Add entry'))
+  fake.intercept = () => undefined
+  await page.reload()
+  await visible('Quick add')
+  assert.ok(await button('Add entry').isEnabled())
   await button('You').click()
   await selectFile(backup)
   fake.intercept = method => method === 'POST' ? Response.json({ message: 'Expired' }, { status: 401 }) : undefined

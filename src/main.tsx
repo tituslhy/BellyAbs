@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import '@fontsource/fredoka/latin-600.css'
 import './styles.css'
 import { App } from './App'
-import { createCloud, SESSION_KEY } from './cloud'
+import { createCloud, SESSION_KEY, steadyFetch } from './cloud'
 import { useCloud } from './store'
 
 // Filled in by the build. The key is meant to be public: the database rules do the guarding.
@@ -15,6 +15,7 @@ useCloud(
     createClient(BELLYABS_SUPABASE_URL, BELLYABS_SUPABASE_PUBLISHABLE_KEY, {
       auth: { storage: localStorage, storageKey: SESSION_KEY, detectSessionInUrl: false },
       db: { retry: false },
+      global: { fetch: steadyFetch((input, init) => fetch(input, init)) },
     }),
     localStorage,
   ),

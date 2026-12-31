@@ -36,6 +36,17 @@ test('the build refuses anything but a publishable key, without printing it', as
   }
 })
 
+test('the build refuses anything but a plain web address, without printing it', async () => {
+  for (const address of ['sb_secret_example', 'postgresql://postgres:example@db.bellyabs.test:5432/postgres', 'http://bellyabs.test',
+    'https://user:example@bellyabs.test', 'https://bellyabs.test/sb_secret_example', 'https://bellyabs.test?key=example', 'https://bellyabs.test#example']) {
+    const { status, stderr, files } = await build({ BELLYABS_SUPABASE_URL: address, BELLYABS_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_example' })
+    assert.notEqual(status, 0, address)
+    assert.match(stderr, /BELLYABS_SUPABASE_URL/)
+    assert.equal(stderr.includes(address), false)
+    assert.deepEqual(files, [])
+  }
+})
+
 test('the build goes to the chosen folder', async () => {
   const { out, status, stderr } = await build({ BELLYABS_SUPABASE_URL: url, BELLYABS_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_example' })
   assert.equal(status, 0, stderr)

@@ -7,7 +7,7 @@ import sharp from 'sharp'
 
 const { values } = parseArgs({ options: { out: { type: 'string', default: 'dist' } } })
 
-// Both end up in the public app, so only the key that is meant to be public may pass.
+// Both end up in the public app, so only a plain address and the key that is meant to be public may pass.
 const settings = {}
 for (const name of ['BELLYABS_SUPABASE_URL', 'BELLYABS_SUPABASE_PUBLISHABLE_KEY']) {
   if (!process.env[name]) throw new Error(`Set ${name} before building. See the README.`)
@@ -20,6 +20,13 @@ function isPublic(key) {
   } catch {
     return false
   }
+}
+function isPlainAddress(value) {
+  // Compared as text, so a password, path or key hidden in the address is refused too.
+  return URL.canParse(value) && new URL(value).protocol === 'https:' && new URL(value).origin === value.replace(/\/$/, '')
+}
+if (!isPlainAddress(process.env.BELLYABS_SUPABASE_URL)) {
+  throw new Error('BELLYABS_SUPABASE_URL must be the project address, like https://example.supabase.co')
 }
 if (!isPublic(process.env.BELLYABS_SUPABASE_PUBLISHABLE_KEY)) {
   throw new Error('BELLYABS_SUPABASE_PUBLISHABLE_KEY is not the publishable key.')

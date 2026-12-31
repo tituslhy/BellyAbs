@@ -1,5 +1,6 @@
 // A small stand-in for Supabase that answers the real client's requests from memory.
 import { createClient } from '@supabase/supabase-js'
+import { steadyFetch } from '../src/cloud'
 
 type Row = { id: string; details: Record<string, unknown> }
 type Person = { entries: Row[]; favourites: Row[]; preferences: Row[] }
@@ -42,7 +43,7 @@ export class FakeSupabase {
     return createClient('https://bellyabs.test', 'fake-publishable-key', {
       auth: { storage, storageKey: 'bellyabs.session', autoRefreshToken: false, detectSessionInUrl: false },
       db: { retry: false },
-      global: { fetch: (input, init) => this.fetch(input, init) },
+      global: { fetch: steadyFetch((input, init) => this.fetch(input, init)) },
     })
   }
 
@@ -87,7 +88,7 @@ export class FakeSupabase {
     const name = url.pathname.replace('/rest/v1/', '')
     const refused = () => json({ code: '23514', message: 'violates check constraint' }, 400)
     const put = (table: Table, row: Row) => {
-      person[table] = [...person[table].filter((r) => r.id !== row.id), row].sort(byId)
+      person[table] = [...person[table].filter((r) => r.id !== row.id), row]
     }
     if (name === 'rpc/save_meal') {
       const { meal, favourite_id } = body
@@ -101,7 +102,9 @@ export class FakeSupabase {
     if (request.method === 'GET') {
       const after = filter.replace(/^gt\./, '')
       const limit = Math.min(1000, Number(url.searchParams.get('limit') ?? 1000)) // Supabase's own cap
-      return json(person[table].filter((r) => !after || r.id > after).slice(0, limit))
+      const rows = person[table].filter((r) => !after || r.id > after)
+      if (url.searchParams.get('order') === 'id.asc') rows.sort(byId)
+      return json(rows.slice(0, limit))
     }
     if (request.method === 'DELETE') {
       person[table] = person[table].filter((r) => 'eq.' + r.id !== filter)

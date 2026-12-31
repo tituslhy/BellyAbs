@@ -42,7 +42,8 @@ test('a new diary is empty, with blank preferences', async () => {
 
 test('every meal is read when there are more than one request can carry', async () => {
   const ids = Array.from({ length: 1001 }, (_, i) => String(i).padStart(4, '0'))
-  mine().entries = ids.map((id) => ({ id, details: meal(id) }))
+  // Stored back to front: a database promises no order unless it is asked for one.
+  mine().entries = ids.map((id) => ({ id, details: meal(id) })).reverse()
   assert.deepEqual((await cloud.read()).entries.map((e) => e.id), ids)
 })
 

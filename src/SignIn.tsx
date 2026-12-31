@@ -4,7 +4,7 @@ import { signIn } from './store'
 
 const messages: Record<Exclude<SignInResult, 'ok'>, string> = {
   wrong: 'That email or password didn’t match. Please try again.',
-  offline: 'No connection. Try signing in again when you’re back online.',
+  offline: 'Can’t reach your online diary. Check your connection, then try again.',
   wait: 'Too many tries. Wait a little, then try again.',
   error: 'Something went wrong. Please try signing in again.',
 }
