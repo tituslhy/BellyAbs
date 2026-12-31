@@ -2,7 +2,7 @@
 
 > For agentic workers, use superpowers:subagent-driven-development or superpowers:executing-plans to implement the tasks below.
 
-**Status** — Written for Supabase, which is proposed and waiting for Titus. Don't start until that is confirmed.
+**Status** — In progress. Titus confirmed Supabase on 31 December 2026.
 
 **Goal** — Sign in and see the same diary on any device, with existing meals moved across and a way to restore from a backup.
 
@@ -180,7 +180,7 @@ export function createCloud(client: SupabaseClient, timeoutMs = 8000): Cloud
 
 ### 7. Go online — Claude, with Titus
 
-**Titus first:** confirm Supabase and that a project slot is free, approve creating the project, create the one login in its dashboard, and put the two settings in a local `.env`. Agents never handle the password.
+**Titus first:** create the one login in its dashboard, and put the two settings in a local `.env`. Agents never handle the password.
 
 - [ ] Create the project, separate from Dad Band. Apply the migration and close sign-ups.
 - [ ] Repeat the A and B rule tests on the real database in a transaction that is rolled back. Check that a sign-up attempt is refused. Run Supabase's security check.

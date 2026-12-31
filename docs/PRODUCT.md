@@ -59,5 +59,4 @@ Sleep, stress and energy check-ins, weight logging and body fat measurements are
 ## Open decisions
 
 - Which nutrition sources cover local portions and caffeine well enough for everyday use?
-- Where should the online diary live, and how should backup and recovery work?
 - When should Bao speak up, and how much control should the person have over timing? This includes reminders to log a meal.

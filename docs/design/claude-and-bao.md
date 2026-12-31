@@ -15,6 +15,7 @@ Logging should happen in an app that is already open every day. The person tells
 - **Claude can write lines for Bao.** They appear in Bao's speech bubble in the app.
 - **The diary lives online behind the person's login.** This includes spending. It replaces the earlier preference for keeping the diary on the device.
 - **With no internet, BellyAbs is view only.** The person can look back through the diary. Logging waits until there is a connection.
+- **The diary lives in Supabase**, in its own free project, separate from Dad Band's.
 - **The current look stays.** That means the purple theme, Bao and the food pictures, based on [the Bao concept](home/companion.png).
 
 ## How it fits together
@@ -28,13 +29,13 @@ BellyAbs app ── login ────┘
 
 ## Where the diary lives
 
-**Proposed, waiting for Titus: Supabase.** Dad Band already uses it, so its login and row rules are a tested starting point. BellyAbs would get its own project, separate from Dad Band's.
+**Decided: Supabase, in its own free project.** Dad Band already uses Supabase, so its login and row rules are a tested starting point.
 
 The free plan has three limits to know about:
 
 - **It has no automatic backups.** The JSON download stays, and a restore is added.
 - **It pauses a project after about a week with little activity.** The data is kept, and the project can be woken from the Supabase dashboard. Until then BellyAbs is view only.
-- **It allows two active projects.** Dad Band uses one if it is on the free plan.
+- **It allows two active projects.** Dad Band and BellyAbs take both.
 
 ### What is stored (proposed)
 
@@ -117,7 +118,6 @@ Bao's quick questions stay, because they are worked out from the diary without A
 
 ## Still open
 
-- **Is Supabase the home for the diary?** See above.
 - **Who sends a reminder when a meal hasn't been logged?** Claude suggests BellyAbs itself, using phone notifications as Dad Band does. Titus hasn't agreed to this yet.
 - **Does the connector work in the Claude phone app?** The documentation found so far doesn't say whether connectors that use a secret key do. Test this with a tiny connector before building the real one.
 - **What does the skill say?** For example, when Claude should ask a follow-up question before saving.
