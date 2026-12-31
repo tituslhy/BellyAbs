@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { chromium } from 'playwright-core'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FakeSupabase } from './fake-supabase.ts'
@@ -10,6 +10,7 @@ import { FakeSupabase } from './fake-supabase.ts'
 const output = await mkdtemp(join(tmpdir(), 'bellyabs-ui-'))
 console.log('Screenshots in', output)
 const build = join(output, 'app')
+const version = 'v' + JSON.parse(await readFile('package.json', 'utf8')).version
 const endpoint = 'https://bellyabs.test'
 execFileSync(process.execPath, ['scripts/build.mjs', '--out', build], {
   env: {
@@ -112,6 +113,7 @@ try {
   await signedOut()
   assert.equal(await input('Email').getAttribute('autocomplete'), 'username')
   assert.equal(await input('Password').getAttribute('autocomplete'), 'current-password')
+  await visible(version)
   await layouts('sign-in')
   await input('Email').fill(email)
   await page.keyboard.press('Tab')
@@ -137,6 +139,7 @@ try {
   fake.intercept = () => undefined
   await button('Retry').click()
   await visible('Quick add')
+  await visible(version)
   await snap('empty')
   // Claude may leave Bao a line for a day. The longest one still fits, and it is never treated as HTML.
   const longest = 'You had a long day and still wrote it all down. <b>That counts.</b> Tomorrow starts with kopi, and nobody is keeping score. I saved you a warm seat by the soup.'

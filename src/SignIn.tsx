@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { version } from '../package.json'
 import type { SignInResult } from './cloud'
 import { signIn } from './store'
 
@@ -35,6 +36,7 @@ export function SignIn({ onSuccess }: { onSuccess: () => void }) {
       <section className="panel">
         <img src="/bao.webp" alt="Bao" />
         <h1 className="brand">BellyAbs</h1>
+        <small className="version">v{version}</small>
         <p>Welcome back! Sign in to your food diary.</p>
         <form onSubmit={submit}>
           <label>
