@@ -88,16 +88,18 @@ export function createCloud(
   }
 
   /** Renewing a login takes time, and another tab may have changed the account meanwhile. */
-  async function check(expected?: string): Promise<void> {
+  async function check(expected?: string): Promise<string> {
     const now = await owner()
     if (expected && expected !== now) throw new SignInNeeded()
+    return now
   }
 
-  async function all(table: 'entries' | 'favourites'): Promise<Entry[]> {
+  // The connector's login may also see the diary it helps with, so every query names the person signed in.
+  async function all(table: 'entries' | 'favourites', person: string): Promise<Entry[]> {
     const found: Entry[] = []
     // By ID, so a meal deleted between pages can't hide another one.
     for (let last: string | undefined; ; ) {
-      let query = client.from(table).select('id,details').order('id').limit(PAGE)
+      let query = client.from(table).select('id,details').eq('user_id', person).order('id').limit(PAGE)
       if (last !== undefined) query = query.gt('id', last)
       const rows = unwrapReply(await query.abortSignal(signal())) as { id: string; details: Entry }[]
       found.push(...rows.map((row) => row.details))
@@ -135,8 +137,8 @@ export function createCloud(
   }
 
   async function remove(table: 'entries' | 'favourites', id: string, person?: string) {
-    await check(person)
-    unwrapReply(await client.from(table).delete().eq('id', id).abortSignal(signal()))
+    const owner = await check(person)
+    unwrapReply(await client.from(table).delete().eq('user_id', owner).eq('id', id).abortSignal(signal()))
   }
 
   return {
@@ -173,13 +175,14 @@ export function createCloud(
       }
     },
     async read() {
-      await owner()
+      const person = await owner()
       const [entries, favourites, preferences] = await Promise.all([
-        all('entries'),
-        all('favourites'),
+        all('entries', person),
+        all('favourites', person),
         client
           .from('preferences')
           .select('details')
+          .eq('user_id', person)
           .limit(1)
           .abortSignal(signal())
           .then((reply) => unwrapReply(reply) as { details: Preferences }[]),

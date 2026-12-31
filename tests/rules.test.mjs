@@ -169,7 +169,7 @@ test('a linked helper can read, add, change and delete the owner’s meals', asy
   assert.equal((await as(H, 'delete from public.entries where user_id = $1', [A])).affectedRows, 1)
 })
 
-test('a linked helper can leave and replace the owner’s lines for Bao, but not delete them', async () => {
+test('a linked helper can leave and replace the owner’s lines for Bao, but has no delete rule', async () => {
   await link()
   const line = (text) =>
     as(H, `insert into public.bao_lines (user_id, day, line) values ($1, '2028-01-28', $2)
@@ -248,4 +248,21 @@ test('only the database’s owner can change links, and only the helper sees its
   await assert.rejects(as(null, 'select * from public.diary_helpers'), /permission denied/)
   await assert.rejects(link(), /duplicate key/)
   await assert.rejects(link(B, B), /check constraint/)
+})
+
+test('the connector’s own way of saving works for a linked helper, and never replaces a meal', async () => {
+  await link()
+  const insert = (entry) =>
+    as(H, `insert into public.entries (user_id, id, details) values ($1, $2, $3::jsonb)
+      on conflict (user_id, id) do nothing returning id, details`, [A, entry.id, JSON.stringify(entry)])
+  assert.equal((await insert(meal())).rows.length, 1)
+  assert.equal((await insert(meal({ name: 'Laksa' }))).rows.length, 0)
+  const { rows } = await as(H, 'select details, updated_at::text as seen from public.entries')
+  assert.equal(rows[0].details.name, 'Fish soup')
+  // A correction only lands on the version it read.
+  const correct = () =>
+    as(H, 'update public.entries set details = $1::jsonb, updated_at = now() + $2::interval where user_id = $3 and updated_at = $4::timestamptz returning id',
+      [JSON.stringify(meal({ note: 'x' })), '1 second', A, rows[0].seen])
+  assert.equal((await correct()).rows.length, 1)
+  assert.equal((await correct()).rows.length, 0)
 })

@@ -41,17 +41,18 @@ It runs as a Supabase function called `diary`. The source is in `connector/`, an
 
 It has its own login, so it never needs your password. A link in the database lets that login work on your diary and nobody else's.
 
-1. Apply every file in `supabase/migrations`, in order.
-2. In the Supabase dashboard, open **Authentication > Users** and add a second user for Claude. Give it a long generated password. Use an email address that you own, such as your own with `+claude` before the `@`, because whoever receives its email can reset its password.
+1. Apply any files in `supabase/migrations` that you haven't applied yet, in order.
+2. In the Supabase dashboard, open **Authentication > Users** and add a second user for Claude. Give it a long generated password. Use an email address that you own, such as your own with `+claude` before the `@`, because whoever receives its email can reset its password. Don't use this login in BellyAbs itself.
 3. Open the **SQL Editor** and link the two logins, with your own two addresses:
 
    ```sql
    insert into public.diary_helpers (helper_id, owner_id)
    select helper.id, owner.id from auth.users helper, auth.users owner
-   where helper.email = 'you+claude@example.com' and owner.email = 'you@example.com';
+   where helper.email = 'you+claude@example.com' and owner.email = 'you@example.com'
+   returning helper_id, owner_id;
    ```
 
-   It should say that one row was added. If it added none, check both addresses.
+   It should show one row. If it shows none, check both addresses and run it again.
 4. Make a long random key and keep it in a password manager.
 
    ```bash
@@ -69,7 +70,7 @@ It has its own login, so it never needs your password. A link in the database le
 6. Deploy `supabase/functions/diary/index.js` as the function `diary`, with **Verify JWT** off. The connector checks its own key, which Supabase's check would turn away.
 7. In Claude, add a custom connector with the address `https://<project-ref>.supabase.co/functions/v1/diary`. For sign-in, choose **API key**, paste the key, and send it as **Authorization: Bearer**. If you see **Request headers** instead, add `authorization` with the value `Bearer`, a space, then the key.
 
-**To cut Claude off**, run `delete from public.diary_helpers;` in the SQL Editor, or delete Claude's login. Either works at once and leaves your own login and meals alone. To replace a key that may have leaked, change `BELLYABS_CONNECTOR_KEY`, then update it in Claude.
+**To cut Claude off**, run `delete from public.diary_helpers;` in the SQL Editor, or delete Claude's login. Either works at once and leaves your own login and meals alone. If the key may have leaked, cut Claude off first, because a copy of the function that is already running may accept the old key for a while. Then change `BELLYABS_CONNECTOR_KEY`, update it in Claude and link the logins again.
 
 ### Estimate from text
 

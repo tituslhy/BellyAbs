@@ -156,3 +156,15 @@ test('adding what is missing stops when the connection drops', async () => {
   server.mode = 'offline'
   await assert.rejects(cloud.addMissing({ entries: [meal('1')], favourites: [], preferences: blank }, 'person-a'), OfflineError)
 })
+
+test('the connector’s login never mixes the diary it helps with into its own', async () => {
+  server.addPerson('helper', 'claude@example.com', 'soup')
+  server.links.set('helper', 'person-a')
+  await cloud.saveMeal(meal('1'), 'fish soup')
+  await cloud.savePreferences({ name: 'Mei', birthday: '01-28', quiet: true })
+  await cloud.signOut()
+  assert.equal(await cloud.signIn('claude@example.com', 'soup'), 'ok')
+  assert.deepEqual(await cloud.read(), { entries: [], favourites: [], preferences: blank })
+  await cloud.removeEntry('1')
+  assert.equal(mine().entries.length, 1)
+})

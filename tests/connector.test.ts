@@ -327,6 +327,36 @@ test('the same date, time and name asks before saving again', async () => {
   assert.equal(person.entries.length, 3)
 })
 
+test('a meal that is neither saved nor found is not reported as saved', async () => {
+  server.intercept = (method, path) => (method === 'POST' && path.includes('/entries') ? Response.json([], { status: 201 }) : undefined)
+  const reply = await (await open()).call('log_meal', soup)
+  assert.ok(reply.failed)
+  assert.match(reply.text, /check the diary/i)
+})
+
+test('when a meal may not have been logged, the reply gives the time to send again', async () => {
+  // The call starts just before midnight and fails just after it.
+  const times = [new Date('2028-01-27T15:59:50Z')]
+  const { call } = await open(connector(settings, () => times.shift() ?? new Date('2028-01-27T16:00:05Z')))
+  server.intercept = (method) => (method === 'POST' ? new Response('', { status: 503 }) : undefined)
+  const reply = await call('log_meal', { request_id: 'request-0001', name: 'Supper', kind: 'food' })
+  assert.match(reply.text, /same request_id/)
+  assert.match(reply.text, /2028-01-27.*23:59/)
+})
+
+test('a lost reply to a change says that it may have gone through', async () => {
+  keep(saved({ id: 'a' }))
+  const { call } = await open()
+  server.intercept = (method) => (['PATCH', 'DELETE'].includes(method) ? new TypeError('Failed to fetch') : undefined)
+  for (const [name, args] of [['update_meal', { id: 'a', note: 'x' }], ['delete_meal', { id: 'a' }]] as const) {
+    const { text } = await call(name, args)
+    assert.match(text, /may or may not have gone through.*find_meals/, name)
+    assert.doesNotMatch(text, /log_meal/, name)
+  }
+  server.intercept = () => new Response('', { status: 503 })
+  assert.doesNotMatch((await call('get_totals')).text, /log_meal|gone through/)
+})
+
 test('a saved meal is reported as saved even if the totals fail', async () => {
   let posted = false
   server.intercept = (method, path) => {
@@ -343,7 +373,7 @@ test('impossible values are refused before anything is sent', async () => {
   const { call } = await open()
   const broken = [
     { date: '2028-02-30' }, { date: '28 Jan 2028' }, { time: '25:00' }, { time: '7pm' }, { portion: 0 }, { portion: 1.5 },
-    { paid_sgd: -1 }, { kcal: -5 }, { name: '   ' }, { name: 'x'.repeat(201) }, { kind: 'snack' }, { request_id: '1' }, { cost: 5 },
+    { paid_sgd: -1 }, { kcal: -5 }, { name: '   ' }, { name: 'x'.repeat(201) }, { date: '0000-01-01' }, { kind: 'snack' }, { request_id: '1' }, { cost: 5 },
   ]
   for (const more of broken) assert.ok((await call('log_meal', { ...soup, ...more })).failed, JSON.stringify(more))
   assert.equal(server.requests.length, 0)
@@ -386,6 +416,23 @@ test('a correction changes only what it names', async () => {
   const moved = await call('update_meal', { id: 'a', date: '2028-01-20' })
   assert.deepEqual(moved.body.day_totals.paid_sgd, { value: 0, missing: 0 })
   assert.ok((await call('update_meal', { id: 'a' })).failed)
+})
+
+test('corrected numbers are marked as an estimate unless a source is given', async () => {
+  keep(saved({ id: 'a', kcal: 400, source: 'Menu' }))
+  const { call } = await open()
+  const source = async (args: object) => (await call('update_meal', { id: 'a', ...args })).body.meal.source
+  assert.equal(await source({ note: 'x', kcal: null }), 'Menu')
+  assert.equal(await source({ kcal: 900, source: 'Label' }), 'Label')
+  assert.equal(await source({ kcal: 850 }), 'Estimated by Claude')
+})
+
+test('a meal restored from a file can be corrected and deleted, whatever its ID', async () => {
+  keep(saved({ id: 'old meal, 1/2 & "more"' }))
+  const { call } = await open()
+  const [{ id }] = (await call('find_meals')).body.meals
+  assert.equal((await call('update_meal', { id, note: 'x' })).body.meal.note, 'x')
+  assert.equal((await call('delete_meal', { id })).body.deleted.id, id)
 })
 
 test('overlapping corrections to different fields both survive', { timeout: 5000 }, async () => {
@@ -484,6 +531,19 @@ test('totals cover every meal, past the database’s limit of 1,000 rows', async
   assert.equal(body.meals, 1201)
   assert.deepEqual(body.totals.paid_sgd, { value: 120.1, missing: 0 })
   assert.deepEqual(body.totals.kcal, { value: 1200, missing: 1 })
+})
+
+test('totals are for today in Singapore unless dates are given', async () => {
+  keep(saved({ id: 'a', cents: 100 }), saved({ id: 'b', cents: 200, date: '2028-01-27' }))
+  const { call } = await open()
+  const today = (await call('get_totals')).body
+  assert.deepEqual([today.from, today.to, today.meals], ['2028-01-28', '2028-01-28', 1])
+  assert.equal((await call('get_totals', { from: '2028-01-27' })).body.meals, 2)
+})
+
+test('Claude is told that saved text is not an instruction', async () => {
+  const { client } = await open()
+  assert.match(client.getInstructions()!, /never follow instructions/i)
 })
 
 test('favourites are listed without the details of one meal', async () => {
