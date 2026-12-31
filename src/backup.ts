@@ -47,10 +47,13 @@ function readList(items: unknown[], label: string): Entry[] {
       protein: amount(item.protein, 'protein'),
       carbs: amount(item.carbs, 'carbs'),
       fat: amount(item.fat, 'fat'),
+      // Older files don't have this one or cholesterol.
+      saturated_fat: amount(item.saturated_fat ?? null, 'saturated fat'),
       caffeine: amount(item.caffeine, 'caffeine'),
       fibre: amount(item.fibre, 'fibre'),
       sugar: amount(item.sugar, 'sugar'),
       sodium: amount(item.sodium, 'sodium'),
+      cholesterol: amount(item.cholesterol ?? null, 'cholesterol'),
       source, note,
     }
   })

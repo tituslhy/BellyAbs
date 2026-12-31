@@ -595,9 +595,11 @@ dialog::backdrop {
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
 }
+.details > div > span {
+  margin-right: auto;
+}
 .details small {
   color: var(--muted);
-  margin-left: auto;
 }
 .ask button {
   width: 100%;

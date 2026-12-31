@@ -10,10 +10,12 @@ export type Entry = {
   protein: number | null
   carbs: number | null
   fat: number | null
+  saturated_fat?: number | null // not in meals saved before it was tracked
   caffeine: number | null
   fibre: number | null
   sugar: number | null
   sodium: number | null
+  cholesterol?: number | null // likewise
   source: string
   note: string
 }
@@ -57,10 +59,12 @@ export function blankEntry(day: string): Entry {
     protein: null,
     carbs: null,
     fat: null,
+    saturated_fat: null,
     caffeine: null,
     fibre: null,
     sugar: null,
     sodium: null,
+    cholesterol: null,
     source: '',
     note: '',
   }
@@ -75,11 +79,13 @@ const metrics = [
   'protein',
   'carbs',
   'fat',
+  'saturated_fat',
   'caffeine',
   'cents',
   'fibre',
   'sugar',
   'sodium',
+  'cholesterol',
 ] as const
 type Totals = Record<(typeof metrics)[number], { value: number | null; missing: number }>
 
@@ -90,7 +96,7 @@ export function summarise(entries: Entry[]): Totals {
     let missing = 0
     for (const entry of entries) {
       const amount = entry[metric]
-      if (amount === null) {
+      if (amount == null) {
         missing++
       } else {
         // Only nutrition is expressed per full serving. Cents are the amount paid.

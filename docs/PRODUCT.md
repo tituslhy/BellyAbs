@@ -33,10 +33,10 @@ Record what the person consumed and what they paid independently. Use Singapore 
 
 Show today's meals, spending and nutrition alongside a brief companion message. Make the details easy to inspect.
 
-- Track energy, protein, carbohydrates, fat, saturated fat, fibre, sugar, sodium, vitamins and minerals where data allows.
+- Track energy, protein, carbohydrates, fat, saturated fat, cholesterol, fibre, sugar, sodium, vitamins and minerals where data allows.
 - Show estimated caffeine in milligrams, drink times and the time of the last known caffeinated drink. Include drinks in daily calories and spending.
 - Show trends over time and a weekly retrospective covering food choices, variety, meal timing, nutrition and spending. Identify partial days so gaps in logging don't look like reduced intake.
-- Prefer local published nutrition data that matches the serving and preparation. Show the source and flag estimates, including overseas recipe substitutions. Keep missing values unknown. Use the same calculations for the dashboard, summaries and chat.
+- Prefer local published nutrition data that matches the serving and preparation. Show the source and flag estimates, including overseas recipe substitutions. Never guess blindly: when there is no sound estimate or official figure, the value stays “Not available”. Totals add up only known values and show how many entries they cover. Use the same calculations for the dashboard, summaries and chat.
 
 ### Meet Bao, the BellyAbs companion
 
