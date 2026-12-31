@@ -21,7 +21,7 @@ import { readCopy, writeCopy } from '../src/device-copy'
 import { FakeSupabase, memoryStorage } from './fake-supabase'
 
 const drink: Entry = {
-  ...blankEntry('2028-01-28'),
+  ...blankEntry('2028-07-14'),
   id: 'drink-1',
   name: 'Caramel ice blend',
   kind: 'drink',
@@ -30,7 +30,7 @@ const drink: Entry = {
   cents: 850,
   kcal: 351,
 }
-const preferences = { name: 'Mina', birthday: '01-28', quiet: true }
+const preferences = { name: 'Mina', birthday: '07-14', quiet: true }
 const blank = { entries: [], favourites: [], preferences: { name: '', birthday: '', quiet: false } }
 const empty = { ...blank, lines: {} }
 let server: FakeSupabase
@@ -57,7 +57,7 @@ test('a fresh diary is empty and preferences survive a subsequent meal save', as
 
 test('moving an entry past midnight replaces it and leaves its saved recipe intact', async () => {
   await putEntry(drink, true)
-  const moved = { ...drink, date: '2028-01-29', time: '00:03', portion: 1, cents: 0 }
+  const moved = { ...drink, date: '2028-07-15', time: '00:03', portion: 1, cents: 0 }
   await putEntry(moved, false)
   const { entries, favourites } = await readDiary()
   assert.deepEqual(entries, [moved])
@@ -92,11 +92,11 @@ test('without a connection the last full read is shown, with the time it was sav
 })
 
 test('Bao’s line is still there without a connection, even after a save', async () => {
-  server.people.get('person-a')!.bao_lines = [{ id: '2028-01-28', details: { line: 'Soup day!' } }]
+  server.people.get('person-a')!.bao_lines = [{ id: '2028-07-14', details: { line: 'Soup day!' } }]
   await readDiary()
   await putEntry(drink, false)
   server.mode = 'offline'
-  assert.deepEqual((await readDiary()).lines, { '2028-01-28': 'Soup day!' })
+  assert.deepEqual((await readDiary()).lines, { '2028-07-14': 'Soup day!' })
 })
 
 test('a phone that knows it is offline shows the copy without waiting for a request', async (t) => {
@@ -224,7 +224,7 @@ test('a sign-out in another tab stops this tab from saving a copy', async () => 
 })
 
 test('a copy that belongs to someone else is never shown or changed', async () => {
-  const theirs = { owner: 'person-b', savedAt: '2028-01-28T00:00:00Z', diary: { ...empty, entries: [drink] } }
+  const theirs = { owner: 'person-b', savedAt: '2028-07-14T00:00:00Z', diary: { ...empty, entries: [drink] } }
   await writeCopy(theirs)
   await putEntry({ ...drink, id: 'drink-2' }, false)
   assert.deepEqual(await readCopy(), theirs)
@@ -323,7 +323,7 @@ test('signing in works even when this browser cannot keep a copy', async () => {
 })
 
 test('switching accounts while a meal is saving leaves the new person’s copy alone', async () => {
-  const theirs = { owner: 'person-b', savedAt: '2028-01-28T00:00:00Z', diary: empty }
+  const theirs = { owner: 'person-b', savedAt: '2028-07-14T00:00:00Z', diary: empty }
   server.intercept = (_, path) => {
     if (path.includes('save_meal')) storage.setItem('bellyabs.session', JSON.stringify(server.session('person-b')))
     return undefined

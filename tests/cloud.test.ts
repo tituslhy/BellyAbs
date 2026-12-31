@@ -5,7 +5,7 @@ import { blankEntry, type Entry } from '../src/diary'
 import { FakeSupabase, memoryStorage } from './fake-supabase'
 
 const meal = (id: string, more: Partial<Entry> = {}): Entry => ({
-  ...blankEntry('2028-01-28'),
+  ...blankEntry('2028-07-14'),
   id,
   name: 'Fish soup',
   time: '12:30',
@@ -42,10 +42,10 @@ test('a new diary is empty, with blank preferences', async () => {
 
 test('the lines Claude leaves for Bao come with the diary, by day, and only this person’s own', async () => {
   const line = (id: string, text: string) => ({ id, details: { line: text } })
-  mine().bao_lines = [line('2028-01-28', 'Soup day!'), line('2028-01-29', '<b>Kopi</b> first.')]
-  server.addPerson('person-b', 'ravi@example.com', 'laksa').bao_lines = [line('2028-01-28', 'Not yours')]
+  mine().bao_lines = [line('2028-07-14', 'Soup day!'), line('2028-07-15', '<b>Kopi</b> first.')]
+  server.addPerson('person-b', 'ravi@example.com', 'laksa').bao_lines = [line('2028-07-14', 'Not yours')]
   server.links.set('person-a', 'person-b')
-  assert.deepEqual((await cloud.read()).lines, { '2028-01-28': 'Soup day!', '2028-01-29': '<b>Kopi</b> first.' })
+  assert.deepEqual((await cloud.read()).lines, { '2028-07-14': 'Soup day!', '2028-07-15': '<b>Kopi</b> first.' })
 })
 
 test('every meal is read when there are more than one request can carry', async () => {
@@ -127,14 +127,14 @@ test('a meal the database refuses is an error, not a lost connection', async () 
 })
 
 test('preferences are saved over the previous ones', async () => {
-  await cloud.savePreferences({ name: 'Mei', birthday: '01-28', quiet: false })
-  await cloud.savePreferences({ name: 'Mei', birthday: '01-28', quiet: true })
-  assert.deepEqual((await cloud.read()).preferences, { name: 'Mei', birthday: '01-28', quiet: true })
+  await cloud.savePreferences({ name: 'Mei', birthday: '07-14', quiet: false })
+  await cloud.savePreferences({ name: 'Mei', birthday: '07-14', quiet: true })
+  assert.deepEqual((await cloud.read()).preferences, { name: 'Mei', birthday: '07-14', quiet: true })
 })
 
 test('adding what is missing never replaces what is online', async () => {
   await cloud.saveMeal(meal('1', { name: 'Online version' }))
-  await cloud.savePreferences({ name: 'Mei', birthday: '01-28', quiet: true })
+  await cloud.savePreferences({ name: 'Mei', birthday: '07-14', quiet: true })
   const added = await cloud.addMissing({
     entries: [meal('1'), meal('2')],
     favourites: [meal('fish soup')],
@@ -149,8 +149,8 @@ test('adding what is missing never replaces what is online', async () => {
 test('blank preferences are never uploaded, so a later restore can still fill them', async () => {
   await cloud.addMissing({ entries: [], favourites: [], preferences: blank }, 'person-a')
   assert.equal(mine().preferences.length, 0)
-  await cloud.addMissing({ entries: [], favourites: [], preferences: { ...blank, birthday: '01-28' } }, 'person-a')
-  assert.equal((await cloud.read()).preferences.birthday, '01-28')
+  await cloud.addMissing({ entries: [], favourites: [], preferences: { ...blank, birthday: '07-14' } }, 'person-a')
+  assert.equal((await cloud.read()).preferences.birthday, '07-14')
 })
 
 test('one refused meal does not hold back the rest', async () => {
@@ -169,7 +169,7 @@ test('the connector’s login never mixes the diary it helps with into its own',
   server.addPerson('helper', 'claude@example.com', 'soup')
   server.links.set('helper', 'person-a')
   await cloud.saveMeal(meal('1'), 'fish soup')
-  await cloud.savePreferences({ name: 'Mei', birthday: '01-28', quiet: true })
+  await cloud.savePreferences({ name: 'Mei', birthday: '07-14', quiet: true })
   await cloud.signOut()
   assert.equal(await cloud.signIn('claude@example.com', 'soup'), 'ok')
   assert.deepEqual(await cloud.read(), { entries: [], favourites: [], preferences: blank, lines: {} })

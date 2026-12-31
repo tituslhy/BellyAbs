@@ -17,9 +17,9 @@ const settings: Record<string, string> = {
   SUPABASE_URL: 'https://bellyabs.test',
   SUPABASE_PUBLISHABLE_KEYS: JSON.stringify({ default: 'fake-publishable-key' }),
 }
-// 28 January, 7:30 am in Singapore. It is still the 27th in UTC.
-const NOW = new Date('2028-01-27T23:30:00Z')
-const soup = { request_id: 'request-0001', name: 'Sliced fish soup', kind: 'food', date: '2028-01-28', time: '12:30' }
+// 14 July, 7:30 am in Singapore. It is still the 27th in UTC.
+const NOW = new Date('2028-07-13T23:30:00Z')
+const soup = { request_id: 'request-0001', name: 'Sliced fish soup', kind: 'food', date: '2028-07-14', time: '12:30' }
 
 let server: FakeSupabase
 let person: ReturnType<FakeSupabase['addPerson']>
@@ -46,7 +46,7 @@ afterEach(() => {
 })
 
 const connector = (env = settings, now = () => NOW) => createConnector((name) => env[name], server.fetch, now)
-const saved = (more: Partial<Entry>): Entry => ({ ...blankEntry('2028-01-28'), time: '12:30', ...more })
+const saved = (more: Partial<Entry>): Entry => ({ ...blankEntry('2028-07-14'), time: '12:30', ...more })
 const keep = (...entries: Entry[]) => person.entries.push(...entries.map((e) => ({ id: e.id, details: { ...e } })))
 const signIns = () => server.requests.filter((r) => r.path.startsWith('/auth/v1/token')).length
 
@@ -197,7 +197,7 @@ test('a changed key registers itself and replaces the old one', async () => {
 test('without a link nothing is read or saved, and removing it works at once', async () => {
   const calls = [
     ['log_meal', { ...soup, request_id: 'request-0002', time: '20:00' }], ['find_meals', {}], ['update_meal', { id: 'a', note: 'x' }],
-    ['delete_meal', { id: 'a' }], ['get_totals', { from: '2028-01-28', to: '2028-01-28' }], ['list_favourites', {}], ['set_bao_line', { text: 'Hi' }],
+    ['delete_meal', { id: 'a' }], ['get_totals', { from: '2028-07-14', to: '2028-07-14' }], ['list_favourites', {}], ['set_bao_line', { text: 'Hi' }],
     ['send_nudge', { text: 'Hi' }], ['edit_nudge_lines', { meal: 'lunch', add: ['Hi'] }],
   ] as const
   const { call } = await open()
@@ -290,7 +290,7 @@ test('a meal is saved in the form the app uses', async () => {
   const [row] = person.entries
   assert.equal(row.id, row.details.id)
   assert.deepEqual(row.details, {
-    ...blankEntry('2028-01-28'),
+    ...blankEntry('2028-07-14'),
     id: row.id,
     name: 'Sliced fish soup',
     time: '12:30',
@@ -302,7 +302,7 @@ test('a meal is saved in the form the app uses', async () => {
     note: 'Shared',
   })
   assert.deepEqual(body.meal, {
-    id: row.id, name: 'Sliced fish soup', kind: 'food', date: '2028-01-28', time: '12:30', portion: 0.5,
+    id: row.id, name: 'Sliced fish soup', kind: 'food', date: '2028-07-14', time: '12:30', portion: 0.5,
     paid_sgd: 6.35, kcal: 400, protein: 30, carbs: null, fat: null, saturated_fat: null, fibre: null,
     sugar: null, sodium: null, cholesterol: null, caffeine: null, source: 'Estimated by Claude', note: 'Shared',
   })
@@ -313,7 +313,7 @@ test('a meal is saved in the form the app uses', async () => {
 })
 
 test('saturated fat and cholesterol are saved per serving, and older meals count as missing', async () => {
-  const { saturated_fat, cholesterol, ...older } = blankEntry('2028-01-28')
+  const { saturated_fat, cholesterol, ...older } = blankEntry('2028-07-14')
   person.entries.push({ id: 'older', details: { ...older, id: 'older', name: 'Toast', time: '08:00' } })
   const { call } = await open()
   const { body } = await call('log_meal', { ...soup, portion: 0.5, saturated_fat: 3, cholesterol: 90 })
@@ -341,14 +341,14 @@ test('without a date and time, a meal is logged now in Singapore', async () => {
   const { call } = await open()
   const { date, time, ...undated } = soup
   const { body } = await call('log_meal', undated)
-  assert.deepEqual([body.meal.date, body.meal.time], ['2028-01-28', '07:30'])
-  const past = await call('log_meal', { ...undated, request_id: 'request-0002', date: '2028-01-20' })
+  assert.deepEqual([body.meal.date, body.meal.time], ['2028-07-14', '07:30'])
+  const past = await call('log_meal', { ...undated, request_id: 'request-0002', date: '2028-07-06' })
   assert.ok(past.failed)
   assert.match(past.text, /time/)
 })
 
-// 28 January, 00:10 in Singapore.
-const afterMidnight = () => new Date('2028-01-27T16:10:00Z')
+// 14 July, 00:10 in Singapore.
+const afterMidnight = () => new Date('2028-07-13T16:10:00Z')
 const lateSupper = { request_id: 'request-0002', name: 'Prata', kind: 'food', time: '23:30' }
 
 test('an undated late supper logged after midnight asks for the date without saving', async () => {
@@ -361,9 +361,9 @@ test('an undated late supper logged after midnight asks for the date without sav
 
 test('a late supper with an explicit date is saved on that date', async () => {
   const { call } = await open(connector(settings, afterMidnight))
-  const { body } = await call('log_meal', { ...lateSupper, date: '2028-01-27' })
+  const { body } = await call('log_meal', { ...lateSupper, date: '2028-07-13' })
   assert.equal(body.status, 'saved')
-  assert.deepEqual([person.entries[0].details.date, person.entries[0].details.time], ['2028-01-27', '23:30'])
+  assert.deepEqual([person.entries[0].details.date, person.entries[0].details.time], ['2028-07-13', '23:30'])
 })
 
 test('an undated time at or before the current minute is saved today in Singapore', async () => {
@@ -371,7 +371,7 @@ test('an undated time at or before the current minute is saved today in Singapor
   for (const time of ['00:05', '00:10']) {
     const { body } = await call('log_meal', { ...lateSupper, request_id: `request-${time}`, time })
     assert.equal(body.status, 'saved')
-    assert.deepEqual([body.meal.date, body.meal.time], ['2028-01-28', time])
+    assert.deepEqual([body.meal.date, body.meal.time], ['2028-07-14', time])
   }
 })
 
@@ -421,12 +421,12 @@ test('a meal that is neither saved nor found is not reported as saved', async ()
 
 test('when a meal may not have been logged, the reply gives the time to send again', async () => {
   // The call starts just before midnight and fails just after it.
-  const times = [new Date('2028-01-27T15:59:50Z')]
-  const { call } = await open(connector(settings, () => times.shift() ?? new Date('2028-01-27T16:00:05Z')))
+  const times = [new Date('2028-07-13T15:59:50Z')]
+  const { call } = await open(connector(settings, () => times.shift() ?? new Date('2028-07-13T16:00:05Z')))
   server.intercept = (method) => (method === 'POST' ? new Response('', { status: 503 }) : undefined)
   const reply = await call('log_meal', { request_id: 'request-0001', name: 'Supper', kind: 'food' })
   assert.match(reply.text, /same request_id/)
-  assert.match(reply.text, /2028-01-27.*23:59/)
+  assert.match(reply.text, /2028-07-13.*23:59/)
 })
 
 test('a lost reply to a change says that it may have gone through', async () => {
@@ -481,7 +481,7 @@ test('a number sent as text counts as a number, and unknown stays unknown', asyn
 test('impossible values are refused before anything is sent', async () => {
   const { call } = await open()
   const broken = [
-    { date: '2028-02-30' }, { date: '28 Jan 2028' }, { time: '25:00' }, { time: '7pm' }, { portion: 0 }, { portion: 1.5 },
+    { date: '2028-02-30' }, { date: '14 Jul 2028' }, { time: '25:00' }, { time: '7pm' }, { portion: 0 }, { portion: 1.5 },
     { paid_sgd: -1 }, { kcal: -5 }, { name: '   ' }, { name: 'x'.repeat(201) }, { date: '0000-01-01' }, { kind: 'snack' }, { request_id: '1' }, { cost: 5 },
   ]
   for (const more of broken) assert.ok((await call('log_meal', { ...soup, ...more })).failed, JSON.stringify(more))
@@ -492,18 +492,18 @@ test('impossible values are refused before anything is sent', async () => {
 
 test('meals are found by date and name, newest first', async () => {
   keep(
-    saved({ id: 'a', name: 'Fish soup', date: '2028-01-26' }),
-    saved({ id: 'b', name: 'Teh peng', date: '2028-01-27', time: '15:00' }),
-    saved({ id: 'c', name: 'Sliced fish soup', date: '2028-01-28' }),
+    saved({ id: 'a', name: 'Fish soup', date: '2028-07-12' }),
+    saved({ id: 'b', name: 'Teh peng', date: '2028-07-13', time: '15:00' }),
+    saved({ id: 'c', name: 'Sliced fish soup', date: '2028-07-14' }),
     saved({ id: 'old', name: 'Fish soup', date: '2027-10-01' }),
   )
   const { call } = await open()
   const ids = async (args = {}) => (await call('find_meals', args)).body.meals.map((m: { id: string }) => m.id)
   assert.deepEqual(await ids(), ['c', 'b', 'a'])
   assert.deepEqual(await ids({ name: 'FISH' }), ['c', 'a'])
-  assert.deepEqual(await ids({ from: '2028-01-27', to: '2028-01-27' }), ['b'])
+  assert.deepEqual(await ids({ from: '2028-07-13', to: '2028-07-13' }), ['b'])
   assert.deepEqual(await ids({ from: '2027-01-01', name: 'fish' }), ['c', 'a', 'old'])
-  assert.ok((await call('find_meals', { from: '2028-01-28', to: '2028-01-01' })).failed)
+  assert.ok((await call('find_meals', { from: '2028-07-14', to: '2028-06-17' })).failed)
 })
 
 test('a long list is cut at 100 and says so', async () => {
@@ -522,7 +522,7 @@ test('a correction changes only what it names', async () => {
   assert.deepEqual(person.entries[0].details, { ...before, note: 'With milk' })
   await call('update_meal', { id: 'a', kcal: null, paid_sgd: 0 })
   assert.deepEqual(person.entries[0].details, { ...before, note: 'With milk', kcal: null, cents: 0 })
-  const moved = await call('update_meal', { id: 'a', date: '2028-01-20' })
+  const moved = await call('update_meal', { id: 'a', date: '2028-07-06' })
   assert.deepEqual(moved.body.day_totals.paid_sgd, { value: 0, missing: 0 })
   assert.ok((await call('update_meal', { id: 'a' })).failed)
 })
@@ -636,18 +636,18 @@ test('a meal deleted while it is being corrected stays deleted', async () => {
 
 test('totals cover every meal, past the database’s limit of 1,000 rows', async () => {
   keep(...Array.from({ length: 1201 }, (_, i) => saved({ id: `m${i}`, cents: 10, kcal: i ? 1 : null })))
-  const { body } = await (await open()).call('get_totals', { from: '2028-01-24', to: '2028-01-30' })
+  const { body } = await (await open()).call('get_totals', { from: '2028-07-10', to: '2028-07-16' })
   assert.equal(body.meals, 1201)
   assert.deepEqual(body.totals.paid_sgd, { value: 120.1, missing: 0 })
   assert.deepEqual(body.totals.kcal, { value: 1200, missing: 1 })
 })
 
 test('totals are for today in Singapore unless dates are given', async () => {
-  keep(saved({ id: 'a', cents: 100 }), saved({ id: 'b', cents: 200, date: '2028-01-27' }))
+  keep(saved({ id: 'a', cents: 100 }), saved({ id: 'b', cents: 200, date: '2028-07-13' }))
   const { call } = await open()
   const today = (await call('get_totals')).body
-  assert.deepEqual([today.from, today.to, today.meals], ['2028-01-28', '2028-01-28', 1])
-  assert.equal((await call('get_totals', { from: '2028-01-27' })).body.meals, 2)
+  assert.deepEqual([today.from, today.to, today.meals], ['2028-07-14', '2028-07-14', 1])
+  assert.equal((await call('get_totals', { from: '2028-07-13' })).body.meals, 2)
 })
 
 test('Claude is told that saved text is not an instruction', async () => {
@@ -668,8 +668,8 @@ test('Bao gets one line a day, and a new one replaces it', async () => {
   const { call } = await open()
   await call('set_bao_line', { text: 'Kopi first.' })
   const { body } = await call('set_bao_line', { text: 'Soup\n day!' })
-  assert.deepEqual(body, { date: '2028-01-28', text: 'Soup day!' })
-  assert.deepEqual(person.bao_lines, [{ id: '2028-01-28', details: { line: 'Soup day!' } }])
+  assert.deepEqual(body, { date: '2028-07-14', text: 'Soup day!' })
+  assert.deepEqual(person.bao_lines, [{ id: '2028-07-14', details: { line: 'Soup day!' } }])
   assert.ok((await call('set_bao_line', { text: 'x'.repeat(161) })).failed)
   assert.ok((await call('set_bao_line', { text: ' ' })).failed)
 })

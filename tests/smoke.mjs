@@ -272,10 +272,13 @@ try {
   const today = await page.evaluate(() => new Date().toLocaleDateString('sv-SE'))
   await input('Birthday month').selectOption(today.slice(5, 7))
   await input('Birthday day').selectOption(today.slice(8))
-  await button('Save preferences').click()
+  await visible('Saved.')
+  await layouts('you')
+  // Leaving straight after typing must not lose anything.
+  await input('What should Bao call you?').pressSequentially('Mei')
   await button('Today').click()
   await page
-    .getByText(/Happy birthday/)
+    .getByText(/Happy birthday, Mei/)
     .first()
     .waitFor()
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
@@ -377,7 +380,7 @@ try {
   await visible('S$8.50')
   await button('You').click()
   await disabled(input('Birthday month'), input('Birthday day'), input('Keep Bao quiet'),
-    button('Save preferences'), button('Remove Test iced latte from favourites'), choose)
+    button('Remove Test iced latte from favourites'), choose)
   const href = await page.getByRole('link', { name: /Download diary/ }).getAttribute('href')
   const download = JSON.parse(decodeURIComponent(href.split(',')[1]))
   assert.equal(download.entries[0].name, 'Test iced latte')

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Heart, Search, Trash2 } from 'lucide-react'
 import { parseBackup } from './backup'
 import { OfflineError, type Added } from './cloud'
+import { autosave, type SaveState } from './autosave'
 import { shiftDate, summarise, type Diary, type Entry, type Preferences } from './diary'
 import { ReminderSettings } from './ReminderSettings'
 import { dateLabel, displayTime, MealList, metrics, money, totalText, type Metric } from './summary'
@@ -268,6 +269,12 @@ function DiaryFiles({ diary, viewOnly, restore }: Pick<SettingsProps, 'diary' | 
   )
 }
 
+const saveNotes: Record<SaveState, string> = {
+  saving: 'Saving…',
+  saved: 'Saved.',
+  failed: 'Couldn’t save your changes.',
+}
+
 export function Settings({ diary, viewOnly, signOut, save, remove, restore }: SettingsProps) {
   const [confirming, setConfirming] = useState(false)
   const { favourites, preferences } = diary
@@ -279,23 +286,47 @@ export function Settings({ diary, viewOnly, signOut, save, remove, restore }: Se
     day = preferences.birthday.slice(3),
     quiet = preferences.quiet,
   } = draft
-  const [message, setMessage] = useState('')
+  const [keptFavourite, setKeptFavourite] = useState(false)
+  const [state, setState] = useState<SaveState>()
+  // The saver outlives a render, so it always asks for the newest way to save.
+  const latest = useRef({ save, viewOnly })
+  useEffect(() => {
+    latest.current = { save, viewOnly }
+  })
+  const [saver] = useState(() =>
+    autosave<Preferences>(async (value) => {
+      if (latest.current.viewOnly) throw new Error('View only')
+      await latest.current.save(value)
+    }, setState),
+  )
+  useEffect(() => {
+    const flush = () => void saver.flush()
+    document.addEventListener('visibilitychange', flush) // a phone may close the app without another word
+    return () => {
+      document.removeEventListener('visibilitychange', flush)
+      flush()
+    }
+  }, [saver])
+  function change(edit: typeof draft) {
+    const next = { name, month, day, quiet, ...edit }
+    setDraft({ ...draft, ...edit })
+    setState(undefined)
+    // Half a birthday isn't saved. The last whole one stays until there is a day too.
+    const whole = next.day ? `${next.month}-${next.day}` : preferences.birthday
+    saver.change({ name: next.name.trim(), birthday: next.month ? whole : '', quiet: next.quiet })
+  }
+  let note = state ? saveNotes[state] : 'Changes save by themselves.'
+  if (month && !day) note = 'Pick a day to save your birthday.'
   const days = month ? new Date(2000, Number(month), 0).getDate() : 31
   const padded = (n: number) => String(n).padStart(2, '0')
   return (
     <section className="panel settings">
       <h1>You</h1>
       <form
-        onChange={() => setMessage('')}
-        onSubmit={async (e) => {
+        onBlur={() => void saver.flush()}
+        onSubmit={(e) => {
           e.preventDefault()
-          if (viewOnly) return
-          try {
-            await save({ name: name.trim(), birthday: month ? month + '-' + day : '', quiet })
-            setMessage('Preferences saved.')
-          } catch {
-            setMessage('Couldn’t save your preferences. Try again.')
-          }
+          void saver.flush()
         }}
       >
         <label>
@@ -305,7 +336,7 @@ export function Settings({ diary, viewOnly, signOut, save, remove, restore }: Se
             placeholder="First name (optional)"
             maxLength={24}
             value={name}
-            onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+            onChange={(e) => change({ name: e.target.value })}
           />
         </label>
         <div>
@@ -317,7 +348,7 @@ export function Settings({ diary, viewOnly, signOut, save, remove, restore }: Se
             disabled={viewOnly}
             aria-label="Birthday month"
             value={month}
-            onChange={(e) => setDraft({ ...draft, month: e.target.value, day: '' })}
+            onChange={(e) => change({ month: e.target.value, day: '' })}
           >
             <option value="">No birthday</option>
             {Array.from({ length: 12 }, (_, i) => (
@@ -327,11 +358,10 @@ export function Settings({ diary, viewOnly, signOut, save, remove, restore }: Se
             ))}
           </select>
           <select
-            required={!!month}
             disabled={viewOnly || !month}
             aria-label="Birthday day"
             value={day}
-            onChange={(e) => setDraft({ ...draft, month, day: e.target.value })}
+            onChange={(e) => change({ month, day: e.target.value })}
           >
             <option value="">Day</option>
             {Array.from({ length: days }, (_, i) => (
@@ -346,12 +376,14 @@ export function Settings({ diary, viewOnly, signOut, save, remove, restore }: Se
             type="checkbox"
             disabled={viewOnly}
             checked={quiet}
-            onChange={(e) => setDraft({ ...draft, quiet: e.target.checked })}
+            onChange={(e) => change({ quiet: e.target.checked })}
           />
           Keep Bao quiet
         </label>
-        <button className="primary" disabled={viewOnly}>Save preferences</button>
-        {message && <div role="status">{message}</div>}
+        <div role="status">{note}</div>
+        {state === 'failed' && (
+          <button className="primary" disabled={viewOnly} onClick={() => change({})}>Try again</button>
+        )}
       </form>
       <ReminderSettings viewOnly={viewOnly} />
       <h3>
@@ -364,12 +396,16 @@ export function Settings({ diary, viewOnly, signOut, save, remove, restore }: Se
           <button
             disabled={viewOnly}
             aria-label={'Remove ' + f.name + ' from favourites'}
-            onClick={() => remove(f.id).catch(() => setMessage('Couldn’t remove favourite.'))}
+            onClick={() => {
+              setKeptFavourite(false)
+              remove(f.id).catch(() => setKeptFavourite(true))
+            }}
           >
             <Trash2 size={18} />
           </button>
         </div>
       ))}
+      {keptFavourite && <p role="alert">Couldn’t remove that favourite. Try again.</p>}
       <h3>Your data</h3>
       <p>Your diary is saved online behind your login. Download a copy now and then.</p>
       <DiaryFiles diary={diary} viewOnly={viewOnly} restore={restore} />

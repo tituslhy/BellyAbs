@@ -9,7 +9,7 @@ type Table = keyof Person
 
 const byId = (a: Row, b: Row) => (a.id < b.id ? -1 : 1)
 // Use PostgREST-style timestamps with sub-millisecond precision.
-const seededAt = '2028-01-27T23:30:00.000123+00:00'
+const seededAt = '2028-07-13T23:30:00.000123+00:00'
 const json = (body: unknown, status = 200) =>
   new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
@@ -50,7 +50,7 @@ export class FakeSupabase {
       token_type: 'bearer',
       expires_in: seconds,
       expires_at,
-      user: { id, aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2028-01-01T00:00:00Z' },
+      user: { id, aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2028-06-17T00:00:00Z' },
     }
   }
 

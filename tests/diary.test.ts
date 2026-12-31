@@ -6,7 +6,7 @@ const drink: Entry = {
   id: 'drink-1',
   name: 'Caramel ice blend',
   kind: 'drink',
-  date: '2028-01-28',
+  date: '2028-07-14',
   time: '15:43',
   portion: 0.5,
   cents: 850,
@@ -49,7 +49,7 @@ test('empty dates have no known totals and no missing entries', () => {
 })
 
 test('a gift costs zero while an unpriced meal leaves spending incomplete', () => {
-  const meal = blankEntry('2028-01-28')
+  const meal = blankEntry('2028-07-14')
   const gift = { ...drink, cents: 0, caffeine: 0 }
   assert.deepEqual(summarise([meal]).cents, { value: null, missing: 1 })
   const totals = summarise([meal, gift])
@@ -87,6 +87,6 @@ test('repeating a drink creates an independent entry for the selected day at the
   assert.ok(copy.id)
   assert.notEqual(copy.id, drink.id)
   assert.deepEqual(copy, { ...drink, id: copy.id, date: '2028-01-29', time: '08:05' })
-  assert.equal(drink.date, '2028-01-28')
+  assert.equal(drink.date, '2028-07-14')
   assert.equal(drink.time, '15:43')
 })
