@@ -1,3 +1,4 @@
+import { version } from '../package.json'
 import { baoPicture } from './bao'
 import { DiaryCalendar } from './DiaryCalendar'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -361,6 +362,7 @@ export function App() {
         <div className="container">
           <button className="brand" onClick={() => go('Today')}>
             BellyAbs
+            <small className="version">v{version}</small>
           </button>
           <Navigation page={page} go={go} viewOnly={viewOnly} add={() => add()} />
           {page === 'Today' && (
