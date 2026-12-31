@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { chromium } from 'playwright-core'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FakeSupabase } from './fake-supabase.ts'
@@ -279,6 +279,26 @@ try {
     .first()
     .waitFor()
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
+  // A new version waits for a tap, and never gets in the way of a meal being typed.
+  const update = button('Update now')
+  await page.reload()
+  await visible('Test iced latte')
+  assert.equal(await update.count(), 0)
+  await button('Add entry').click()
+  await input('Name').fill('Half-typed laksa')
+  const worker = join(build, 'sw.js')
+  await writeFile(worker, (await readFile(worker, 'utf8')).replace(/bellyabs-shell-\w+/, 'bellyabs-shell-next'))
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await page.waitForFunction(() => navigator.serviceWorker.getRegistration().then((r) => !!r.waiting))
+  assert.equal(await update.count(), 0)
+  assert.equal(await input('Name').inputValue(), 'Half-typed laksa')
+  await button('Close').click()
+  await update.waitFor()
+  await layouts('new-version')
+  await Promise.all([page.waitForEvent('load'), update.click()])
+  await visible('Test iced latte')
+  assert.equal(await update.count(), 0)
+  assert.deepEqual(await page.evaluate(() => caches.keys()), ['bellyabs-shell-next'])
   await setOffline(true)
   await page.reload()
   await visible('Test iced latte')

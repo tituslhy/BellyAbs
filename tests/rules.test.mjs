@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { before, beforeEach, test } from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
@@ -27,17 +28,29 @@ before(async () => {
   const folder = new URL('../supabase/migrations/', import.meta.url)
   for (const file of (await readdir(folder)).sort()) await db.exec(await readFile(new URL(file, folder), 'utf8'))
 })
-beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences, public.bao_lines, public.diary_helpers'))
+beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences, public.bao_lines, public.diary_helpers, public.diary_keys'))
 
-/** Runs one statement as a signed-in person, or as a signed-out visitor when who is null. */
-const as = (who, sql, params = []) =>
+/** Runs one statement as a signed-in person, or as a signed-out visitor when who is null, perhaps with a key. */
+const as = (who, sql, params = [], key) =>
   db.transaction(async (tx) => {
     await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [who ?? ''])
+    await tx.query("select set_config('request.headers', $1, true)", [key === undefined ? '' : JSON.stringify({ 'x-bellyabs-key': key })])
     await tx.exec(`set local role ${who ? 'authenticated' : 'anon'}`)
     return tx.query(sql, params)
   })
 const save = (who, entry, favourite = null) =>
   as(who, 'select public.save_meal($1::jsonb, $2)', [JSON.stringify(entry), favourite])
+/** A signed-out visitor is refused, or finds no rows, with no key and with keys that open nothing. */
+const getsNothing = async (statements, keys = [undefined, '', 'wrong']) => {
+  for (const sql of statements)
+    for (const key of keys) {
+      const reply = await as(null, sql, [], key).catch((error) => {
+        assert.match(String(error), /permission denied/)
+        return { rows: [], affectedRows: 0 }
+      })
+      assert.deepEqual([reply.rows.length, reply.affectedRows ?? 0], [0, 0], sql)
+    }
+}
 const count = async (table) => (await db.query(`select count(*)::int as n from public.${table}`)).rows[0].n
 const add = (table) =>
   table === 'preferences'
@@ -68,9 +81,10 @@ for (const table of ['entries', 'favourites', 'preferences']) {
   })
 
   test(`${table}: a signed-out visitor gets nothing`, async () => {
-    for (const sql of [`select * from public.${table}`, `delete from public.${table}`, `update public.${table} set details = details`])
-      await assert.rejects(as(null, sql), /permission denied/)
-    await assert.rejects(as(null, ...add(table)), /permission denied/)
+    await as(A, ...add(table))
+    await getsNothing([`select * from public.${table}`, `delete from public.${table}`, `update public.${table} set details = details`])
+    await assert.rejects(as(null, ...add(table)), /permission denied|row-level security/)
+    assert.equal(await count(table), 1)
   })
 }
 
@@ -132,9 +146,9 @@ test("bao_lines: someone else can't read, change, delete or add as them", async 
 })
 
 test('bao_lines: a signed-out visitor gets nothing', async () => {
-  for (const sql of ['select * from public.bao_lines', 'delete from public.bao_lines', "update public.bao_lines set line = 'x'"])
-    await assert.rejects(as(null, sql), /permission denied/)
-  await assert.rejects(leave(null, 'x'), /permission denied/)
+  await leave(A, 'Soup day!')
+  await getsNothing(['select * from public.bao_lines', 'delete from public.bao_lines', "update public.bao_lines set line = 'x'"])
+  await assert.rejects(leave(null, 'x'), /row-level security/)
 })
 
 test('bao_lines: one line a day, of 1 to 160 characters', async () => {
@@ -245,7 +259,7 @@ test('only the database’s owner can change links, and only the helper sees its
   for (const who of [A, B, H, null])
     for (const sql of [`insert into public.diary_helpers values ('${B}', '${A}')`, `update public.diary_helpers set owner_id = '${B}'`, 'delete from public.diary_helpers'])
       await assert.rejects(as(who, sql), /permission denied/)
-  await assert.rejects(as(null, 'select * from public.diary_helpers'), /permission denied/)
+  await getsNothing(['select * from public.diary_helpers'])
   await assert.rejects(link(), /duplicate key/)
   await assert.rejects(link(B, B), /check constraint/)
 })
@@ -265,4 +279,72 @@ test('the connector’s own way of saving works for a linked helper, and never r
       [JSON.stringify(meal({ note: 'x' })), '1 second', A, rows[0].seen])
   assert.equal((await correct()).rows.length, 1)
   assert.equal((await correct()).rows.length, 0)
+})
+
+// A helper's key, which opens its owner's diary without signing in
+const KEY = 'a-key-for-the-tests'
+const fingerprint = (key) => createHash('sha256').update(key).digest('hex')
+const register = (who = H, key = KEY) =>
+  as(who, `insert into public.diary_keys (fingerprint) values ($1)
+    on conflict (helper_id) do update set fingerprint = excluded.fingerprint`, [fingerprint(key)])
+const keyed = (sql, params = [], key = KEY) => as(null, sql, params, key)
+const addKeyed = (owner, entry = meal()) =>
+  keyed('insert into public.entries (user_id, id, details) values ($1, $2, $3::jsonb)', [owner, entry.id, JSON.stringify(entry)])
+
+test('a key opens the owner’s diary, for just what the connector does', async () => {
+  await link()
+  await register()
+  assert.deepEqual((await keyed('select owner_id from public.diary_helpers')).rows, [{ owner_id: A }])
+  await addKeyed(A)
+  assert.equal((await as(A, 'select id from public.entries')).rows.length, 1)
+  assert.equal((await keyed('update public.entries set details = $1::jsonb', [JSON.stringify(meal({ name: 'Laksa' }))])).affectedRows, 1)
+  assert.equal((await keyed("select details->>'name' as name from public.entries")).rows[0].name, 'Laksa')
+  assert.equal((await keyed('delete from public.entries')).affectedRows, 1)
+  const line = () =>
+    keyed(`insert into public.bao_lines (user_id, day, line) values ($1, '2028-01-28', 'Soup day!')
+      on conflict (user_id, day) do update set line = excluded.line returning line`, [A])
+  await line()
+  assert.equal((await line()).rows.length, 1)
+  await as(A, ...add('favourites'))
+  assert.equal((await keyed('select * from public.favourites')).rows.length, 1)
+  for (const sql of ['update public.favourites set details = details', 'delete from public.favourites', 'delete from public.bao_lines',
+    'select * from public.preferences', 'select * from public.diary_keys', `select public.save_meal('{}'::jsonb)`])
+    await assert.rejects(keyed(sql), /permission denied/, sql)
+})
+
+test('a key reaches no other diary', async () => {
+  await link()
+  await register()
+  await fillDiary(B)
+  await as(H, ...add('entries'))
+  for (const table of ['entries', 'favourites', 'bao_lines']) assert.equal((await keyed(`select * from public.${table}`)).rows.length, 0, table)
+  for (const owner of [B, H]) await assert.rejects(addKeyed(owner, meal({ id: 'forged' })), /row-level security/)
+  await addKeyed(A)
+  await assert.rejects(keyed('update public.entries set user_id = $1', [B]), /row-level security|duplicate key/)
+})
+
+test('an old, wrong or cut-off key opens nothing', async () => {
+  await link()
+  await register()
+  await fillDiary(A)
+  const reads = ['entries', 'favourites', 'bao_lines', 'diary_helpers'].map((table) => `select * from public.${table}`)
+  await getsNothing([...reads, 'delete from public.entries'], [fingerprint(KEY), KEY + ' ', KEY.toUpperCase()])
+  await register(H, 'a-newer-key')
+  await getsNothing(reads, [KEY])
+  assert.equal((await keyed('select * from public.entries', [], 'a-newer-key')).rows.length, 1)
+  await db.exec('delete from public.diary_helpers')
+  await getsNothing(reads, ['a-newer-key'])
+  assert.equal(await count('diary_keys'), 0)
+})
+
+test('only a linked helper can set a key, and only its own', async () => {
+  await assert.rejects(register(), /foreign key/)
+  await link()
+  await assert.rejects(register(B), /foreign key/)
+  await register()
+  for (const who of [A, B]) assert.equal((await as(who, 'select * from public.diary_keys')).rows.length, 0)
+  await assert.rejects(as(B, `insert into public.diary_keys values ($1, $2)`, [H, fingerprint('x')]), /row-level security/)
+  assert.equal((await as(B, 'update public.diary_keys set fingerprint = $1', [fingerprint('x')])).affectedRows, 0)
+  await assert.rejects(as(H, "update public.diary_keys set fingerprint = 'plain-key'"), /check constraint/)
+  await assert.rejects(as(H, 'select private.diary_for_key()'), /permission denied/)
 })
