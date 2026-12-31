@@ -46,13 +46,13 @@ The free plan has three limits to know about:
 | `bao_lines` | line Claude leaves for Bao | Connector |
 
 - **Each login sees only its own rows.** The database enforces this, whatever the app asks for. Signed-out visitors get nothing.
-- **New sign-ups are closed.** Titus creates the one login in the Supabase dashboard and types the password himself.
+- **New sign-ups are closed.** Titus creates the one login, including its password, in the Supabase dashboard.
 - **IDs stay as they are.** BellyAbs entry IDs are plain text, unlike Dad Band's, so existing meals keep theirs when they move.
 
 ## The app (proposed, except view only)
 
 - **`src/store.ts` stays the one place the app reads and saves.** The screens keep calling the same functions.
-- **Every full read refreshes a copy on the device.** Without internet, the app shows that copy and says when it was saved. The copy is replaced whole, so a meal deleted elsewhere disappears here too.
+- **Every full read refreshes a copy on the device.** Without internet, the app shows that copy and says when it was saved. The copy is replaced whole, so a meal deleted elsewhere disappears here too. A successful save or delete updates the copy as well.
 - **A save counts only once the online diary has it.** If a save fails, the form stays open with everything typed. Saving again is safe because the meal keeps its ID.
 - **An expired login asks the person to sign in.** It never shows an empty diary.
 - **The last save wins** if the same meal is changed in two places.
@@ -60,7 +60,7 @@ The free plan has three limits to know about:
 
 ### Moving in
 
-Meals already saved in the browser are copied over once, after the first login. The copy adds what is missing and never replaces anything online. The browser's own records are left untouched.
+Meals already saved in the browser are copied over once, after the first login. The copy adds what is missing and never replaces anything online. Name, birthday and quiet mode move only if none are saved online. The browser's own records are left untouched. If a meal can't be moved, the app says which one, and the diary still opens.
 
 A browser keeps its records per web address. The move therefore has to happen at the address used today, `http://127.0.0.1:4173`, in the same browser. Anywhere else, use the JSON download and restore.
 
