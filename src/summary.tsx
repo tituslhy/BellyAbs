@@ -57,6 +57,11 @@ function picture(entry: Entry) {
 }
 
 // Starting portions from the references linked in README. All values are editable.
+export function Source({text}:{text:string}) {
+  return <>{text.split(/(https:\/\/\S+)/i).map((part,i)=>i%2 && URL.canParse(part) ?
+    <a key={i} href={part} target="_blank" rel="noreferrer">{new URL(part).hostname}</a> : part)}</>
+}
+
 export function quickMeals(day: string): Entry[] {
   return [
     {
@@ -203,7 +208,7 @@ export function Details({ items }: { items: Entry[] }) {
         .filter((e) => e.source)
         .map((e) => (
           <p key={e.id}>
-            <b>{e.name}</b> · {e.source}
+            <b>{e.name}</b> · <Source text={e.source}/>
           </p>
         ))}
     </div>

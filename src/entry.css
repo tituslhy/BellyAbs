@@ -275,3 +275,18 @@
     padding-inline: 6px;
   }
 }
+.entry-form .ef-estimate {
+  margin-top:-6px;
+  color:var(--purple);
+  overflow-wrap:anywhere;
+}
+.ef-estimate button {
+  padding:9px 13px;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  background:var(--soft);
+  border-radius:18px;
+}
+.ef-estimate p {font-size:13px;margin:5px 0 0;font-weight:700}
+.ef-serving {overflow-wrap:anywhere}

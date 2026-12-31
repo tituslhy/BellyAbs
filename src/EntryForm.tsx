@@ -1,6 +1,8 @@
-import { useState, type FormEvent } from 'react'
-import { Check, ChevronDown, Coffee, Heart, Soup, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Check, ChevronDown, Coffee, Heart, Soup, Sparkles, Trash2 } from 'lucide-react'
 import type { Entry } from './diary'
+import { localMatch, parseDescription, searchMeal } from './estimate'
+import { quickMeals, Source } from './summary'
 import './entry.css'
 
 type Props = {
@@ -56,8 +58,54 @@ export function EntryForm({ initial, editing, favourites, onSave, onDelete }: Pr
   const [error, setError] = useState('')
   const [recipeName, setRecipeName] = useState(initial.name)
   const [checkRename, setCheckRename] = useState(false)
+  const [lookup,setLookup]=useState<'ready'|'offer'|'searching'|'done'>('ready')
+  const [notice,setNotice]=useState('')
+  const overrides=useRef(new Set<string>())
+  const pending=useRef<AbortController|null>(null)
+  useEffect(()=>()=>pending.current?.abort(),[])
+
+  async function estimate() {
+    const {name,cents}=parseDescription(draft.name)
+    if(!name) return setNotice('Include the food or drink name.')
+    setError('')
+    const base={...draft,name}
+    if(!overrides.current.has('cents') && cents!==null) base.cents=(cents/100).toFixed(2)
+    setDraft(base)
+    let match=localMatch(name,[...favourites,...quickMeals(draft.date)])
+    if(!match && lookup!=='offer'){
+      setLookup('offer')
+      setNotice('No local match. Ask Bao sends the description to OpenAI and may use paid web search. You can also enter the values below.')
+      return
+    }
+    if(!match) {
+      const controller=new AbortController()
+      pending.current=controller
+      setLookup('searching')
+      setNotice('Checking the serving and ingredients…')
+      try {match=await searchMeal(name,controller.signal)}
+      catch(err) {
+        setLookup('offer')
+        setNotice(err instanceof Error && err.message!=='Failed to fetch'?err.message:'Lookup unavailable. Your entry is still editable.')
+        return
+      }finally{pending.current=null}
+    }
+    const next={...base,name:match.name||name}
+    for(const [key] of nutrients) {
+      if(!overrides.current.has(key))next[key]=String(match[key]??'')
+    }
+    if(!overrides.current.has('kind') && match.kind)next.kind=match.kind
+    if(!overrides.current.has('source'))next.source=match.source||''
+    if(!overrides.current.has('cents') && !next.cents && match.cents!=null)next.cents=(match.cents/100).toFixed(2)
+    if(!next.note && name!==next.name)next.note=name
+    setDraft(next)
+    setRecipeName(next.name)
+    setLookup('done')
+    setNotice('Review the estimate. You can change any value before saving.')
+  }
 
   function chooseFavourite(recipe: Entry) {
+    setLookup('done')
+    setNotice('')
     setRecipeName(recipe.name)
     setCheckRename(false)
     setDraft({ ...draftFor(recipe), id: initial.id, date: draft.date, time: draft.time })
@@ -104,7 +152,7 @@ export function EntryForm({ initial, editing, favourites, onSave, onDelete }: Pr
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (confirming || checkRename) return
+    if (confirming || checkRename || lookup==='searching') return
     if (recipeName && draft.name.trim() !== recipeName && nutrients.some(([key]) => draft[key] !== '')) {
       setCheckRename(true)
       return
@@ -146,21 +194,38 @@ export function EntryForm({ initial, editing, favourites, onSave, onDelete }: Pr
     <form
       className="entry-form"
       onSubmit={submit}
-      onChange={() => setCheckRename(false)}
+      onChange={(event) => {
+        setCheckRename(false)
+        if(event.target instanceof HTMLInputElement) {
+          const field=event.target.getAttribute('aria-label')
+          if(field==='Amount paid')overrides.current.add('cents')
+          for(const [key,label] of nutrients) if(field===label)overrides.current.add(key)
+        }
+      }}
       autoComplete="off"
     >
-      <fieldset disabled={busy}>
+      <fieldset disabled={busy||lookup==='searching'}>
         <label>
           Name
           <input
             required
             pattern=".*\S.*"
             title="Enter a food or drink name"
-            placeholder="Chicken rice, extra egg"
+            placeholder="e.g. chicken rice, extra egg, $6.80"
             value={draft.name}
-            onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+            onChange={(event) => {
+              if(lookup==='offer'){setLookup('ready');setNotice('')}
+              setDraft({ ...draft, name: event.target.value })
+            }}
           />
         </label>
+        {!editing && !initial.name && <div className="ef-estimate">
+          {lookup!=='done' && <button type="button" disabled={!draft.name.trim()} onClick={estimate}>
+            <Sparkles size={17}/> {lookup==='offer'?'Ask Bao online':lookup==='searching'?'Looking up…':'Estimate from text'}
+          </button>}
+          <p role="status">{notice || 'Describe your meal and include the price. Check saved meals first.'}</p>
+          {lookup==='done' && draft.source && <p><Source text={draft.source}/></p>}
+        </div>}
         {!editing && favourites.length > 0 && (
           <div className="ef-recipes" role="group" aria-label="Favourites">
             {favourites.map((recipe) => (
@@ -176,14 +241,14 @@ export function EntryForm({ initial, editing, favourites, onSave, onDelete }: Pr
             <button
               type="button"
               aria-pressed={draft.kind === 'food'}
-              onClick={() => setDraft({ ...draft, kind: 'food' })}
+              onClick={() => {overrides.current.add('kind');setDraft({ ...draft, kind: 'food' })}}
             >
               <Soup aria-hidden="true" size={21} /> Food
             </button>
             <button
               type="button"
               aria-pressed={draft.kind === 'drink'}
-              onClick={() => setDraft({ ...draft, kind: 'drink' })}
+              onClick={() => {overrides.current.add('kind');setDraft({ ...draft, kind: 'drink' })}}
             >
               <Coffee aria-hidden="true" size={21} /> Drink
             </button>
@@ -260,7 +325,7 @@ export function EntryForm({ initial, editing, favourites, onSave, onDelete }: Pr
         <div className="ef-serving">
           <strong>Nutrition per full serving</strong>
           <p>
-            {draft.source || 'Leave unknown values blank.'} Your portion adjusts nutrition and caffeine.
+            {draft.source && lookup!=='done' ? <Source text={draft.source}/> : 'Leave unknown values blank.'} Your portion adjusts nutrition and caffeine.
             The price stays the same.
           </p>
         </div>
@@ -276,7 +341,7 @@ export function EntryForm({ initial, editing, favourites, onSave, onDelete }: Pr
               <input
                 placeholder="e.g. Package label"
                 value={draft.source}
-                onChange={(event) => setDraft({ ...draft, source: event.target.value })}
+                onChange={(event) => {overrides.current.add('source');setDraft({ ...draft, source: event.target.value })}}
               />
             </label>
             <label>
@@ -344,7 +409,7 @@ export function EntryForm({ initial, editing, favourites, onSave, onDelete }: Pr
                 <Trash2 size={20} aria-hidden="true" />
               </button>
             )}
-            <button className="ef-save" type="submit" disabled={busy}>
+            <button className="ef-save" type="submit" disabled={busy||lookup==='searching'}>
               <Check size={21} aria-hidden="true" /> {busy ? 'Saving…' : 'Save entry'}
             </button>
           </>

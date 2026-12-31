@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { parseArgs } from 'node:util'
+import { handleEstimate } from './estimate.mjs'
 
 const { values } = parseArgs({ options: { port: { type: 'string', default: '4173' } } })
 if (!/^\d+$/.test(values.port) || Number(values.port) > 65535) throw new Error('Invalid --port')
@@ -18,6 +19,9 @@ const types = {
 }
 
 const server = createServer(async (request, response) => {
+  if(request.method==='POST' && request.url==='/api/estimate'){
+    return handleEstimate(request,response,server.address().port)
+  }
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     return response.writeHead(405, { Allow: 'GET, HEAD' }).end()
   }

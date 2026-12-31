@@ -10,7 +10,13 @@ Try a Quick add tile, enter the full price, choose a portion and save. Tap a mea
 
 ## Local diary milestone
 
-The diary lives in IndexedDB in the current browser profile and origin. Keep using the same URL. Under You, download a JSON copy for your records before clearing site data. The file includes your preferences and meal history. Import, cross-device sync and remote AI features are future work. This version works without API credentials.
+The diary lives in IndexedDB in the current browser profile and origin. Keep using the same URL. Under You, download a JSON copy for your records before clearing site data. The file includes your preferences and meal history. Import and cross-device sync are future work. Local features work without API credentials.
+
+### Estimate from text
+
+Tap **+**, type a description with an optional price in **Name**, then tap **Estimate from text**. Try “Doom 2 piece meal $12”. The app checks exact favourites and local recipes first, including the [KFC Singapore meals](https://www.kfc.com.sg/menu) with [third-party calorie estimates](https://halalcrowd.sg/menus/kfc/). Check the portion, adjust any values and tap **Save entry**. A manually entered amount takes priority over the description. Menu prices never determine your spending.
+
+When a local match is missing, **Ask Bao online** is optional. It sends the remaining meal description to OpenAI, where GPT-6 Luna can search the web. Charges may apply. The server uses `OPENAI_API_KEY` from its process environment. To explicitly load a local .env file yourself, stop the preview, run `npm run build` and then `npm run start:ai` on the same port. Keep this server on loopback.
 
 Nutrition fields describe a full serving. The diary multiplies them by the fraction consumed. It keeps the entire amount paid, including S$0 for a gift. A dash indicates missing data and an asterisk flags an incomplete sum. Daily and weekly totals describe logged entries only.
 

@@ -4,11 +4,12 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "test": "node --import tsx --test tests/*.test.ts",
+    "test": "node --import tsx --test tests/*.test.ts tests/*.test.mjs",
     "check": "tsc --noEmit",
     "build": "node scripts/build.mjs",
     "dev": "npm run build && node scripts/serve.mjs",
     "start": "node scripts/serve.mjs",
+    "start:ai": "node --env-file=.env scripts/serve.mjs",
     "smoke": "node tests/smoke.mjs"
   },
   "dependencies": {
