@@ -264,13 +264,29 @@ test('a meal is saved in the form the app uses', async () => {
   })
   assert.deepEqual(body.meal, {
     id: row.id, name: 'Sliced fish soup', kind: 'food', date: '2028-01-28', time: '12:30', portion: 0.5,
-    paid_sgd: 6.35, kcal: 400, protein: 30, carbs: null, fat: null, fibre: null, sugar: null, sodium: null,
-    caffeine: null, source: 'Estimated by Claude', note: 'Shared',
+    paid_sgd: 6.35, kcal: 400, protein: 30, carbs: null, fat: null, saturated_fat: null, fibre: null,
+    sugar: null, sodium: null, cholesterol: null, caffeine: null, source: 'Estimated by Claude', note: 'Shared',
   })
   // Half the soup is half the nutrition, but the whole price.
   assert.deepEqual(body.day_totals.kcal, { value: 200, missing: 0 })
   assert.deepEqual(body.day_totals.paid_sgd, { value: 6.35, missing: 0 })
   assert.deepEqual(body.day_totals.carbs, { value: null, missing: 1 })
+})
+
+test('saturated fat and cholesterol are saved per serving, and older meals count as missing', async () => {
+  const { saturated_fat, cholesterol, ...older } = blankEntry('2028-01-28')
+  person.entries.push({ id: 'older', details: { ...older, id: 'older', name: 'Toast', time: '08:00' } })
+  const { call } = await open()
+  const { body } = await call('log_meal', { ...soup, portion: 0.5, saturated_fat: 3, cholesterol: 90 })
+  assert.deepEqual([body.meal.saturated_fat, body.meal.cholesterol], [3, 90])
+  assert.equal(body.meal.source, 'Estimated by Claude')
+  assert.deepEqual(body.day_totals.saturated_fat, { value: 1.5, missing: 1 })
+  assert.deepEqual(body.day_totals.cholesterol, { value: 45, missing: 1 })
+  const { meals } = (await call('find_meals', { name: 'toast' })).body
+  assert.deepEqual([meals[0].saturated_fat, meals[0].cholesterol], [null, null])
+  const fixed = await call('update_meal', { id: 'older', cholesterol: 0, source: 'Package label' })
+  assert.equal(fixed.body.meal.cholesterol, 0)
+  assert.equal((await call('log_meal', { ...soup, request_id: 'request-0009', cholesterol: 'not available' })).failed, true)
 })
 
 test('an unknown cost stays unknown and a treat costs nothing', async () => {

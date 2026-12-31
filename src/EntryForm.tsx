@@ -22,9 +22,11 @@ const nutrients = [
   ['protein', 'Protein', 'g'],
   ['carbs', 'Carbs', 'g'],
   ['fat', 'Fat', 'g'],
+  ['saturated_fat', 'Saturated fat', 'g'],
   ['fibre', 'Fibre', 'g'],
   ['sugar', 'Sugar', 'g'],
   ['sodium', 'Sodium', 'mg'],
+  ['cholesterol', 'Cholesterol', 'mg'],
 ] as const
 
 const portions = [
@@ -43,9 +45,11 @@ function draftFor(entry: Entry) {
     protein: String(entry.protein ?? ''),
     carbs: String(entry.carbs ?? ''),
     fat: String(entry.fat ?? ''),
+    saturated_fat: String(entry.saturated_fat ?? ''),
     fibre: String(entry.fibre ?? ''),
     sugar: String(entry.sugar ?? ''),
     sodium: String(entry.sodium ?? ''),
+    cholesterol: String(entry.cholesterol ?? ''),
   }
 }
 
@@ -141,9 +145,11 @@ export function EntryForm({ initial, editing, favourites, viewOnly, onSignIn, on
             protein: amount(draft.protein),
             carbs: amount(draft.carbs),
             fat: amount(draft.fat),
+            saturated_fat: amount(draft.saturated_fat),
             fibre: amount(draft.fibre),
             sugar: amount(draft.sugar),
             sodium: amount(draft.sodium),
+            cholesterol: amount(draft.cholesterol),
           },
           favourite,
         )

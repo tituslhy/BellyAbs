@@ -19,11 +19,13 @@ export const metrics = {
   protein: ['Protein', 'g'],
   carbs: ['Carbs', 'g'],
   fat: ['Fat', 'g'],
+  saturated_fat: ['Saturated fat', 'g'],
   caffeine: ['Caffeine', 'mg'],
   cents: ['Spent', ''],
   fibre: ['Fibre', 'g'],
   sugar: ['Sugar', 'g'],
   sodium: ['Sodium', 'mg'],
+  cholesterol: ['Cholesterol', 'mg'],
 } as const
 export type Metric = keyof typeof metrics
 
@@ -201,13 +203,19 @@ export function Details({ items }: { items: Entry[] }) {
       {(Object.keys(metrics) as Metric[]).map((key) => (
         <div key={key}>
           <span>{metrics[key][0]}</span>
-          <small>
-            {items.length - totals[key].missing} of {items.length} entries
-          </small>
-          <b>{totalText(totals, key)}</b>
+          {totals[key].value === null ? (
+            <b>Not available</b>
+          ) : (
+            <>
+              <small>
+                {items.length - totals[key].missing} of {items.length} entries
+              </small>
+              <b>{totalText(totals, key)}</b>
+            </>
+          )}
         </div>
       ))}
-      <p>— means unknown. * means a partial total. Nutrition and caffeine are estimates.</p>
+      <p>Totals only count known values. * means some are missing. Nutrition and caffeine are estimates.</p>
       {items
         .filter((e) => e.source)
         .map((e) => (

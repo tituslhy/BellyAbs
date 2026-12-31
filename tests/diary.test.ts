@@ -14,10 +14,12 @@ const drink: Entry = {
   protein: 4,
   carbs: 63,
   fat: 8,
+  saturated_fat: 5,
   caffeine: 75,
   fibre: 1,
   sugar: 55,
   sodium: 240,
+  cholesterol: 30,
   source: 'Example label',
   note: 'Less ice',
 }
@@ -28,17 +30,19 @@ test('half a drink contributes half the nutrition and caffeine but all S$8.50 pa
     protein: { value: 2, missing: 0 },
     carbs: { value: 31.5, missing: 0 },
     fat: { value: 4, missing: 0 },
+    saturated_fat: { value: 2.5, missing: 0 },
     caffeine: { value: 37.5, missing: 0 },
     fibre: { value: 0.5, missing: 0 },
     sugar: { value: 27.5, missing: 0 },
     sodium: { value: 120, missing: 0 },
+    cholesterol: { value: 15, missing: 0 },
     cents: { value: 850, missing: 0 },
   })
 })
 
 test('empty dates have no known totals and no missing entries', () => {
   const totals = summarise([])
-  assert.equal(Object.keys(totals).length, 9)
+  assert.equal(Object.keys(totals).length, 11)
   for (const total of Object.values(totals)) {
     assert.deepEqual(total, { value: null, missing: 0 })
   }
@@ -53,6 +57,12 @@ test('a gift costs zero while an unpriced meal leaves spending incomplete', () =
   assert.deepEqual(totals.caffeine, { value: 0, missing: 1 })
   assert.deepEqual(totals.kcal, { value: 175.5, missing: 1 })
   assert.deepEqual(summarise([meal, gift, drink]).kcal, { value: 351, missing: 1 })
+})
+
+test('a meal saved before a nutrient was tracked counts as missing, never as zero', () => {
+  const { saturated_fat, cholesterol, ...older } = drink
+  assert.deepEqual(summarise([older]).cholesterol, { value: null, missing: 1 })
+  assert.deepEqual(summarise([older, drink]).saturated_fat, { value: 2.5, missing: 1 })
 })
 
 test('local days roll over at midnight, including leap days and year boundaries', () => {

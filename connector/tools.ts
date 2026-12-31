@@ -6,7 +6,7 @@ import { DiaryError, type Login } from './diary-login'
 const PAGE = 500
 const MOST_MEALS = 100
 const LONGEST_LINE = 160
-const NUTRIENTS = ['kcal', 'protein', 'carbs', 'fat', 'fibre', 'sugar', 'sodium', 'caffeine'] as const
+const NUTRIENTS = ['kcal', 'protein', 'carbs', 'fat', 'saturated_fat', 'fibre', 'sugar', 'sodium', 'cholesterol', 'caffeine'] as const
 
 /** Something Claude can put right. Its message is shown to Claude. */
 class Mistake extends Error {}
@@ -27,9 +27,11 @@ const fields = {
   protein: amount('Grams in a full serving.'),
   carbs: amount('Grams in a full serving.'),
   fat: amount('Grams in a full serving.'),
+  saturated_fat: amount('Grams in a full serving. Part of fat, so never more than it.'),
   fibre: amount('Grams in a full serving.'),
   sugar: amount('Grams in a full serving.'),
   sodium: amount('Milligrams in a full serving.'),
+  cholesterol: amount('Milligrams in a full serving. Only foods from animals have it.'),
   caffeine: amount('Milligrams in a full serving.'),
   source: z.string().trim().max(300).describe('Where the numbers come from, such as a menu or your own estimate'),
   note: z.string().trim().max(1500),
@@ -64,7 +66,7 @@ const round = (value: number | null) => (value === null ? null : Math.round(valu
 const tidy = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase()
 
 function toMeal({ cents, ...entry }: Entry) {
-  const nutrition = Object.fromEntries(NUTRIENTS.map((n) => [n, entry[n]]))
+  const nutrition = Object.fromEntries(NUTRIENTS.map((n) => [n, entry[n] ?? null]))
   return {
     id: entry.id,
     name: entry.name,
@@ -220,10 +222,12 @@ export function registerTools(server: McpServer, login: Login, now: () => Date):
         protein: null,
         carbs: null,
         fat: null,
+        saturated_fat: null,
         caffeine: null,
         fibre: null,
         sugar: null,
         sodium: null,
+        cholesterol: null,
         source: NUTRIENTS.some((n) => given[n] != null) ? 'Estimated by Claude' : '',
         note: '',
         ...toEntry(given),

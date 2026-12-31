@@ -62,6 +62,12 @@ test('accepts the app’s date range, Unicode favourite ids, blank preferences a
   assert.deepEqual(parseBackup(JSON.stringify(file)), file)
 })
 
+test('a file downloaded before saturated fat and cholesterol were tracked still opens, with both unknown', () => {
+  const older = ({ saturated_fat, cholesterol, ...entry }: Entry) => entry
+  const file = { ...diary, entries: diary.entries.map(older), favourites: diary.favourites.map(older) }
+  assert.deepEqual(parseBackup(JSON.stringify(file)), diary)
+})
+
 function refused(value: unknown) {
   const text = typeof value === 'string' ? value : JSON.stringify(value)
   assert.throws(() => parseBackup(text), (error) =>
@@ -89,9 +95,10 @@ test('checks every meal and favourite, including the last one', () => {
     source: [undefined, false],
     note: [undefined, null],
   }
-  const numbers = ['cents', 'kcal', 'protein', 'carbs', 'fat', 'caffeine', 'fibre', 'sugar', 'sodium']
+  const numbers = ['cents', 'kcal', 'protein', 'carbs', 'fat', 'caffeine', 'fibre', 'sugar', 'sodium', 'saturated_fat', 'cholesterol']
   for (const field of numbers) {
-    invalid[field] = [undefined, false, '0', -1]
+    invalid[field] = [false, '0', -1]
+    if (!['saturated_fat', 'cholesterol'].includes(field)) invalid[field].push(undefined)
   }
   invalid.cents.push(1.5)
   for (const list of ['entries', 'favourites']) {
