@@ -34,7 +34,10 @@ Decided. Times are in Singapore. The lavender headband stays on in every picture
 | 6 pm to 10 pm | Loud batik shirt, chopsticks ready | [bao-dinner.png](../../public/bao-dinner.png) |
 | 10 pm to 5 am | Pyjamas and a blanket | [bao-night.png](../../public/bao-night.png) |
 
-Quiet company Bao, [bao-company.png](../../public/bao-company.png), doesn't follow the clock. He sits on the Trends page.
+Two more Baos don't follow the clock:
+
+- **Trends:** Bao with a little dashboard, [bao-dashboard.png](../../public/bao-dashboard.png).
+- **Journal:** quiet company Bao, [bao-company.png](../../public/bao-company.png). He is bigger when the Journal is empty.
 
 Titus approved all the pictures. The Today page changes Bao by itself, and the pictures work without internet.
 

@@ -59,7 +59,7 @@ const files = {
 }
 for (const file of outputFiles) files[basename(file.path)] = file.contents
 
-const bao = ['bao', 'bao-morning', 'bao-afternoon', 'bao-dinner', 'bao-night', 'bao-company']
+const bao = ['bao', 'bao-morning', 'bao-afternoon', 'bao-dinner', 'bao-night', 'bao-company', 'bao-dashboard']
 for (const [name, width] of [...bao.map((name) => [name, 640]), ['food', 1050]]) {
   files[`${name}.webp`] = await sharp(`public/${name}.png`)
     .resize(width)

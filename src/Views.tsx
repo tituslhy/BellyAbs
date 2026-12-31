@@ -11,9 +11,13 @@ export function Journal({ entries, edit }: { entries: Entry[]; edit: (entry: Ent
     (e.name + ' ' + e.note).toLowerCase().includes(search.trim().toLowerCase()),
   )
   const days = [...new Set(matches.map((e) => e.date))]
+  const bao = <img src="/bao-company.webp" alt="" />
   return (
-    <section className="panel">
-      <h1>Journal</h1>
+    <section className="panel journal">
+      <div className="section-heading">
+        <h1>Journal</h1>
+        {entries.length > 0 && bao}
+      </div>
       <label className="search">
         <Search size={19} />
         <input
@@ -24,10 +28,13 @@ export function Journal({ entries, edit }: { entries: Entry[]; edit: (entry: Ent
           onChange={(e) => setSearch(e.target.value)}
         />
       </label>
-      {!matches.length && (
-        <p>
-          {search ? 'No matches. Try another name.' : 'Your meals will appear here as you log them.'}
-        </p>
+      {!entries.length ? (
+        <div className="journal-empty">
+          {bao}
+          <p>Your meals will appear here as you log them.</p>
+        </div>
+      ) : (
+        !matches.length && <p>No matches. Try another name.</p>
       )}
       {days.map((d) => (
         <section className="group" key={d}>
@@ -96,7 +103,7 @@ export function Trends({
             {metrics[metric][0]} across {count} {count === 1 ? 'day' : 'days'} with logs
           </p>
         </div>
-        <img src="/bao-company.webp" alt="" />
+        <img src="/bao-dashboard.webp" alt="" />
       </div>
       <div className="chart">
         {days.map((day, i) => {
