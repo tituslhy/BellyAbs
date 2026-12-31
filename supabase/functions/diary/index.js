@@ -209,8 +209,8 @@ async function openDiary(login) {
     owner,
     between,
     find: async (meal) => (await login(
-      (db) => db.from("entries").select("id,details").eq("user_id", owner).eq("id", meal)
-    ))?.[0]?.details,
+      (db) => db.from("entries").select("id,details,updated_at").eq("user_id", owner).eq("id", meal)
+    ))?.[0],
     /** The change itself is done by now, so a problem here must not look like a failure. */
     dayTotals: (day) => between(day, day).then(totals, () => null)
   };
@@ -235,8 +235,8 @@ function registerTools(server, login, now) {
         request_id: z.string().min(8).max(200).describe("A new random UUID for each meal. Use the same one only when trying the same meal again."),
         name: fields.name,
         kind: fields.kind,
-        date: date.optional().describe("YYYY-MM-DD, in Singapore. Today if left out."),
-        time: time.optional().describe("HH:MM, 24-hour, in Singapore. Now if left out, which only works for today."),
+        date: date.optional().describe("YYYY-MM-DD, in Singapore. Defaults to today. Required if the given time is later than now in Singapore."),
+        time: time.optional().describe("HH:MM, 24-hour, in Singapore. Defaults to now for today. Give a date if this time is later than now in Singapore."),
         portion: fields.portion.default(1),
         ...z.object(fields).omit({ name: true, kind: true, portion: true }).partial().shape,
         allow_duplicate: z.boolean().default(false)
@@ -246,6 +246,7 @@ function registerTools(server, login, now) {
     answer("log_meal", async ({ request_id, allow_duplicate, date: day, time: at, ...given }, { owner, find, between, dayTotals }) => {
       const today = singapore(now());
       if (day && day !== today.date && !at) throw new Mistake("Give a time as well, because the date isn’t today.");
+      if (!day && at && at > today.time) throw new Mistake("Give the date, because this meal may have been yesterday.");
       const meal = await idFor(request_id);
       const entry = {
         id: meal,
@@ -273,7 +274,7 @@ function registerTools(server, login, now) {
         day_totals: await dayTotals(saved.date)
       });
       const earlier = await find(meal);
-      if (earlier) return reply("already_saved", earlier);
+      if (earlier) return reply("already_saved", earlier.details);
       if (!allow_duplicate) {
         const twin = (await between(entry.date, entry.date)).find(
           (e) => e.time === entry.time && tidy(e.name) === tidy(entry.name)
@@ -284,7 +285,7 @@ function registerTools(server, login, now) {
         (db) => db.from("entries").upsert({ user_id: owner, id: meal, details: entry }, { onConflict: "user_id,id", ignoreDuplicates: true }).select("id,details")
       );
       if (rows?.length) return reply("saved", rows[0].details);
-      return reply("already_saved", await find(meal) ?? entry);
+      return reply("already_saved", (await find(meal))?.details ?? entry);
     })
   );
   server.registerTool(
@@ -318,14 +319,22 @@ function registerTools(server, login, now) {
     answer("update_meal", async ({ id: meal, ...given }, { owner, find, dayTotals }) => {
       const changes = toEntry(given);
       if (!Object.keys(changes).length) throw new Mistake("Give at least one field to change.");
-      const before = await find(meal);
+      let before = await find(meal);
       if (!before) throw noMeal();
-      const rows = await login(
-        (db) => db.from("entries").update({ details: { ...before, ...changes }, updated_at: now().toISOString() }).eq("user_id", owner).eq("id", meal).select("id,details")
-      );
-      if (!rows?.length) throw noMeal();
-      const after = rows[0].details;
-      return { meal: toMeal(after), day_totals: await dayTotals(after.date) };
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const { details, updated_at } = before;
+        const next = new Date(Math.max(now().getTime(), Date.parse(updated_at) + 1)).toISOString();
+        const rows = await login(
+          (db) => db.from("entries").update({ details: { ...details, ...changes }, updated_at: next }).eq("user_id", owner).eq("id", meal).eq("updated_at", updated_at).select("id,details")
+        );
+        if (rows?.length) {
+          const after = rows[0].details;
+          return { meal: toMeal(after), day_totals: await dayTotals(after.date) };
+        }
+        before = await find(meal);
+        if (!before) throw noMeal();
+      }
+      throw new Mistake("The meal changed meanwhile. Nothing was saved. Try again.");
     })
   );
   server.registerTool(

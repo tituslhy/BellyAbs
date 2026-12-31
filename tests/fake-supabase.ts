@@ -2,11 +2,13 @@
 import { createClient } from '@supabase/supabase-js'
 import { steadyFetch } from '../src/cloud'
 
-type Row = { id: string; details: Record<string, unknown> }
+type Row = { id: string; details: Record<string, unknown>; updated_at?: string }
 type Person = { entries: Row[]; favourites: Row[]; preferences: Row[]; bao_lines: Row[] } // a line's ID is its day
 type Table = keyof Person
 
 const byId = (a: Row, b: Row) => (a.id < b.id ? -1 : 1)
+// Use PostgREST-style timestamps with sub-millisecond precision.
+const seededAt = '2028-01-27T23:30:00.000123+00:00'
 const json = (body: unknown, status = 200) =>
   new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
@@ -18,9 +20,16 @@ export class FakeSupabase {
   requests: { method: string; path: string; body: unknown }[] = []
   mode: 'online' | 'offline' | 'hanging' = 'online'
   /** Answer a request yourself, or return undefined to let it through. */
-  intercept: (method: string, path: string, count: number) => Response | Error | undefined = () => undefined
+  intercept: (
+    method: string, path: string, count: number,
+  ) => Response | Error | undefined | Promise<Response | Error | undefined> = () => undefined
   /** Meals the database refuses, by name. */
   refuses = (row: Row) => String(row.details.name).startsWith('Refused')
+  private entryWrites = 0
+
+  private nextEntryTimestamp() {
+    return new Date(Date.parse(seededAt) + ++this.entryWrites).toISOString().replace('Z', '123+00:00')
+  }
 
   addPerson(id: string, email: string, password: string) {
     this.passwords.set(email, { id, password })
@@ -64,7 +73,7 @@ export class FakeSupabase {
           reject(init.signal!.reason)
         })
       })
-    const answer = this.intercept(request.method, url.pathname + url.search, this.requests.length)
+    const answer = await this.intercept(request.method, url.pathname + url.search, this.requests.length)
     if (answer instanceof Error) throw answer
     return answer ?? this.answer(request, url, body)
   }
@@ -101,6 +110,7 @@ export class FakeSupabase {
     const within = reach.filter((id) => !wanted || id === wanted).map((id) => this.people.get(id)!)
     const refused = () => json({ code: '23514', message: 'violates check constraint' }, 400)
     const put = (table: Table, row: Row) => {
+      if (table === 'entries') row.updated_at = this.nextEntryTimestamp()
       person[table] = [...person[table].filter((r) => r.id !== row.id), row]
     }
     if (name === 'rpc/save_meal') {
@@ -113,8 +123,9 @@ export class FakeSupabase {
     const table = name as Table
     const chosen = (r: Row) =>
       [...url.searchParams].every(([column, filter]) => {
-        if (column !== 'id' && column !== 'day') return true
+        if (column !== 'id' && column !== 'day' && column !== 'updated_at') return true
         const [, op, wanted] = filter.match(/^(\w+)\.(.*)$/)!
+        if (column === 'updated_at') return op === 'eq' && (r.updated_at ?? seededAt) === wanted
         const value = column === 'id' ? r.id : String(r.details.date)
         return { eq: value === wanted, gt: value > wanted, gte: value >= wanted, lte: value <= wanted }[op]
       })
@@ -123,7 +134,8 @@ export class FakeSupabase {
       const limit = Math.min(1000, Number(url.searchParams.get('limit') ?? 1000)) // Supabase's own cap
       const rows = within.flatMap((p) => p[table].filter(chosen))
       if (url.searchParams.get('order') === 'id.asc') rows.sort(byId)
-      return json(rows.slice(0, limit))
+      const page = rows.slice(0, limit)
+      return json(table === 'entries' ? page.map((row) => ({ ...row, updated_at: row.updated_at ?? seededAt })) : page)
     }
     if (request.method === 'DELETE') {
       const gone = within.flatMap((p) => p[table].filter(chosen))
@@ -133,7 +145,10 @@ export class FakeSupabase {
     if (request.method === 'PATCH') {
       if (this.refuses({ id: '', details: body.details })) return refused()
       const changed = within.flatMap((p) => p[table].filter(chosen))
-      for (const row of changed) row.details = body.details
+      for (const row of changed) {
+        row.details = body.details
+        if (table === 'entries') row.updated_at = this.nextEntryTimestamp()
+      }
       return json(changed)
     }
     if (table === 'bao_lines') {

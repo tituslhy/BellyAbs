@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { afterEach, beforeEach, mock, test } from 'node:test'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { createConnector } from '../connector/server'
+import { createCloud } from '../src/cloud'
 import { blankEntry, type Entry } from '../src/diary'
-import { FakeSupabase } from './fake-supabase'
+import { FakeSupabase, memoryStorage } from './fake-supabase'
 
 const KEY = 'example-connector-key-that-is-long-enough'
 const ADDRESS = 'https://bellyabs.test/functions/v1/diary'
@@ -261,6 +262,34 @@ test('without a date and time, a meal is logged now in Singapore', async () => {
   assert.match(past.text, /time/)
 })
 
+// 28 January, 00:10 in Singapore.
+const afterMidnight = () => new Date('2028-01-27T16:10:00Z')
+const lateSupper = { request_id: 'request-0002', name: 'Prata', kind: 'food', time: '23:30' }
+
+test('an undated late supper logged after midnight asks for the date without saving', async () => {
+  const { call } = await open(connector(settings, afterMidnight))
+  const reply = await call('log_meal', lateSupper)
+  assert.equal(person.entries.length, 0, 'an ambiguous supper should not be saved')
+  assert.ok(reply.failed)
+  assert.match(reply.text, /date.*yesterday/i)
+})
+
+test('a late supper with an explicit date is saved on that date', async () => {
+  const { call } = await open(connector(settings, afterMidnight))
+  const { body } = await call('log_meal', { ...lateSupper, date: '2028-01-27' })
+  assert.equal(body.status, 'saved')
+  assert.deepEqual([person.entries[0].details.date, person.entries[0].details.time], ['2028-01-27', '23:30'])
+})
+
+test('an undated time at or before the current minute is saved today in Singapore', async () => {
+  const { call } = await open(connector(settings, afterMidnight))
+  for (const time of ['00:05', '00:10']) {
+    const { body } = await call('log_meal', { ...lateSupper, request_id: `request-${time}`, time })
+    assert.equal(body.status, 'saved')
+    assert.deepEqual([body.meal.date, body.meal.time], ['2028-01-28', time])
+  }
+})
+
 test('repeating a request finds the saved meal, even one edited since', async () => {
   const { call } = await open()
   await call('log_meal', soup)
@@ -357,6 +386,73 @@ test('a correction changes only what it names', async () => {
   const moved = await call('update_meal', { id: 'a', date: '2028-01-20' })
   assert.deepEqual(moved.body.day_totals.paid_sgd, { value: 0, missing: 0 })
   assert.ok((await call('update_meal', { id: 'a' })).failed)
+})
+
+test('overlapping corrections to different fields both survive', { timeout: 5000 }, async () => {
+  keep(saved({ id: 'a' }))
+  const handle = connector()
+  const [first, second] = await Promise.all([open(handle), open(handle)])
+  let writes = 0
+  let release!: () => void
+  const bothReady = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  server.intercept = async (method) => {
+    if (method !== 'PATCH') return undefined
+    // Hold the first write until both corrections have read the original meal.
+    if (++writes === 2) release()
+    await bothReady
+    return undefined
+  }
+  const replies = await Promise.all([
+    first.call('update_meal', { id: 'a', kcal: 400 }),
+    second.call('update_meal', { id: 'a', note: 'With milk' }),
+  ])
+  for (const reply of replies) assert.equal(reply.failed, false, reply.text)
+  const { kcal, note } = person.entries[0].details
+  assert.deepEqual({ kcal, note }, { kcal: 400, note: 'With milk' })
+  for (const { path, body } of server.requests.filter((request) => request.method === 'PATCH')) {
+    const version = new URL(path, ADDRESS).searchParams.get('updated_at')!.slice(3)
+    assert.ok(Date.parse((body as { updated_at: string }).updated_at) > Date.parse(version))
+  }
+})
+
+async function openAppDiary() {
+  const storage = memoryStorage()
+  const app = createCloud(server.client(storage), storage)
+  assert.equal(await app.signIn('mei@example.com', 'meis-own-password'), 'ok')
+  return app
+}
+
+test('a correction preserves an app edit saved just before it writes', async () => {
+  const meal = saved({ id: 'a' })
+  keep(meal)
+  const app = await openAppDiary()
+  server.intercept = async (method) => {
+    if (method !== 'PATCH') return undefined
+    server.intercept = () => undefined
+    await app.saveMeal({ ...meal, cents: 180 })
+    return undefined
+  }
+  const reply = await (await open()).call('update_meal', { id: 'a', note: 'With milk' })
+  assert.equal(reply.failed, false, reply.text)
+  assert.deepEqual(person.entries[0].details, { ...meal, cents: 180, note: 'With milk' })
+})
+
+test('a meal that changes on every attempt is left alone after three tries', async () => {
+  const meal = saved({ id: 'a' })
+  keep(meal)
+  const app = await openAppDiary()
+  let writes = 0
+  server.intercept = async (method) => {
+    if (method === 'PATCH') await app.saveMeal({ ...meal, cents: 180 + ++writes })
+    return undefined
+  }
+  const reply = await (await open()).call('update_meal', { id: 'a', note: 'With milk' })
+  assert.ok(reply.failed, 'a stale correction should not succeed')
+  assert.match(reply.text, /changed meanwhile.*nothing was saved.*try again/i)
+  assert.equal(writes, 3)
+  assert.deepEqual(person.entries[0].details, { ...meal, cents: 183 })
 })
 
 test('a deleted meal is returned, and cannot be changed back into being', async () => {
