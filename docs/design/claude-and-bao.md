@@ -1,6 +1,8 @@
 # Keeping the diary through the Claude app
 
-**Stage** — Design discussion, 31 December 2026. Nothing here is built yet. This note adds to [the product brief](../PRODUCT.md).
+**Stage** — Design, 31 December 2026. Nothing here is built yet. This note adds to [the product brief](../PRODUCT.md). The first milestone has [an implementation plan](../superpowers/plans/2026-12-31-online-diary.md).
+
+Each part says who made the call. **Decided** means Titus chose it. **Proposed** means Claude suggested it and it can still change.
 
 ## Why
 
@@ -12,36 +14,110 @@ Logging should happen in an app that is already open every day. The person tells
 - **Typing entries into BellyAbs stays.** Claude is a second way in.
 - **Claude can write lines for Bao.** They appear in Bao's speech bubble in the app.
 - **The diary lives online behind the person's login.** This includes spending. It replaces the earlier preference for keeping the diary on the device.
+- **With no internet, BellyAbs is view only.** The person can look back through the diary. Logging waits until there is a connection.
 - **The current look stays.** That means the purple theme, Bao and the food pictures, based on [the Bao concept](home/companion.png).
 
-## How it could fit together
+## How it fits together
 
 ```text
 Claude app ── connector ──┐
-                          ├── BellyAbs backend ── private diary
+                          ├── Supabase ── private diary
 BellyAbs app ── login ────┘
+     └── copy on the device, for viewing without internet
 ```
 
-The rest of this section is a proposal.
+## Where the diary lives
 
-- **What Claude can do:** log, read, correct and delete a meal, look up favourites and totals, and leave a line for Bao.
-- **One set of sums:** the backend uses the same calculations as the app, so Claude and the dashboard always agree.
-- **The existing rules still apply:** cost stays separate from portion, unknown values stay unknown, and Claude's figures are marked as estimates.
-- **No double entries:** if Claude sends the same meal twice after a dropped connection, it is saved once.
-- **Bao's manners still apply:** Claude's lines follow Keep Bao quiet and birthday mode. Bao keeps his own lines for when Claude hasn't left one.
-- **Photos and voice:** the person sends these to Claude, which logs the result. BellyAbs then needs no photo or voice feature of its own for now.
-- **Moving in:** meals already saved in the browser are copied across once.
+**Proposed, waiting for Titus: Supabase.** Dad Band already uses it, so its login and row rules are a tested starting point. BellyAbs would get its own project, separate from Dad Band's.
 
-## What this would replace
+The free plan has three limits to know about:
 
-- **Ask Bao online**, the paid OpenAI lookup, along with its server code and API key.
-- **Browser-only storage.** The app reads and saves through `src/store.ts`, so the change starts there.
+- **It has no automatic backups.** The JSON download stays, and a restore is added.
+- **It pauses a project after about a week with little activity.** The data is kept, and the project can be woken from the Supabase dashboard. Until then BellyAbs is view only.
+- **It allows two active projects.** Dad Band uses one if it is on the free plan.
 
-Bao's quick questions can stay, because they are worked out from the diary without AI.
+### What is stored (proposed)
+
+| Table | One row per | Arrives with |
+| --- | --- | --- |
+| `entries` | meal or drink | First milestone |
+| `favourites` | saved favourite | First milestone |
+| `preferences` | person | First milestone |
+| `bao_lines` | line Claude leaves for Bao | Connector |
+
+- **Each login sees only its own rows.** The database enforces this, whatever the app asks for. Signed-out visitors get nothing.
+- **New sign-ups are closed.** Titus creates the one login in the Supabase dashboard and types the password himself.
+- **IDs stay as they are.** BellyAbs entry IDs are plain text, unlike Dad Band's, so existing meals keep theirs when they move.
+
+## The app (proposed, except view only)
+
+- **`src/store.ts` stays the one place the app reads and saves.** The screens keep calling the same functions.
+- **Every full read refreshes a copy on the device.** Without internet, the app shows that copy and says when it was saved. The copy is replaced whole, so a meal deleted elsewhere disappears here too.
+- **A save counts only once the online diary has it.** If a save fails, the form stays open with everything typed. Saving again is safe because the meal keeps its ID.
+- **An expired login asks the person to sign in.** It never shows an empty diary.
+- **The last save wins** if the same meal is changed in two places.
+- **Signing out removes the device copy.**
+
+### Moving in
+
+Meals already saved in the browser are copied over once, after the first login. The copy adds what is missing and never replaces anything online. The browser's own records are left untouched.
+
+A browser keeps its records per web address. The move therefore has to happen at the address used today, `http://127.0.0.1:4173`, in the same browser. Anywhere else, use the JSON download and restore.
+
+### Restore
+
+Restoring reads a downloaded file, checks all of it, then adds missing meals and favourites. It never deletes or replaces anything, so running it twice is safe. A meal deleted after the download will come back.
+
+## The Claude connector (proposed, next milestone)
+
+The connector is a remote MCP server running as a Supabase function. MCP is the standard way Claude talks to other apps.
+
+### Tools
+
+| Tool | What it does |
+| --- | --- |
+| Log a meal | Saves one meal and returns it with the day's totals |
+| Find meals | Looks up by date or name |
+| Correct a meal | Changes only the fields given |
+| Delete a meal | Removes one meal by ID and returns it, so it can be logged again |
+| Day totals, week totals | Uses the same sums as the app, with gaps shown |
+| Favourites | Lists saved favourites |
+| Leave a line for Bao | Saves a short line with a date it applies to |
+
+### Safety
+
+- **A secret key opens the connector.** Claude sends it as `Authorization: Bearer …`. [Claude's custom connectors support this](https://claude.com/docs/connectors/building/authentication) on every plan.
+- **It fails closed.** A missing or wrong key gets nothing. So does a connector with no key set up.
+- **The function checks the key itself.** Supabase's built-in token check has to be off for this function because the key isn't a Supabase login.
+- **The key works for one person's diary.** The function acts as that login in the database, so the same row rules apply. It should not use Supabase's all-access key, which skips them.
+- **Logs never contain the key or meal text.**
+- **The key can be replaced** without changing the app login.
+
+### Keeping the diary right
+
+- **One set of sums.** Totals come from `summarise` in `src/diary.ts`. The definition of a week is in `src/Views.tsx` today and moves there too.
+- **Singapore time.** Supabase's servers may use a different clock, so “today” is worked out in Singapore time. Otherwise breakfast could land on yesterday.
+- **No double entries.** Each log request carries an ID, and repeating it returns the meal already saved. If the ID is new but the date, time and name match an existing meal, the connector returns that meal and asks before adding another.
+- **Claude's numbers are marked as estimates** in the entry's source. Values it doesn't know stay unknown. Cost stays separate from portion.
+- **Bao's manners still apply.** Claude's lines follow Keep Bao quiet and birthday mode. Bao uses his own lines when Claude hasn't left one.
+- **Photos and voice go to Claude.** BellyAbs needs no photo or voice feature of its own for now.
+
+## What this replaces
+
+- **Browser-only storage**, in the first milestone. Logging without internet goes with it.
+- **Ask Bao online**, the paid OpenAI lookup, along with its server code and API key. This goes when the connector works.
+
+Bao's quick questions stay, because they are worked out from the diary without AI.
+
+## Order of work (proposed)
+
+1. **Online diary:** login, the app switched over, the one-time move and restore.
+2. **Connector and Claude skill**, built together, along with Bao's lines.
+3. **Later:** hosting the app so it opens on a phone, reminders, Bao's expressions and the weekly review.
 
 ## Still open
 
-- **With no internet connection, is viewing the diary enough, or must logging work too?** The suggestion is viewing only. Offline logging has to be merged with anything Claude changed in the meantime. Today's version can log offline, so this would remove something.
-- **Who sends a reminder when a meal hasn't been logged?** The suggestion is BellyAbs itself, using phone notifications.
-- **Where do the backend and diary live, and how do the app and Claude each sign in?**
+- **Is Supabase the home for the diary?** See above.
+- **Who sends a reminder when a meal hasn't been logged?** Claude suggests BellyAbs itself, using phone notifications as Dad Band does. Titus hasn't agreed to this yet.
+- **Does the connector work in the Claude phone app?** The documentation found so far doesn't say whether connectors that use a secret key do. Test this with a tiny connector before building the real one.
 - **What does the skill say?** For example, when Claude should ask a follow-up question before saving.

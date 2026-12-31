@@ -52,13 +52,12 @@ For example, with a birthday of **28 January**, a drink logged that day still co
 
 ## Boundaries
 
-Keep the diary online behind the person's login, including spending. Make it clear what leaves the device for AI processing and share only the context needed for the request. Meal costs come from entries. The app should work independently of bank connections and Apple Health.
+Keep the diary online behind the person's login, including spending. Without an internet connection, the person can view the diary, and logging waits until they are back online. Make it clear what leaves the device for AI processing and share only the context needed for the request. Meal costs come from entries. The app should work independently of bank connections and Apple Health.
 
 Sleep, stress and energy check-ins, weight logging and body fat measurements are outside the first release. Fat loss is a personal goal. Meal records alone cannot establish a change in body fat.
 
 ## Open decisions
 
 - Which nutrition sources cover local portions and caffeine well enough for everyday use?
-- With no internet connection, is viewing the diary enough, or must logging work too?
 - Where should the online diary live, and how should backup and recovery work?
 - When should Bao speak up, and how much control should the person have over timing? This includes reminders to log a meal.
