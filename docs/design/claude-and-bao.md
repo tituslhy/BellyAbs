@@ -19,8 +19,24 @@ Logging should happen in an app that is already open every day. The person tells
 - **The diary lives online behind the person's login.** This includes spending. It replaces the earlier preference for keeping the diary on the device.
 - **With no internet, BellyAbs is view only.** The person can look back through the diary. Logging waits until there is a connection.
 - **The diary lives in Supabase**, in its own free project, separate from Dad Band's.
-- **Bao follows the time of day**, such as waking up in the early morning and wearing pyjamas at night. There is no weather, so no weather service.
+- **Bao follows the time of day**, with an outfit for each part of it, listed under [Bao's day](#baos-day). There is no weather, so no weather service.
 - **The current look stays.** That means the purple theme, Bao and the food pictures, based on [the Bao concept](home/companion.png).
+
+## Bao's day
+
+Decided. Times are in Singapore. The lavender headband stays on in every picture.
+
+| Time | Bao | Picture |
+| --- | --- | --- |
+| 5 am to 11 am | Just up and sleepy, in a rumpled T-shirt, with a cup of kopi | [bao-morning.png](bao-moods/bao-morning.png) |
+| 11 am to 2 pm | The original Bao with fish soup | [bao.png](../../public/bao.png) |
+| 2 pm to 6 pm | Polo shirt and a tiny cap, with a teh peng | [bao-afternoon.png](bao-moods/bao-afternoon.png) |
+| 6 pm to 10 pm | Loud batik shirt, chopsticks ready | [bao-dinner.png](bao-moods/bao-dinner.png) |
+| 10 pm to 5 am | Pyjamas and a blanket | [bao-night.png](bao-moods/bao-night.png) |
+
+Quiet company Bao, [bao-company.png](bao-moods/bao-company.png), doesn't follow the clock. He sits on the Trends page.
+
+The pictures go into the app once Titus has approved them.
 
 ## How it fits together
 
