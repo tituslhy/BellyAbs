@@ -181,11 +181,11 @@ export function createCloud(client: SupabaseClient, storage: Pick<Storage, 'getI
 
 ### 7. Go online — Claude, with Titus
 
-**Titus first:** create the one login in its dashboard, and put the two settings in a local `.env`. Agents never handle the password.
+**Titus first:** create the one login in its dashboard, and put the two settings in a local `.env.local`. Agents never handle the password.
 
 - [ ] Create the project, separate from Dad Band. Apply the migration and close sign-ups.
 - [ ] Repeat the A and B rule tests on the real database in a transaction that is rolled back. Check that a sign-up attempt is refused. Run Supabase's security check.
-- [ ] Make the build script alone load `.env` if it exists. The preview server must not, because `.env` may hold `OPENAI_API_KEY`, and loading it would switch on the paid lookup. That stays with `npm run start:ai`.
+- [x] Make the build script alone load `.env.local` if it exists. Nothing but `npm run start:ai` reads `.env`, because it may hold `OPENAI_API_KEY`, and loading it would switch on the paid lookup. That stays with `npm run start:ai`.
 - [ ] Before the move, Titus downloads a JSON copy at `http://127.0.0.1:4173`. Then Titus signs in at that address in the same browser. Compare meal counts and one week's totals before and after.
 - [ ] Update the README: setup, login, view only without internet, restore, and the free plan's pausing and lack of backups. Remove the outdated browser storage text.
 - [ ] Run all checks, then commit. Merging to `main` waits for Titus.
