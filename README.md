@@ -20,13 +20,13 @@ You need Node.js 22, npm and a free [Supabase](https://supabase.com) project of 
 
 If this computer already runs an older BellyAbs, finish steps 1 to 4 first. `npm run dev` and `npm run build` replace that version, and the new one opens only after you sign in.
 
-`npm run dev` builds once and serves the app on this computer only. Run `npm run build` after edits. Close all BellyAbs tabs and reopen one to activate a downloaded update. Only the build reads `.env.local`. The preview server doesn't.
+`npm run dev` builds once and serves the app on this computer only. Run `npm run build` after edits. Press **Update now** in the app to move to a downloaded update, or close all BellyAbs tabs and reopen one. Only the build reads `.env.local`. The preview server doesn't.
 
 Try a Quick add tile, enter the full price, choose a portion and save. Tap a meal to edit or delete it. You can also enter your own foods with the plus button. Save frequent orders as favourites. Tap Bao for quick questions about your logs. Set a birthday under You to get a birthday greeting.
 
 ## Where the diary lives
 
-The diary is online, behind your login. The database gives each login its own rows and gives signed-out visitors nothing.
+The diary is online, behind your login. The database gives each login its own rows. It gives signed-out visitors nothing, unless they hold the connector's key (see below).
 
 - **No internet:** BellyAbs shows the copy saved on the device, and when it was saved. You can look back but not log. Signing out clears that copy.
 - **Meals from the older, browser-only version:** they are copied online once, the first time you sign in. This has to happen in the same browser, at the same address. The originals stay in that browser.
@@ -42,7 +42,7 @@ The app is a set of static files, so [Vercel](https://vercel.com) can host it. `
 3. Add `BELLYABS_SUPABASE_URL` and `BELLYABS_SUPABASE_PUBLISHABLE_KEY` as environment variables, for both Production and Preview. They end up in the public app, so never use a secret key.
 4. Deploy, then open the new address and sign in.
 
-Each push to `main` then updates the app. Close every BellyAbs tab and open it again to get the new version.
+Each push to `main` then updates the app. The app shows **Update now** when it has the new version. Closing every BellyAbs tab and opening it again works too.
 
 - **Older meals kept in a browser** don't follow you to the new address. Sign in once at the old address, in the same browser, and they move online.
 - **Ask Bao online** is off there, because it only runs on your own computer. Never add its OpenAI key to Vercel.
@@ -53,7 +53,7 @@ The connector lets the Claude app log, find, correct and delete meals, add up sp
 
 It runs as a Supabase function called `diary`. The source is in `connector/`, and `npm run build:connector` bundles it into the file that Supabase runs. Claude has signed in through it on a real Supabase project. It hasn't been tried in the Claude phone app yet.
 
-It has its own login, so it never needs your password. A link in the database lets that login work on your diary and nobody else's.
+It has its own login, so it never needs your password. A link in the database lets that login work on your diary and nobody else's. The connector signs in once, to store a fingerprint of its key, and after that the key opens the linked diary by itself. Supabase sometimes turns away sign-ins from its own servers with "too many requests", so signing in each time wasn't reliable.
 
 1. Apply any files in `supabase/migrations` that you haven't applied yet, in order.
 2. In the Supabase dashboard, open **Authentication > Users** and add a second user for Claude. Give it a long generated password. Use an email address that you own, such as your own with `+claude` before the `@`, because whoever receives its email can reset its password. Don't use this login in BellyAbs itself.

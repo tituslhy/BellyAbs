@@ -6,6 +6,11 @@ self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(requests)))
 })
 
+// A new version waits until the person asks for it, or until every tab with the old one is closed.
+self.addEventListener('message', (event) => {
+  if (event.data === 'move to this version') self.skipWaiting()
+})
+
 // Let existing tabs finish with their version before deleting its cache.
 self.addEventListener('activate', (event) => {
   event.waitUntil(

@@ -16,6 +16,7 @@ import {
 } from './store'
 import { OfflineError, SESSION_KEY, SignInNeeded, type Added } from './cloud'
 import { SignIn } from './SignIn'
+import { watchVersions } from './update'
 import { EntryForm } from './EntryForm'
 import { Summary, QuickAdd, MealList, Details, dateLabel, quickMeals } from './summary'
 import { Journal, Trends, Settings, AskBao, baoMessage } from './Views'
@@ -142,6 +143,8 @@ export function App() {
   const [panel, setPanel] = useState<Panel>()
   const [error, setError] = useState('')
   const [offlineError, setOfflineError] = useState(false)
+  const [newVersion, setNewVersion] = useState(false)
+  const versions = useRef<ReturnType<typeof watchVersions>>(undefined)
   const day = selected || today
   const viewOnly = !!diary?.copySavedAt
   const [saving, setSaving] = useState(false)
@@ -267,34 +270,36 @@ export function App() {
     window.addEventListener('focus', update)
     window.addEventListener('online', update)
     window.addEventListener('storage', signedOutElsewhere)
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker
-        .register('/sw.js')
-        .then((registration) => {
-          const worker = registration.installing
-          if (!worker) {
-            if (!registration.active && !registration.waiting) warn()
-            return
-          }
-          const check = () => {
-            if (worker.state === 'redundant' && !registration.active) warn()
-          }
-          worker.addEventListener('statechange', check)
-          check()
-        })
-        .catch(warn)
-    } else warn()
+    if ('serviceWorker' in navigator)
+      versions.current = watchVersions(navigator.serviceWorker, () => setNewVersion(true), warn, () => location.reload())
+    else warn()
+    // Phones may send only this one when the app is opened again from the Home Screen.
+    const seen = () => {
+      if (document.visibilityState === 'visible') versions.current?.check()
+    }
+    document.addEventListener('visibilitychange', seen)
+    window.addEventListener('focus', seen)
     return () => {
       clearInterval(timer)
       window.removeEventListener('focus', update)
       window.removeEventListener('online', update)
       window.removeEventListener('storage', signedOutElsewhere)
+      document.removeEventListener('visibilitychange', seen)
+      window.removeEventListener('focus', seen)
+      versions.current?.stop()
     }
   }, [endSession, refresh])
+  const versionNote = newVersion && (
+    <div className="diary-status" role="status">
+      <div>A new version of BellyAbs is ready.</div>
+      <button onClick={() => versions.current?.move()}>Update now</button>
+    </div>
+  )
   if (access === 'signingOut') return <main className="welcome">Signing out…</main>
   if ((access === 'signedOut' || access === 'restoreExpired') && !panel && !error) {
     return (
       <>
+        {versionNote && <div className="container">{versionNote}</div>}
         {access === 'restoreExpired' && (
           <div className="container diary-status" role="alert">
             Your login has ended. Sign in again to restore your file.
@@ -336,7 +341,7 @@ export function App() {
     </>
   )
   if (!diary && !panel)
-    return <main className="welcome">{error ? status : 'Opening your diary…'}</main>
+    return <main className="welcome">{versionNote}{error ? status : 'Opening your diary…'}</main>
 
   function go(destination: Page, date = '') {
     setPage(destination)
@@ -378,6 +383,7 @@ export function App() {
       </header>
       <div className="container">
         {offlineError && <div role="alert">Offline access unavailable. Keep this tab open.</div>}
+        {!panel && versionNote}
         {!panel && status}
         {!panel && moveNote}
       </div>
