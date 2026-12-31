@@ -1,0 +1,865 @@
+@font-face {
+  font-family: Nunito;
+  font-weight: 200 1000;
+  src: url('@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2') format('woff2');
+  font-display: swap;
+}
+:root {
+  --ink: #43144f;
+  --purple: #802694;
+  --line: #ebdfed;
+  --soft: #f7edfc;
+  --muted: #715b77;
+  --display: Fredoka, Nunito, sans-serif;
+  font:
+    650 16px/1.4 Nunito,
+    sans-serif;
+  color: var(--ink);
+  background: #fbf8fc;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+body {
+  min-height: 100svh;
+  background: linear-gradient(#f3e5ff, #edd7fc 285px, #faf6fc 570px) no-repeat #faf6fc;
+}
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+h1,
+h2,
+h3,
+.brand,
+.energy,
+.pair strong,
+.macros strong,
+.bubble {
+  font: 600 26px/1.13 var(--display);
+  letter-spacing: -0.02em;
+}
+h1 {
+  font-size: 38px;
+}
+h3 {
+  font-size: 19px;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-weight: 800;
+  touch-action: manipulation;
+}
+button:active {
+  transform: scale(0.98);
+}
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+:focus-visible {
+  outline: 3px solid #a954cc;
+  outline-offset: 3px;
+}
+input,
+select {
+  min-width: 0;
+}
+a,
+.inline {
+  color: var(--purple);
+}
+.inline,
+.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 15px;
+}
+.primary {
+  background: linear-gradient(155deg, #9737ac, #6c187e);
+  color: white;
+  border-radius: 25px;
+  padding: 12px 22px;
+  box-shadow: 0 4px 10px #61167724;
+}
+p,
+.hint {
+  color: var(--muted);
+}
+p {
+  margin: 10px 0;
+}
+.container {
+  width: min(1120px, 93%);
+  margin: auto;
+}
+.top .container,
+.section-heading,
+.week,
+.sheet-header,
+.hero,
+.fav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.top .container {
+  gap: 22px;
+  padding: 24px 0;
+}
+.brand {
+  font-size: 36px;
+  font-weight: 600;
+  letter-spacing: -1.3px;
+  color: #681073;
+}
+nav,
+nav button,
+.date-control,
+.date-control label,
+.date-control button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+nav {
+  gap: 14px;
+  flex: 1;
+}
+nav button {
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 24px;
+}
+nav button[aria-current],
+nav button:not(.primary):hover {
+  background: #ffffffb8;
+  color: var(--purple);
+}
+nav .add {
+  order: 5;
+  padding: 10px 19px;
+}
+.date-control {
+  background: #ffffff80;
+  border-radius: 28px;
+}
+.date-control button {
+  height: 42px;
+  width: 35px;
+}
+.date-control label {
+  position: relative;
+  gap: 7px;
+  font-weight: 850;
+}
+.date-control input {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.date-control input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.date-control label:focus-within {
+  outline: 2px solid var(--purple);
+}
+.home,
+.inner {
+  padding-bottom: 60px;
+}
+.hero {
+  padding: 0 6% 0 3%;
+  min-height: 218px;
+}
+.day-title h1 {
+  font-size: clamp(54px, 6vw, 78px);
+  color: #57145f;
+}
+.day-title p {
+  margin: 4px 0;
+  font-weight: 750;
+  font-size: 18px;
+}
+.bao {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 60%;
+  gap: 12px;
+}
+.bao img {
+  display: block;
+  width: 40%;
+  max-width: 231px;
+  filter: drop-shadow(0 12px 10px #48104424);
+  transition: transform 0.25s;
+}
+.bao:hover img {
+  transform: rotate(-4deg);
+}
+.bao i {
+  position: absolute;
+  left: 8%;
+  top: 12%;
+  font: normal 38px/1 sans-serif;
+  color: #ffc221;
+  text-shadow: 0 2px 0 #ffae12;
+}
+.bubble {
+  position: relative;
+  max-width: 300px;
+  background: white;
+  padding: 20px 28px;
+  border-radius: 36px;
+  box-shadow: 0 8px 22px #7f399712;
+  font-size: 23px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.bubble:before {
+  content: '';
+  position: absolute;
+  bottom: 24%;
+  left: -13px;
+  border: 13px solid transparent;
+  border-bottom: 16px solid white;
+  transform: rotate(-10deg);
+}
+.bubble small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font: 850 14px Nunito;
+  color: var(--purple);
+}
+.columns {
+  display: grid;
+  grid-template-columns: 1fr 1.05fr;
+  gap: 22px;
+  align-items: start;
+  margin-top: 14px;
+}
+.panel {
+  min-width: 0;
+  background: white;
+  border-radius: 32px;
+  padding: 30px;
+  box-shadow: 0 7px 32px #54235909;
+}
+.section-heading {
+  gap: 5px;
+}
+.section-heading .inline {
+  padding: 8px 0;
+}
+.energy {
+  font-size: 54px;
+  margin: 7px 0 18px;
+  overflow-wrap: anywhere;
+}
+.energy small {
+  font-size: 0.53em;
+}
+.macros,
+.shortcut-list,
+.review {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.macros > div,
+.pair > div,
+.review > div {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 17px 5px;
+  justify-content: center;
+  border-radius: 21px;
+}
+.macros > div:nth-child(1),
+.review > div {
+  background: #f4e8fc;
+}
+.macros > div:nth-child(2) {
+  background: #fff3cf;
+}
+.macros > div:nth-child(3) {
+  background: #def8e9;
+}
+.food-art {
+  flex: none;
+  display: inline-block;
+  width: 46px;
+  aspect-ratio: 1;
+  background-image: url('/food.webp');
+  background-size: 300% 300%;
+  background-repeat: no-repeat;
+}
+.macros strong,
+.pair strong {
+  display: block;
+  font-size: clamp(17px, 1.9vw, 23px);
+  overflow-wrap: anywhere;
+}
+.macros div div,
+.pair div div {
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 850;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 18px;
+}
+.pair > div {
+  border-radius: 0;
+  gap: 10px;
+  padding: 5px;
+}
+.pair > div + div {
+  border-left: 2px solid var(--line);
+}
+.pair strong {
+  font-size: 25px;
+}
+.pair small,
+.summary > small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.pair .food-art {
+  width: 58px;
+}
+.log {
+  display: flex;
+  flex-direction: column;
+}
+.quick {
+  order: 2;
+  margin-top: 16px;
+}
+.quick h3 {
+  font-size: 18px;
+  margin-bottom: 10px;
+}
+.shortcut-list button {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  align-items: center;
+  background: #fbf7fc;
+  border-radius: 20px;
+  justify-content: center;
+  gap: 3px;
+  font-size: 14px;
+  line-height: 1.2;
+  padding: 10px 6px 14px;
+}
+.shortcut-list button:hover,
+.meals button:hover,
+.ask button:hover {
+  background: var(--soft);
+}
+.shortcut-list button svg {
+  position: absolute;
+  top: 8px;
+  right: 7px;
+  color: var(--purple);
+}
+.shortcut-list .food-art {
+  width: min(76%, 85px);
+}
+.shortcut-list button span:last-of-type {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.meals button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 10px 0;
+  border-radius: 18px;
+}
+.meals button + button {
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.meals .food-art {
+  width: clamp(66px, 7.5vw, 90px);
+}
+.meal-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.meal-text strong {
+  display: block;
+  font: 600 19px/1.25 var(--display);
+  margin-bottom: 4px;
+}
+.meal-text span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.meals b {
+  font-size: 18px;
+  max-width: 32%;
+  overflow-wrap: anywhere;
+}
+.meals svg {
+  color: #b58dbc;
+  flex: none;
+}
+.inner {
+  max-width: 720px;
+  margin-top: 25px;
+}
+.group,
+.settings h3,
+.trends h3 {
+  margin: 26px 0 10px;
+}
+.settings h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.settings form,
+.settings label {
+  display: grid;
+  gap: 12px;
+}
+.settings form {
+  margin: 22px 0;
+  gap: 20px;
+}
+.settings label,
+.settings b {
+  font-weight: 850;
+  overflow-wrap: anywhere;
+}
+.settings p,
+.trends p,
+.details p {
+  font-size: 15px;
+}
+.settings .quiet {
+  display: flex;
+  align-items: center;
+}
+.quiet input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--purple);
+}
+.settings input:not([type='checkbox']),
+select,
+.search {
+  background: #fcf9fe;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: 11px 13px;
+}
+.birthday {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 10px;
+}
+.fav {
+  padding: 6px 0;
+  gap: 8px;
+}
+.fav button,
+.sheet-header button,
+.week button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--soft);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 20px 0;
+}
+.search input {
+  border: none;
+  background: transparent;
+  flex: 1;
+}
+.week {
+  gap: 8px;
+  margin: 23px 0;
+}
+.trends select {
+  max-width: 46%;
+}
+.chart {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin: 25px 0;
+}
+.chart button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.chart small {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.chart span {
+  display: flex;
+  align-items: end;
+  border-radius: 10px;
+  height: 150px;
+  width: 50%;
+  background: var(--soft);
+  margin-top: auto;
+}
+.chart i {
+  width: 100%;
+  border-radius: 10px;
+  background: #9644b6;
+}
+.review > div {
+  flex-direction: column;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+dialog {
+  width: min(96%, 520px);
+  max-height: 92vh;
+  max-height: 92dvh;
+  border: 0;
+  color: var(--ink);
+  padding: 0;
+  border-radius: 28px;
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  background: #250f3190;
+  backdrop-filter: blur(4px);
+}
+.sheet-header {
+  background: white;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 16px 22px;
+}
+.details,
+.ask {
+  padding: 0 22px 24px;
+}
+.details p {
+  overflow-wrap: anywhere;
+}
+.details > div,
+.ask button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.details small {
+  color: var(--muted);
+  margin-left: auto;
+}
+.ask button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+}
+.ask [role='status']:not(:empty) {
+  background: var(--soft);
+  border-radius: 16px;
+  color: var(--ink);
+  padding: 16px;
+  margin-top: 20px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1060px) {
+  nav {
+    gap: 4px;
+  }
+  nav button {
+    padding: 10px 8px;
+  }
+  .top .container {
+    gap: 10px;
+  }
+  .panel {
+    padding: 21px;
+  }
+  .macros .food-art {
+    width: 36px;
+  }
+}
+@media (max-width: 930px) {
+  .container {
+    width: min(94%, 630px);
+  }
+  .top .container {
+    padding: 22px 5px 4px;
+  }
+  .brand {
+    font-size: 31px;
+  }
+  .hero {
+    padding: 0;
+    min-height: 0;
+  }
+  .bao {
+    width: 100%;
+    gap: 5px;
+    padding-top: 14px;
+  }
+  .bao img {
+    width: 45%;
+  }
+  .bao i {
+    left: 40%;
+    top: 18%;
+    font-size: 26px;
+  }
+  .bubble {
+    font-size: clamp(17px, 4.65vw, 24px);
+    padding: 18px 17px;
+    max-width: 49%;
+    border-radius: 26px;
+  }
+  .bubble small {
+    font-size: 13px;
+    margin-top: 7px;
+  }
+  .day-title {
+    display: none;
+  }
+  .columns {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    margin-top: 6px;
+    gap: 14px;
+  }
+  .home,
+  .inner {
+    padding-bottom: calc(106px + env(safe-area-inset-bottom));
+  }
+  .summary {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 15px 4px;
+  }
+  .summary .section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0;
+  }
+  .summary .section-heading .inline {
+    padding: 3px 0;
+    font-size: 13px;
+  }
+  .summary .energy {
+    align-self: center;
+    font-size: clamp(26px, 8vw, 38px);
+    background: #fff3c4;
+    padding: 5px 14px;
+    border-radius: 35px;
+    max-width: 45vw;
+    margin: 0;
+  }
+  .energy small {
+    font-size: 0.72em;
+  }
+  .summary > :nth-child(n + 3) {
+    grid-column: 1/-1;
+  }
+  .macros {
+    gap: 7px;
+  }
+  .macros > div {
+    padding: 14px 3px;
+    border-radius: 17px;
+  }
+  .macros .food-art {
+    width: clamp(30px, 9vw, 52px);
+  }
+  .macros strong {
+    font-size: clamp(16px, 4.6vw, 22px);
+  }
+  .macros div div {
+    font-size: clamp(12px, 3.4vw, 15px);
+  }
+  .pair {
+    margin: 0;
+  }
+  .pair > div {
+    gap: 3px;
+  }
+  .pair strong {
+    font-size: clamp(19px, 5.3vw, 25px);
+  }
+  .pair .food-art {
+    width: clamp(40px, 12vw, 62px);
+  }
+  .log p {
+    font-size: 14px;
+    margin: 4px 0 0;
+  }
+  .log:has(.meals:empty) .quick h3 {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .shortcut-list {
+    gap: 7px;
+  }
+  .shortcut-list button {
+    font-size: 13px;
+  }
+  .panel {
+    border-radius: 26px;
+    padding: clamp(14px, 4.3vw, 24px);
+  }
+  h2 {
+    font-size: clamp(21px, 5.7vw, 26px);
+  }
+  h1 {
+    font-size: 32px;
+  }
+  .meals button {
+    gap: 6px;
+  }
+  .meals .food-art {
+    width: clamp(58px, 17vw, 85px);
+  }
+  .meal-text strong,
+  .meals b {
+    font-size: 17px;
+  }
+  .meal-text span {
+    font-size: 12px;
+  }
+  .date-control label {
+    font-size: 14px;
+    gap: 4px;
+  }
+  .date-control button {
+    width: 30px;
+  }
+  nav {
+    position: fixed;
+    z-index: 5;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background: white;
+    box-shadow: 0 -6px 28px #601b7410;
+    padding: 9px 6px calc(10px + env(safe-area-inset-bottom));
+    gap: 0;
+  }
+  nav button {
+    width: min(20%, 124px);
+    flex-direction: column;
+    gap: 3px;
+    font-size: 12px;
+    border-radius: 18px;
+    padding: 7px 0;
+  }
+  nav button[aria-current] {
+    background: var(--soft);
+  }
+  nav .add {
+    order: 0;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    padding: 0;
+    margin: 0 5px;
+  }
+  nav .add span {
+    display: none;
+  }
+  nav .add svg {
+    width: 31px;
+    height: 31px;
+  }
+  dialog {
+    width: min(100%, 520px);
+    margin: auto auto 0;
+    border-radius: 28px 28px 0 0;
+  }
+}
+@media (max-width: 370px) {
+  .macros > div {
+    flex-direction: column;
+  }
+  .macros div div {
+    text-align: center;
+  }
+  .brand {
+    font-size: 26px;
+  }
+  .date-control button {
+    width: 25px;
+  }
+  .week {
+    font-size: 13px;
+  }
+  .pair .food-art {
+    width: 34px;
+  }
+  .shortcut-list button {
+    font-size: 11px;
+  }
+}

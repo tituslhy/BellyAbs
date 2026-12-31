@@ -1,0 +1,6 @@
+.codex/langsmith.json
+.env
+.env.*
+node_modules/
+dist/
+.superpowers/

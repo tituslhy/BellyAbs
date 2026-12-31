@@ -1,0 +1,61 @@
+# BellyAbs
+
+**Stage** — Product discovery. This brief describes the intended first release.
+
+BellyAbs is a mobile-first progressive web app for someone who loves food, has little time to log it, and wants to lose body fat while understanding how much they spend on meals. A day might include kopi on the way to work, a hawker lunch and dinner shared with family. Logging should fit around those moments.
+
+The goal is to make patterns visible and offer a gentle nudge when it helps. A person should be able to enjoy a favourite drink, see the numbers and move on with their day.
+
+## What the first release should do
+
+### Log a meal once
+
+Accept a photo, typed description, voice entry or saved favourite. Recognise Singaporean dishes, drinks and common customisations. Show an editable summary before saving. Ask a short follow-up when the answer would materially improve the estimate. Let the person skip it.
+
+Record what the person consumed and what they paid independently. Use Singapore dollars by default. A treat from a friend costs S$0 out of pocket. A missing price stays unknown.
+
+| Example entry | Expected result |
+| --- | --- |
+| “Chicken rice, extra egg, left half the rice. S$6.80.” | Adjust the rice portion, keep the egg and record the full price. |
+| “I paid S$120 for family dinner. One bowl of rice, a little fish and lots of veg for me.” | Count S$120 in spending. Estimate only the person's portions and flag the uncertainty. |
+| “Grande caramel Frappuccino, half finished, S$8.50.” | Scale nutrition and caffeine to the portion consumed. Keep the full cost and the time of the drink. |
+| “My usual kopi, friend bought it.” | Recall the saved preparation, show it for confirmation and record S$0. |
+
+### See the numbers and the patterns
+
+Show today's meals, spending and nutrition alongside a brief companion message. Make the details easy to inspect.
+
+- Track energy, protein, carbohydrates, fat, saturated fat, fibre, sugar, sodium, vitamins and minerals where data allows.
+- Show estimated caffeine in milligrams, drink times and the time of the last known caffeinated drink. Include drinks in daily calories and spending.
+- Show trends over time and a weekly retrospective covering food choices, variety, meal timing, nutrition and spending. Identify partial days so gaps in logging don't look like reduced intake.
+- Prefer local published nutrition data that matches the serving and preparation. Show the source and flag estimates, including overseas recipe substitutions. Keep missing values unknown. Use the same calculations for the dashboard, summaries and chat.
+
+### Meet Bao, the BellyAbs companion
+
+[Bao](design/home/companion.png) is a little xiao long bao with rosy cheeks, a lavender gym headband and ambitions of getting abs. He loves food as much as the person keeping the diary. His personality comes through in small moments on the home screen, after a meal is saved and in the weekly retrospective.
+
+Vary Bao's expressions and keep jokes short and occasional. When someone logs xiao long bao, he might say “Eh… those are my cousins. 🥟” On a routine morning, a sleepy wave might be enough. Logging finishes as soon as the person saves. Any reaction can happen in the background.
+
+Bao suggests realistic options based on familiar foods, prices and preferences. He remembers feedback, including favourites the person wants to keep. Make suggestions easy to dismiss.
+
+> “Three fast-food lunches in a row. Fancy something soupy tomorrow? You liked the fish soup last week.”
+
+Use a line like this only when the history supports it. If someone declines a suggestion, respect that choice. Avoid guilt, pressure to compensate for eating, and unsolicited comments on every entry.
+
+**Chat is a small, optional feature.** Keep it focused on quick questions about meals, trends and suggestions, such as “How much did I spend on drinks this week?” Someone who never opens chat should still see Bao's humour, get useful recommendations and have full access to logging, totals and weekly insights.
+
+**Birthday mode** gives the person a day off from coaching. On the configured birthday, offer a warm greeting, keep logging and numbers available, and pause unsolicited nutrition and spending nudges. Resume gently the next day without a catch-up lecture.
+
+For example, with a birthday of **28 January**, a drink logged that day still contributes to totals. Bao can put on a party hat, wish the person a happy birthday and leave it there.
+
+## Boundaries
+
+Keep the diary local where practical. Make it clear what leaves the device for AI processing and share only the context needed for the request. Meal costs come from entries. The app should work independently of bank connections and Apple Health.
+
+Sleep, stress and energy check-ins, weight logging and body fat measurements are outside the first release. Fat loss is a personal goal. Meal records alone cannot establish a change in body fat.
+
+## Open decisions
+
+- Which nutrition sources cover local portions and caffeine well enough for everyday use?
+- How should local storage, recovery and optional cloud AI work together?
+- When should Bao speak up, and how much control should the person have over timing?

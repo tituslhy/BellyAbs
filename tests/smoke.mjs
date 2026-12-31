@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { chromium } from 'playwright-core'
+import { mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const output = await mkdtemp(join(tmpdir(), 'bellyabs-ui-'))
+console.log('Screenshots in', output)
+const server = spawn(process.execPath, ['scripts/serve.mjs', '--port', '0'])
+let browser
+try {
+  const [line] = await once(server.stdout, 'data')
+  const url = String(line).trim().split(' ').at(-1)
+  browser = await chromium.launch({ channel: 'chrome', headless: true })
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    timezoneId: 'Asia/Singapore',
+  })
+  const page = await context.newPage()
+  page.setDefaultTimeout(4000)
+  const errors = []
+  page.on('pageerror', (error) => errors.push(String(error)))
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const input = (name) => page.getByLabel(name, { exact: true })
+  const visible = (text) => page.getByText(text, { exact: true }).first().waitFor()
+  const snap = async (name) => {
+    await page.evaluate(() => document.fonts.ready)
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    await page.screenshot({ path: join(output, name + '.png'), fullPage: true })
+  }
+  await page.goto(url)
+  await visible('Quick add')
+  await snap('empty')
+  await button('Add entry').click()
+  await input('Name').fill('Test iced latte')
+  await button('Drink').click()
+  await input('Amount paid').fill('8.50')
+  await input('Energy').fill('380')
+  await input('Caffeine').fill('150')
+  await button('Half').click()
+  await input('Save as favourite').check()
+  await snap('form')
+  await button('Save entry').click()
+  await visible('S$8.50')
+  await visible('75 mg')
+  await page.reload()
+  await visible('Test iced latte')
+  await page.getByText('Test iced latte', { exact: true }).last().click()
+  await button('All').click()
+  await button('Save entry').click()
+  await visible('150 mg')
+  await button('Add entry').click()
+  await page.getByRole('dialog').getByText('Test iced latte', { exact: true }).click()
+  assert.equal(await input('Portion (%)').inputValue(), '50')
+  await input('Name').fill('A gift')
+  await input('Amount paid').fill('0')
+  await button('Save entry').click()
+  await button('Keep and save').click()
+  await visible('S$0.00')
+  await page.getByText('A gift', { exact: true }).last().click()
+  await button('Delete entry').click()
+  await button('Confirm delete').click()
+  await page.getByText('A gift', { exact: true }).waitFor({ state: 'detached' })
+  await button('Journal').click()
+  await visible('Test iced latte')
+  await button('Trends').click()
+  await visible('S$8.50')
+  await button('You').click()
+  const today = await page.evaluate(() => new Date().toLocaleDateString('sv-SE'))
+  await input('Birthday month').selectOption(today.slice(5, 7))
+  await input('Birthday day').selectOption(today.slice(8))
+  await button('Save preferences').click()
+  await button('Today').click()
+  await page
+    .getByText(/Happy birthday/)
+    .first()
+    .waitFor()
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
+  await context.setOffline(true)
+  await page.reload()
+  await visible('Test iced latte')
+  await page.getByText('Chicken rice', { exact: true }).first().click()
+  await input('Name').fill('Different meal')
+  await button('Save entry').click()
+  await button('Clear values').click()
+  assert.equal(await input('Energy').inputValue(), '')
+  await button('Close').click()
+  await page.getByText('Chicken rice', { exact: true }).first().click()
+  await input('Amount paid').fill('6.80')
+  await button('Save entry').click()
+  await visible('S$15.30')
+  await page.reload()
+  await visible('S$15.30')
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    await snap('today-' + width)
+  }
+  await button('Ask Bao').click()
+  await page.getByRole('dialog').waitFor()
+  await page.keyboard.press('Escape')
+  await button('Trends').click()
+  await snap('week')
+  assert.deepEqual(errors, [])
+  console.log('Diary, favourites, birthday, offline and layout checks passed.')
+} finally {
+  await browser?.close()
+  server.kill()
+}
