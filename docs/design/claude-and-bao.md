@@ -110,6 +110,15 @@ The connector is a remote MCP server running as a Supabase function. MCP is the 
 
 Bao's quick questions stay, because they are worked out from the diary without AI.
 
+## Ideas for bad days
+
+These are ideas, not decisions. They follow the brief's goal of a comforting place to open on a bad day.
+
+- **More Bao moods and scenes**, so there is something new to see without logging anything.
+- **A cosy rainy-day Bao**, under a blanket with a hot drink.
+- **A “rough day” mode** that hides the numbers for the day.
+- **Happy meals from the diary**, brought back by Bao as a small good memory.
+
 ## Order of work (proposed)
 
 1. **Online diary:** login, the app switched over, the one-time move and restore.

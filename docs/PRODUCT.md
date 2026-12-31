@@ -4,7 +4,9 @@
 
 BellyAbs is a mobile-first progressive web app for someone who loves food, has little time to log it, and wants to lose body fat while understanding how much they spend on meals. A day might include kopi on the way to work, a hawker lunch and dinner shared with family. Logging should fit around those moments.
 
-The goal is to make patterns visible and offer a gentle nudge when it helps. A person should be able to enjoy a favourite drink, see the numbers and move on with their day.
+**BellyAbs should be a comforting place to open on a bad day, even with nothing to log.** Bao is company first and a coach second.
+
+Alongside that, the goal is to make patterns visible and offer a gentle nudge when it helps. A person should be able to enjoy a favourite drink, see the numbers and move on with their day.
 
 ## What the first release should do
 

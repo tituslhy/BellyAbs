@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict'
+import { beforeEach, test } from 'node:test'
+import { createCloud, OfflineError, SignInNeeded, type Cloud } from '../src/cloud'
+import { blankEntry, type Entry } from '../src/diary'
+import { FakeSupabase, memoryStorage } from './fake-supabase'
+
+const meal = (id: string, more: Partial<Entry> = {}): Entry => ({
+  ...blankEntry('2028-01-28'),
+  id,
+  name: 'Fish soup',
+  time: '12:30',
+  ...more,
+})
+const blank = { name: '', birthday: '', quiet: false }
+let server: FakeSupabase
+let cloud: Cloud
+let storage: ReturnType<typeof memoryStorage>
+
+beforeEach(async () => {
+  server = new FakeSupabase()
+  server.addPerson('person-a', 'mei@example.com', 'soup')
+  storage = memoryStorage()
+  cloud = createCloud(server.client(storage), 50)
+  assert.equal(await cloud.signIn(' Mei@Example.com ', 'soup'), 'ok')
+  server.requests = []
+})
+const mine = () => server.people.get('person-a')!
+
+test('signing in explains what went wrong', async () => {
+  assert.equal(await cloud.signIn('mei@example.com', 'laksa'), 'wrong')
+  server.intercept = () => Response.json({ error_code: 'over_request_rate_limit', msg: 'slow down' }, { status: 429 })
+  assert.equal(await cloud.signIn('mei@example.com', 'soup'), 'wait')
+  server.mode = 'offline'
+  assert.equal(await cloud.signIn('mei@example.com', 'soup'), 'offline')
+  server.mode = 'hanging'
+  assert.equal(await cloud.signIn('mei@example.com', 'soup'), 'offline')
+})
+
+test('a new diary is empty, with blank preferences', async () => {
+  assert.deepEqual(await cloud.read(), { entries: [], favourites: [], preferences: blank })
+})
+
+test('every meal is read when there are more than one request can carry', async () => {
+  const ids = Array.from({ length: 1001 }, (_, i) => String(i).padStart(4, '0'))
+  mine().entries = ids.map((id) => ({ id, details: meal(id) }))
+  assert.deepEqual((await cloud.read()).entries.map((e) => e.id), ids)
+})
+
+test('losing one page fails the whole read instead of returning part of the diary', async () => {
+  mine().entries = Array.from({ length: 501 }, (_, i) => String(i).padStart(4, '0')).map((id) => ({ id, details: meal(id) }))
+  server.intercept = (_, path) => (path.includes('id=gt.') ? new TypeError('Failed to fetch') : undefined)
+  await assert.rejects(cloud.read(), OfflineError)
+})
+
+test('no connection, a hanging request and a server fault all count as offline', async () => {
+  for (const mode of ['offline', 'hanging'] as const) {
+    server.mode = mode
+    await assert.rejects(cloud.read(), OfflineError)
+    await assert.rejects(cloud.saveMeal(meal('1')), OfflineError)
+  }
+  server.mode = 'online'
+  server.intercept = () => Response.json({ message: 'paused' }, { status: 540 })
+  await assert.rejects(cloud.read(), OfflineError)
+})
+
+test('an ended login asks for sign-in, but only once the server has said so', async () => {
+  storage.setItem('bellyabs.session', JSON.stringify(server.session('person-a', -10)))
+  server.mode = 'offline'
+  await assert.rejects(cloud.owner(), OfflineError)
+  server.mode = 'online'
+  cloud = createCloud(server.client(storage), 1000) // the app is opened again
+  assert.equal(await cloud.owner(), 'person-a')
+
+  server.people.delete('person-a')
+  await assert.rejects(cloud.read(), SignInNeeded)
+  await cloud.signOut()
+  await assert.rejects(cloud.owner(), SignInNeeded)
+  await assert.rejects(cloud.saveMeal(meal('1')), SignInNeeded)
+})
+
+test('saving, changing and removing a meal and its favourite', async () => {
+  await cloud.saveMeal(meal('1'))
+  await cloud.saveMeal(meal('1', { cents: 0 }), 'fish soup')
+  const diary = await cloud.read()
+  assert.deepEqual(diary.entries, [meal('1', { cents: 0 })])
+  assert.deepEqual(diary.favourites, [meal('fish soup', { cents: 0 })])
+  await cloud.removeEntry('1')
+  await cloud.removeFavourite('fish soup')
+  assert.deepEqual(await cloud.read(), { entries: [], favourites: [], preferences: blank })
+})
+
+test('a meal the database refuses is an error, not a lost connection', async () => {
+  await assert.rejects(cloud.saveMeal(meal('1', { name: 'Refused' })), (e) => !(e instanceof OfflineError) && !(e instanceof SignInNeeded))
+})
+
+test('preferences are saved over the previous ones', async () => {
+  await cloud.savePreferences({ name: 'Mei', birthday: '01-28', quiet: false })
+  await cloud.savePreferences({ name: 'Mei', birthday: '01-28', quiet: true })
+  assert.deepEqual((await cloud.read()).preferences, { name: 'Mei', birthday: '01-28', quiet: true })
+})
+
+test('adding what is missing never replaces what is online', async () => {
+  await cloud.saveMeal(meal('1', { name: 'Online version' }))
+  await cloud.savePreferences({ name: 'Mei', birthday: '01-28', quiet: true })
+  const added = await cloud.addMissing({
+    entries: [meal('1'), meal('2')],
+    favourites: [meal('fish soup')],
+    preferences: { name: 'Old name', birthday: '', quiet: false },
+  })
+  assert.deepEqual(added, { entries: 1, favourites: 1, skipped: [] })
+  const diary = await cloud.read()
+  assert.deepEqual(diary.entries.map((e) => e.name), ['Online version', 'Fish soup'])
+  assert.equal(diary.preferences.name, 'Mei')
+})
+
+test('blank preferences are never uploaded, so a later restore can still fill them', async () => {
+  await cloud.addMissing({ entries: [], favourites: [], preferences: blank })
+  assert.equal(mine().preferences.length, 0)
+  await cloud.addMissing({ entries: [], favourites: [], preferences: { ...blank, birthday: '01-28' } })
+  assert.equal((await cloud.read()).preferences.birthday, '01-28')
+})
+
+test('one refused meal does not hold back the rest', async () => {
+  const entries = Array.from({ length: 100 }, (_, i) => meal(String(i), i === 40 ? { name: 'Refused pie' } : {}))
+  const added = await cloud.addMissing({ entries, favourites: [], preferences: blank })
+  assert.deepEqual(added, { entries: 99, favourites: 0, skipped: ['Refused pie'] })
+  assert.equal(mine().entries.length, 99)
+})
+
+test('adding what is missing stops when the connection drops', async () => {
+  server.mode = 'offline'
+  await assert.rejects(cloud.addMissing({ entries: [meal('1')], favourites: [], preferences: blank }), OfflineError)
+})

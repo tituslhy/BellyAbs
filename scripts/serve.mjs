@@ -1,9 +1,16 @@
 import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { handleEstimate } from './estimate.mjs'
 
-const { values } = parseArgs({ options: { port: { type: 'string', default: '4173' } } })
+const { values } = parseArgs({
+  options: {
+    port: { type: 'string', default: '4173' },
+    dir: { type: 'string', default: fileURLToPath(new URL('../dist', import.meta.url)) },
+  },
+})
 if (!/^\d+$/.test(values.port) || Number(values.port) > 65535) throw new Error('Invalid --port')
 
 const types = {
@@ -30,7 +37,7 @@ const server = createServer(async (request, response) => {
   if (!Object.hasOwn(types, file)) return response.writeHead(404).end()
 
   try {
-    const bytes = await readFile(new URL('../dist' + file, import.meta.url))
+    const bytes = await readFile(resolve(values.dir, file.slice(1)))
     response
       .writeHead(200, {
         'Content-Type': types[file],

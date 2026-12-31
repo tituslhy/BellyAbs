@@ -1,0 +1,126 @@
+// A small stand-in for Supabase that answers the real client's requests from memory.
+import { createClient } from '@supabase/supabase-js'
+
+type Row = { id: string; details: Record<string, unknown> }
+type Person = { entries: Row[]; favourites: Row[]; preferences: Row[] }
+type Table = keyof Person
+
+const byId = (a: Row, b: Row) => (a.id < b.id ? -1 : 1)
+const json = (body: unknown, status = 200) =>
+  new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+export class FakeSupabase {
+  people = new Map<string, Person>()
+  passwords = new Map<string, { id: string; password: string }>()
+  requests: { method: string; path: string; body: unknown }[] = []
+  mode: 'online' | 'offline' | 'hanging' = 'online'
+  /** Answer a request yourself, or return undefined to let it through. */
+  intercept: (method: string, path: string, count: number) => Response | Error | undefined = () => undefined
+  /** Meals the database refuses, by name. */
+  refuses = (row: Row) => String(row.details.name).startsWith('Refused')
+
+  addPerson(id: string, email: string, password: string) {
+    this.passwords.set(email, { id, password })
+    this.people.set(id, { entries: [], favourites: [], preferences: [] })
+    return this.people.get(id)!
+  }
+
+  session(id: string, seconds = 3600) {
+    const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+    const expires_at = Math.floor(Date.now() / 1000) + seconds
+    return {
+      access_token: `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: id, exp: expires_at })}.${part('fake')}`,
+      refresh_token: 'refresh-' + id,
+      token_type: 'bearer',
+      expires_in: seconds,
+      expires_at,
+      user: { id, aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2028-01-01T00:00:00Z' },
+    }
+  }
+
+  client(storage = memoryStorage()) {
+    return createClient('https://bellyabs.test', 'fake-publishable-key', {
+      auth: { storage, storageKey: 'bellyabs.session', autoRefreshToken: false, detectSessionInUrl: false },
+      db: { retry: false },
+      global: { fetch: (input, init) => this.fetch(input, init) },
+    })
+  }
+
+  fetch = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
+    const request = new Request(input, init)
+    const url = new URL(request.url)
+    const text = await request.text()
+    const body = text ? JSON.parse(text) : undefined
+    this.requests.push({ method: request.method, path: url.pathname + url.search, body })
+    if (this.mode === 'offline') throw new TypeError('Failed to fetch')
+    if (this.mode === 'hanging')
+      return new Promise((_, reject) => {
+        const wait = setTimeout(() => reject(new TypeError('Failed to fetch')), 2000) // keeps the test process awake
+        init.signal?.addEventListener('abort', () => {
+          clearTimeout(wait)
+          reject(init.signal!.reason)
+        })
+      })
+    const answer = this.intercept(request.method, url.pathname + url.search, this.requests.length)
+    if (answer instanceof Error) throw answer
+    return answer ?? this.answer(request, url, body)
+  }
+
+  answer(request: Request, url: URL, body: any): Response {
+    if (url.pathname === '/auth/v1/logout') return json(null, 204)
+    if (url.pathname === '/auth/v1/token') {
+      if (url.searchParams.get('grant_type') === 'refresh_token') {
+        const id = String(body.refresh_token).replace('refresh-', '')
+        if (this.people.has(id)) return json(this.session(id))
+        return json({ error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' }, 400)
+      }
+      const person = this.passwords.get(body.email)
+      if (person?.password === body.password) return json(this.session(person!.id))
+      return json({ error_code: 'invalid_credentials', msg: 'Invalid login credentials' }, 400)
+    }
+
+    const token = request.headers.get('Authorization')?.split('.')[1] ?? ''
+    const owner = token && JSON.parse(Buffer.from(token, 'base64url').toString()).sub
+    const person = this.people.get(owner)
+    if (!person) return json({ code: '42501', message: 'permission denied' }, 401)
+
+    const name = url.pathname.replace('/rest/v1/', '')
+    const refused = () => json({ code: '23514', message: 'violates check constraint' }, 400)
+    const put = (table: Table, row: Row) => {
+      person[table] = [...person[table].filter((r) => r.id !== row.id), row].sort(byId)
+    }
+    if (name === 'rpc/save_meal') {
+      const { meal, favourite_id } = body
+      if (this.refuses({ id: meal.id, details: meal })) return refused()
+      put('entries', { id: meal.id, details: meal })
+      if (favourite_id) put('favourites', { id: favourite_id, details: { ...meal, id: favourite_id } })
+      return json(null, 204)
+    }
+    const table = name as Table
+    const filter = url.searchParams.get('id') ?? ''
+    if (request.method === 'GET') {
+      const after = filter.replace(/^gt\./, '')
+      const limit = Math.min(1000, Number(url.searchParams.get('limit') ?? 1000)) // Supabase's own cap
+      return json(person[table].filter((r) => !after || r.id > after).slice(0, limit))
+    }
+    if (request.method === 'DELETE') {
+      person[table] = person[table].filter((r) => 'eq.' + r.id !== filter)
+      return json(null, 204)
+    }
+    const rows: Row[] = [body].flat().map((r: Row) => ({ id: r.id ?? 'profile', details: r.details }))
+    if (rows.some(this.refuses)) return refused()
+    const ignore = request.headers.get('Prefer')?.includes('ignore-duplicates')
+    const written = rows.filter((row) => !ignore || !person[table].some((r) => r.id === row.id))
+    for (const row of written) put(table, row)
+    return json(written, 201)
+  }
+}
+
+export function memoryStorage() {
+  const items = new Map<string, string>()
+  return {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, value),
+    removeItem: (key: string) => void items.delete(key),
+  }
+}
