@@ -10,7 +10,7 @@ The goal is to make patterns visible and offer a gentle nudge when it helps. A p
 
 ### Log a meal once
 
-Accept a photo, typed description, voice entry or saved favourite. Recognise Singaporean dishes, drinks and common customisations. Show an editable summary before saving. Ask a short follow-up when the answer would materially improve the estimate. Let the person skip it.
+Accept a photo, typed description, voice entry or saved favourite. The person can log in BellyAbs or by telling the Claude app, which updates the same diary. See [the design note](design/claude-and-bao.md). Recognise Singaporean dishes, drinks and common customisations. Show an editable summary before saving. Ask a short follow-up when the answer would materially improve the estimate. Let the person skip it.
 
 Record what the person consumed and what they paid independently. Use Singapore dollars by default. A treat from a friend costs S$0 out of pocket. A missing price stays unknown.
 
@@ -44,18 +44,21 @@ Use a line like this only when the history supports it. If someone declines a su
 
 **Chat is a small, optional feature.** Keep it focused on quick questions about meals, trends and suggestions, such as “How much did I spend on drinks this week?” Someone who never opens chat should still see Bao's humour, get useful recommendations and have full access to logging, totals and weekly insights.
 
+Longer conversations happen in the Claude app, using the person's existing subscription. Claude can also leave a line for Bao to say in BellyAbs.
+
 **Birthday mode** gives the person a day off from coaching. On the configured birthday, offer a warm greeting, keep logging and numbers available, and pause unsolicited nutrition and spending nudges. Resume gently the next day without a catch-up lecture.
 
 For example, with a birthday of **28 January**, a drink logged that day still contributes to totals. Bao can put on a party hat, wish the person a happy birthday and leave it there.
 
 ## Boundaries
 
-Keep the diary local where practical. Make it clear what leaves the device for AI processing and share only the context needed for the request. Meal costs come from entries. The app should work independently of bank connections and Apple Health.
+Keep the diary online behind the person's login, including spending. Make it clear what leaves the device for AI processing and share only the context needed for the request. Meal costs come from entries. The app should work independently of bank connections and Apple Health.
 
 Sleep, stress and energy check-ins, weight logging and body fat measurements are outside the first release. Fat loss is a personal goal. Meal records alone cannot establish a change in body fat.
 
 ## Open decisions
 
 - Which nutrition sources cover local portions and caffeine well enough for everyday use?
-- How should local storage, recovery and optional cloud AI work together?
-- When should Bao speak up, and how much control should the person have over timing?
+- With no internet connection, is viewing the diary enough, or must logging work too?
+- Where should the online diary live, and how should backup and recovery work?
+- When should Bao speak up, and how much control should the person have over timing? This includes reminders to log a meal.
