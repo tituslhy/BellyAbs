@@ -31,7 +31,8 @@ const drink: Entry = {
   kcal: 351,
 }
 const preferences = { name: 'Mina', birthday: '01-28', quiet: true }
-const empty = { entries: [], favourites: [], preferences: { name: '', birthday: '', quiet: false } }
+const blank = { entries: [], favourites: [], preferences: { name: '', birthday: '', quiet: false } }
+const empty = { ...blank, lines: {} }
 let server: FakeSupabase
 let storage: ReturnType<typeof memoryStorage>
 
@@ -51,7 +52,7 @@ test('a fresh diary is empty and preferences survive a subsequent meal save', as
   assert.deepEqual(await readDiary(), empty)
   await putPreferences(preferences)
   await putEntry(drink, false)
-  assert.deepEqual(await readDiary(), { entries: [drink], favourites: [], preferences })
+  assert.deepEqual(await readDiary(), { ...empty, entries: [drink], preferences })
 })
 
 test('moving an entry past midnight replaces it and leaves its saved recipe intact', async () => {
@@ -83,11 +84,19 @@ test('without a connection the last full read is shown, with the time it was sav
   for (const mode of ['offline', 'hanging'] as const) {
     server.mode = mode
     const { copySavedAt, ...diary } = await readDiary()
-    assert.deepEqual(diary, { entries: [drink], favourites: [], preferences })
+    assert.deepEqual(diary, { ...empty, entries: [drink], preferences })
     assert.ok(Date.parse(copySavedAt!) >= before)
   }
   server.mode = 'online'
   assert.equal('copySavedAt' in (await readDiary()), false)
+})
+
+test('Bao’s line is still there without a connection, even after a save', async () => {
+  server.people.get('person-a')!.bao_lines = [{ id: '2028-01-28', details: { line: 'Soup day!' } }]
+  await readDiary()
+  await putEntry(drink, false)
+  server.mode = 'offline'
+  assert.deepEqual((await readDiary()).lines, { '2028-01-28': 'Soup day!' })
 })
 
 test('a phone that knows it is offline shows the copy without waiting for a request', async (t) => {
@@ -347,7 +356,7 @@ test('someone else signing in never sees the previous diary', async () => {
 })
 
 test('the original browser diary can be read, and nothing here changes it', async () => {
-  assert.deepEqual(await readBrowserDiary(), empty)
+  assert.deepEqual(await readBrowserDiary(), blank)
   assert.deepEqual((await indexedDB.databases()).filter((d) => d.name === 'bellyabs'), [])
 
   const old = await openDB('bellyabs', 1, {

@@ -135,6 +135,7 @@ export class FakeSupabase {
       const rows = within.flatMap((p) => p[table].filter(chosen))
       if (url.searchParams.get('order') === 'id.asc') rows.sort(byId)
       const page = rows.slice(0, limit)
+      if (table === 'bao_lines') return json(page.map(({ id, details }) => ({ day: id, line: details.line })))
       return json(table === 'entries' ? page.map((row) => ({ ...row, updated_at: row.updated_at ?? seededAt })) : page)
     }
     if (request.method === 'DELETE') {

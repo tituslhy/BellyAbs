@@ -33,6 +33,7 @@ export type Cloud = {
 export const SESSION_KEY = 'bellyabs.session'
 const PAGE = 500
 const BATCH = 100
+const LINES = 500 // more than a year of Bao’s lines, newest first
 
 type Reply<T> = { data: T; error: { message: string; code?: string } | null; status: number }
 type Row = { user_id: string; id?: string; details: Entry | Preferences }
@@ -176,7 +177,7 @@ export function createCloud(
     },
     async read() {
       const person = await owner()
-      const [entries, favourites, preferences] = await Promise.all([
+      const [entries, favourites, preferences, lines] = await Promise.all([
         all('entries', person),
         all('favourites', person),
         client
@@ -186,8 +187,21 @@ export function createCloud(
           .limit(1)
           .abortSignal(signal())
           .then((reply) => unwrapReply(reply) as { details: Preferences }[]),
+        client
+          .from('bao_lines')
+          .select('day,line')
+          .eq('user_id', person)
+          .order('day', { ascending: false })
+          .limit(LINES)
+          .abortSignal(signal())
+          .then((reply) => unwrapReply(reply) as { day: string; line: string }[]),
       ])
-      return { entries, favourites, preferences: preferences[0]?.details ?? { name: '', birthday: '', quiet: false } }
+      return {
+        entries,
+        favourites,
+        preferences: preferences[0]?.details ?? { name: '', birthday: '', quiet: false },
+        lines: Object.fromEntries(lines.map(({ day, line }) => [day, line])),
+      }
     },
     async saveMeal(entry, favouriteId, person) {
       await check(person)

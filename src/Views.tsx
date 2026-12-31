@@ -388,10 +388,11 @@ export function Settings({ diary, viewOnly, signOut, save, remove, restore }: Se
   )
 }
 
-export function baoMessage(items: Entry[], prefs: Preferences, date: string) {
+export function baoMessage(items: Entry[], prefs: Preferences, date: string, line?: string) {
   if (prefs.quiet) return 'I’m here if you need me.'
   if (prefs.birthday === date.slice(5))
     return 'Happy birthday' + (prefs.name ? ', ' + prefs.name : '') + '! I brought the party hat. 🎉'
+  if (line) return line
   if (!items.length)
     return prefs.name
       ? 'Hi, ' + prefs.name + '! What’s on the menu?'

@@ -19,7 +19,12 @@ export type Entry = {
 }
 
 export type Preferences = { name: string; birthday: string; quiet: boolean }
-export type Diary = { entries: Entry[]; favourites: Entry[]; preferences: Preferences }
+export type Diary = {
+  entries: Entry[]
+  favourites: Entry[]
+  preferences: Preferences
+  lines?: Record<string, string> // what Claude left for Bao to say, by day
+}
 
 export function localDate(now = new Date()): string {
   const month = String(now.getMonth() + 1).padStart(2, '0')

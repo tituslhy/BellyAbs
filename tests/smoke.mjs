@@ -138,6 +138,16 @@ try {
   await button('Retry').click()
   await visible('Quick add')
   await snap('empty')
+  // Claude may leave Bao a line for a day. The longest one still fits, and it is never treated as HTML.
+  const longest = 'You had a long day and still wrote it all down. <b>That counts.</b> Tomorrow starts with kopi, and nobody is keeping score. I saved you a warm seat by the soup.'
+  assert.equal(longest.length, 160)
+  fake.people.get('sam').bao_lines = [
+    { id: '2026-12-31', details: { line: longest } },
+    { id: '2026-12-30', details: { line: 'Yesterday was soup day.' } },
+  ]
+  await focus()
+  await page.locator('.bubble').getByText(longest).waitFor()
+  await layouts('bao-line')
   await button('Journal').click()
   await visible('Your meals will appear here as you log them.')
   await shown('.journal-empty img[src="/bao-company.webp"]')
@@ -279,6 +289,11 @@ try {
   }
   await disabled(button('Add entry'), button('Add'), button('Chicken rice'))
   await layouts('copy')
+  await page.getByRole('button', { name: /^Select day,/ }).click()
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Enter')
+  await page.locator('.bubble').getByText('Yesterday was soup day.').waitFor()
+  await button('Today').click()
   await page.locator('.meals').getByText('Test iced latte').click()
   await disabled(input('Name'), button('Delete entry'), button('Save entry'))
   await page.locator('dialog summary').click()

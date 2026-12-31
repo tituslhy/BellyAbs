@@ -49,7 +49,7 @@ Each push to `main` then updates the app. Close every BellyAbs tab and open it a
 
 ## The Claude connector
 
-The connector lets the Claude app log, find, correct and delete meals, add up spending and nutrition, list favourites and leave a line for Bao. BellyAbs stores Bao's lines but doesn't show them yet. The connector doesn't take photos yet either.
+The connector lets the Claude app log, find, correct and delete meals, add up spending and nutrition, list favourites and leave a line for Bao. Bao says the line on that day's page, unless you keep him quiet or it's your birthday. The connector doesn't take photos yet.
 
 It runs as a Supabase function called `diary`. The source is in `connector/`, and `npm run build:connector` bundles it into the file that Supabase runs. Claude has signed in through it on a real Supabase project. It hasn't been tried in the Claude phone app yet.
 

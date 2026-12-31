@@ -37,7 +37,15 @@ test('signing in explains what went wrong', async () => {
 })
 
 test('a new diary is empty, with blank preferences', async () => {
-  assert.deepEqual(await cloud.read(), { entries: [], favourites: [], preferences: blank })
+  assert.deepEqual(await cloud.read(), { entries: [], favourites: [], preferences: blank, lines: {} })
+})
+
+test('the lines Claude leaves for Bao come with the diary, by day, and only this person’s own', async () => {
+  const line = (id: string, text: string) => ({ id, details: { line: text } })
+  mine().bao_lines = [line('2028-01-28', 'Soup day!'), line('2028-01-29', '<b>Kopi</b> first.')]
+  server.addPerson('person-b', 'ravi@example.com', 'laksa').bao_lines = [line('2028-01-28', 'Not yours')]
+  server.links.set('person-a', 'person-b')
+  assert.deepEqual((await cloud.read()).lines, { '2028-01-28': 'Soup day!', '2028-01-29': '<b>Kopi</b> first.' })
 })
 
 test('every meal is read when there are more than one request can carry', async () => {
@@ -111,7 +119,7 @@ test('saving, changing and removing a meal and its favourite', async () => {
   assert.deepEqual(diary.favourites, [meal('fish soup', { cents: 0 })])
   await cloud.removeEntry('1')
   await cloud.removeFavourite('fish soup')
-  assert.deepEqual(await cloud.read(), { entries: [], favourites: [], preferences: blank })
+  assert.deepEqual(await cloud.read(), { entries: [], favourites: [], preferences: blank, lines: {} })
 })
 
 test('a meal the database refuses is an error, not a lost connection', async () => {
@@ -164,7 +172,7 @@ test('the connector’s login never mixes the diary it helps with into its own',
   await cloud.savePreferences({ name: 'Mei', birthday: '01-28', quiet: true })
   await cloud.signOut()
   assert.equal(await cloud.signIn('claude@example.com', 'soup'), 'ok')
-  assert.deepEqual(await cloud.read(), { entries: [], favourites: [], preferences: blank })
+  assert.deepEqual(await cloud.read(), { entries: [], favourites: [], preferences: blank, lines: {} })
   await cloud.removeEntry('1')
   assert.equal(mine().entries.length, 1)
 })

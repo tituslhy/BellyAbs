@@ -400,7 +400,7 @@ export function App() {
               <img src={picture} alt="" />
               <i aria-hidden="true">✦</i>
               <span className="bubble">
-                {baoMessage(items, diary.preferences, day)}
+                {baoMessage(items, diary.preferences, day, diary.lines?.[day])}
                 <small>
                   <MessageCircle size={14} /> Ask Bao
                 </small>
