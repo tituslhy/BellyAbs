@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Heart, Search, Trash2 } from 'lucide-react'
+import { parseBackup } from './backup'
+import { OfflineError, type Added } from './cloud'
 import { shiftDate, summarise, type Diary, type Entry, type Preferences } from './diary'
 import { dateLabel, displayTime, MealList, metrics, money, totalText, type Metric } from './summary'
 
@@ -142,14 +144,128 @@ type SettingsProps = {
   signOut: () => void
   save: (prefs: Preferences) => Promise<void>
   remove: (id: string) => Promise<void>
+  restore: (file: Diary) => Promise<Added>
 }
-export function Settings({ diary, viewOnly, signOut, save, remove }: SettingsProps) {
-  const [confirming, setConfirming] = useState(false)
+
+function counts(meals: number, favourites: number) {
+  const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
+  return `${count(meals, 'meal')} and ${count(favourites, 'favourite')}`
+}
+
+function DiaryFiles({ diary, viewOnly, restore }: Pick<SettingsProps, 'diary' | 'viewOnly' | 'restore'>) {
   const { entries, favourites, preferences } = diary
-  const [name, setName] = useState(preferences.name)
-  const [month, setMonth] = useState(preferences.birthday.slice(0, 2))
-  const [day, setDay] = useState(preferences.birthday.slice(3))
-  const [quiet, setQuiet] = useState(preferences.quiet)
+  const picker = useRef<HTMLInputElement>(null)
+  const choose = useRef<HTMLButtonElement>(null)
+  const cancel = useRef<HTMLButtonElement>(null)
+  const [pending, setPending] = useState<Diary>()
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const canChoose = !viewOnly && !busy && !pending
+
+  useEffect(() => {
+    if (busy) return
+    if (pending) cancel.current?.focus()
+    else if (message || error) choose.current?.focus()
+  }, [busy, pending, message, error])
+
+  async function check(file: File) {
+    setBusy(true)
+    setError('')
+    setMessage('Checking your file…')
+    try {
+      const text = await file.text()
+      setPending(parseBackup(text))
+    } catch (reason) {
+      setError(reason instanceof Error && !(reason instanceof DOMException)
+        ? reason.message : 'Couldn’t open this file. Please choose it again.')
+    } finally {
+      setMessage('')
+      setBusy(false)
+    }
+  }
+
+  function cancelRestore() {
+    setPending(undefined)
+    setError('')
+    setMessage('Restore cancelled.')
+  }
+
+  async function confirm() {
+    if (!pending || busy || viewOnly) return
+    setBusy(true)
+    setError('')
+    setMessage('Restoring your diary…')
+    try {
+      const added = await restore(pending)
+      const skipped = added.skipped.length ? ` Couldn’t add ${added.skipped.join(', ')}.` : ''
+      setPending(undefined)
+      setMessage(`Added ${counts(added.entries, added.favourites)}.${skipped}`)
+    } catch (reason) {
+      setMessage('')
+      setError(reason instanceof OfflineError
+        ? 'Lost the connection. Restoring again is safe.'
+        : 'Couldn’t finish restoring your diary. Restoring again is safe.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="diary-files">
+      <a
+        className="inline"
+        download="bellyabs-diary.json"
+        href={'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify({ entries, favourites, preferences }))}
+      >
+        Download diary (JSON)
+      </a>
+      <input
+        hidden
+        ref={picker}
+        type="file"
+        accept=".json,application/json"
+        disabled={!canChoose}
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0]
+          event.currentTarget.value = ''
+          if (file && canChoose) void check(file)
+        }}
+      />
+      <button ref={choose} className="inline" disabled={!canChoose} onClick={() => picker.current?.click()}>
+        Restore from a file
+      </button>
+      <div role="status" id="restore-status">
+        {message || (pending && (
+          <>This file has {counts(pending.entries.length, pending.favourites.length)}. Missing ones will be added. Nothing is replaced.</>
+        ))}
+      </div>
+      {error && <div role="alert">{error}</div>}
+      {pending && (
+        <div className="restore-actions">
+          <button ref={cancel} disabled={busy} aria-describedby="restore-status" onClick={cancelRestore}>
+            Cancel
+          </button>
+          <button className="primary" disabled={viewOnly || busy} aria-describedby="restore-status" onClick={confirm}>
+            Restore
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function Settings({ diary, viewOnly, signOut, save, remove, restore }: SettingsProps) {
+  const [confirming, setConfirming] = useState(false)
+  const { favourites, preferences } = diary
+  // A restore can fill in preferences while this page is open. Keep any unsaved edits.
+  const [draft, setDraft] = useState<{ name?: string; month?: string; day?: string; quiet?: boolean }>({})
+  const {
+    name = preferences.name,
+    month = preferences.birthday.slice(0, 2),
+    day = preferences.birthday.slice(3),
+    quiet = preferences.quiet,
+  } = draft
   const [message, setMessage] = useState('')
   const days = month ? new Date(2000, Number(month), 0).getDate() : 31
   const padded = (n: number) => String(n).padStart(2, '0')
@@ -176,7 +292,7 @@ export function Settings({ diary, viewOnly, signOut, save, remove }: SettingsPro
             placeholder="First name (optional)"
             maxLength={24}
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => setDraft({ ...draft, name: e.target.value })}
           />
         </label>
         <div>
@@ -188,10 +304,7 @@ export function Settings({ diary, viewOnly, signOut, save, remove }: SettingsPro
             disabled={viewOnly}
             aria-label="Birthday month"
             value={month}
-            onChange={(e) => {
-              setMonth(e.target.value)
-              setDay('')
-            }}
+            onChange={(e) => setDraft({ ...draft, month: e.target.value, day: '' })}
           >
             <option value="">No birthday</option>
             {Array.from({ length: 12 }, (_, i) => (
@@ -205,7 +318,7 @@ export function Settings({ diary, viewOnly, signOut, save, remove }: SettingsPro
             disabled={viewOnly || !month}
             aria-label="Birthday day"
             value={day}
-            onChange={(e) => setDay(e.target.value)}
+            onChange={(e) => setDraft({ ...draft, month, day: e.target.value })}
           >
             <option value="">Day</option>
             {Array.from({ length: days }, (_, i) => (
@@ -220,7 +333,7 @@ export function Settings({ diary, viewOnly, signOut, save, remove }: SettingsPro
             type="checkbox"
             disabled={viewOnly}
             checked={quiet}
-            onChange={(e) => setQuiet(e.target.checked)}
+            onChange={(e) => setDraft({ ...draft, quiet: e.target.checked })}
           />
           Keep Bao quiet
         </label>
@@ -245,13 +358,7 @@ export function Settings({ diary, viewOnly, signOut, save, remove }: SettingsPro
       ))}
       <h3>Your data</h3>
       <p>Your diary is saved online behind your login. Download a copy now and then.</p>
-      <a
-        className="inline"
-        download="bellyabs-diary.json"
-        href={'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify({ entries, favourites, preferences }))}
-      >
-        Download diary (JSON)
-      </a>
+      <DiaryFiles diary={diary} viewOnly={viewOnly} restore={restore} />
       <div className="sign-out">
         {confirming ? (
           <>

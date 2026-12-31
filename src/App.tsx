@@ -1,7 +1,7 @@
 import { DiaryCalendar } from './DiaryCalendar'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, ChartNoAxesColumn, House, MessageCircle, Plus, UserRound, X } from 'lucide-react'
-import { blankEntry, localDate, repeatEntry, type Entry } from './diary'
+import { blankEntry, localDate, repeatEntry, type Diary, type Entry } from './diary'
 import {
   moveBrowserDiary,
   putEntry,
@@ -9,6 +9,7 @@ import {
   readDiary,
   removeEntry,
   removeFavourite,
+  restoreDiary,
   signOut,
 } from './store'
 import { OfflineError, SESSION_KEY, SignInNeeded, type Added } from './cloud'
@@ -126,7 +127,7 @@ function newestFirst(a: Entry, b: Entry) {
 
 export function App() {
   const [diary, setDiary] = useState<Snapshot>()
-  const [access, setAccess] = useState<'open' | 'signedOut' | 'signingOut'>('open')
+  const [access, setAccess] = useState<'open' | 'signedOut' | 'signingOut' | 'restoreExpired'>('open')
   const [today, setToday] = useState(() => localDate())
   const [selected, setSelected] = useState('')
   const [page, setPage] = useState<Page>('Today')
@@ -138,14 +139,14 @@ export function App() {
   // A new login gets its own sequence. Neither late reads nor late writes can reopen a session.
   const session = useRef<{ revision: number; move?: Promise<void> } | null>({ revision: 0 })
   const [moved, setMoved] = useState<Added | 'waiting'>()
-  const endSession = useCallback((reason: 'signingOut' | 'expired' | 'signedOut') => {
+  const endSession = useCallback((reason: 'signingOut' | 'expired' | 'signedOut' | 'restoreExpired') => {
     session.current = null
     setDiary(undefined)
     setMoved(undefined)
     setError('')
     setSelected('')
     setPage('Today')
-    setAccess(reason === 'signingOut' ? 'signingOut' : 'signedOut')
+    setAccess(reason === 'expired' ? 'signedOut' : reason)
     // Keep just the open draft until the person has seen the warning.
     setPanel(current => reason === 'expired' && current && 'entry' in current ? current : undefined)
   }, [])
@@ -193,6 +194,20 @@ export function App() {
         : 'Couldn’t load your diary. Please try again.')
     }
   }, [endSession])
+
+  async function restore(file: Diary) {
+    const active = session.current
+    if (!active || viewOnly) throw new SignInNeeded()
+    try {
+      return await restoreDiary(file)
+    } catch (reason) {
+      if (active === session.current && reason instanceof SignInNeeded) endSession('restoreExpired')
+      throw reason
+    } finally {
+      // A lost reply can still mean some meals made it online.
+      if (active === session.current) await refresh()
+    }
+  }
 
   async function change(
     write: () => Promise<void>,
@@ -256,13 +271,20 @@ export function App() {
     }
   }, [endSession, refresh])
   if (access === 'signingOut') return <main className="welcome">Signing out…</main>
-  if (access === 'signedOut' && !panel && !error) {
+  if ((access === 'signedOut' || access === 'restoreExpired') && !panel && !error) {
     return (
-      <SignIn onSuccess={() => {
-        session.current = { revision: 0 }
-        setAccess('open')
-        void refresh()
-      }} />
+      <>
+        {access === 'restoreExpired' && (
+          <div className="container diary-status" role="alert">
+            Your login has ended. Sign in again to restore your file.
+          </div>
+        )}
+        <SignIn onSuccess={() => {
+          session.current = { revision: 0 }
+          setAccess('open')
+          void refresh()
+        }} />
+      </>
     )
   }
 
@@ -393,6 +415,7 @@ export function App() {
               diary={diary}
               viewOnly={viewOnly}
               signOut={leave}
+              restore={restore}
               save={(preferences) => change(
                 () => putPreferences(preferences),
                 current => ({ ...current, preferences }),

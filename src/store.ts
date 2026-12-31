@@ -112,3 +112,14 @@ export async function putPreferences(preferences: Preferences): Promise<void> {
     (diary) => ({ ...diary, preferences }),
   )
 }
+
+export async function restoreDiary(diary: Diary): Promise<Added> {
+  const owner = cloud.savedOwner()
+  if (!owner || owner !== shownTo) throw new SignInNeeded()
+  try {
+    return await cloud.addMissing(diary, owner)
+  } finally {
+    // Even a failed restore may have added an earlier batch.
+    changes++
+  }
+}

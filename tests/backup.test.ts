@@ -1,0 +1,165 @@
+import assert from 'node:assert/strict'
+import { beforeEach, test } from 'node:test'
+import 'fake-indexeddb/auto'
+import { IDBFactory } from 'fake-indexeddb'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { parseBackup } from '../src/backup'
+import { createCloud, OfflineError, SESSION_KEY, SignInNeeded } from '../src/cloud'
+import { readCopy } from '../src/device-copy'
+import { blankEntry, type Diary, type Entry } from '../src/diary'
+import { putEntry, putPreferences, readDiary, restoreDiary, signIn, useCloud } from '../src/store'
+import { Settings } from '../src/Views'
+import { FakeSupabase, memoryStorage } from './fake-supabase'
+
+const drink: Entry = {
+  ...blankEntry('2028-02-29'), id: 'kopi', name: 'Kopi', kind: 'drink', time: '00:00',
+  portion: 0.5, cents: 0, caffeine: 80.5, note: 'A gift', source: 'Cafe menu',
+}
+const meal: Entry = { ...blankEntry('0001-01-01'), id: 'rice', name: 'Chicken rice', time: '23:59' }
+const preferences = { name: 'Jo', birthday: '02-29', quiet: true }
+const diary: Diary = { entries: [drink, meal], favourites: [drink], preferences }
+let server: FakeSupabase
+let storage: ReturnType<typeof memoryStorage>
+
+beforeEach(async () => {
+  globalThis.indexedDB = new IDBFactory()
+  server = new FakeSupabase()
+  server.addPerson('jo', 'jo@example.test', 'fictional')
+  storage = memoryStorage()
+  useCloud(createCloud(server.client(storage), storage))
+  assert.equal(await signIn('jo@example.test', 'fictional'), 'ok')
+  server.requests = []
+})
+
+test('a download keeps unknown values, a free drink and a leap birthday', async () => {
+  await putEntry(drink, true)
+  await putEntry(meal, false)
+  await putPreferences(preferences)
+  const html = renderToStaticMarkup(createElement(Settings, {
+    diary: await readDiary(), viewOnly: false, restore: restoreDiary, save: putPreferences,
+    signOut: () => {}, remove: async () => {},
+  }))
+  const download = html.match(/href="data:application\/json[^,]*,([^"]+)"/)
+  assert.ok(download)
+  assert.deepEqual(parseBackup(decodeURIComponent(download[1])), diary)
+})
+
+test('only diary fields survive, even inside meals, favourites and preferences', () => {
+  const extra = { ...drink, user_id: 'other' }
+  assert.deepEqual(parseBackup(JSON.stringify({
+    entries: [extra, meal], favourites: [extra], preferences: { ...preferences, extra: true },
+    copySavedAt: '2028-02-29', extra: 'unknown',
+  })), diary)
+})
+
+test('accepts the app’s date range, Unicode favourite ids, blank preferences and zero portions', () => {
+  const file = {
+    entries: [meal, { ...drink, date: '9999-12-31', portion: 0 }],
+    favourites: [{ ...meal, id: '🍚'.repeat(200), portion: 1.5 }],
+    preferences: { name: '', birthday: '', quiet: false },
+  }
+  assert.deepEqual(parseBackup(JSON.stringify(file)), file)
+})
+
+function refused(value: unknown) {
+  const text = typeof value === 'string' ? value : JSON.stringify(value)
+  assert.throws(() => parseBackup(text), (error) =>
+    error instanceof Error && error.name === 'Error' && error.message.length > 0, text)
+  assert.deepEqual(server.requests, [])
+}
+
+test('refuses broken JSON and incomplete diaries before sending anything', () => {
+  for (const value of ['{', null, [], {}, { ...diary, entries: [null] }, { ...diary, favourites: [42] }])
+    refused(value)
+  for (const key of ['entries', 'favourites', 'preferences']) {
+    for (const value of [undefined, null, false, key === 'preferences' ? [] : {}])
+      refused({ ...diary, [key]: value })
+  }
+})
+
+test('checks every meal and favourite, including the last one', () => {
+  const invalid: Record<string, unknown[]> = {
+    id: [undefined, null, 1, '', '  ', 'a'.repeat(201)],
+    name: [undefined, false, '', '  '],
+    kind: [undefined, 'snack'],
+    date: [undefined, 20280101, '0000-12-31', '2027-02-29', '1900-02-29', '2028-04-31', '2028-00-01', '2028-1-1'],
+    time: [undefined, 1234, '9:00', '24:00', '12:60', '12:00:00'],
+    portion: [null, undefined, '1', -0.1],
+    source: [undefined, false],
+    note: [undefined, null],
+  }
+  const numbers = ['cents', 'kcal', 'protein', 'carbs', 'fat', 'caffeine', 'fibre', 'sugar', 'sodium']
+  for (const field of numbers) {
+    invalid[field] = [undefined, false, '0', -1]
+  }
+  invalid.cents.push(1.5)
+  for (const list of ['entries', 'favourites']) {
+    refused({ ...diary, [list]: [drink, { ...meal, id: drink.id }] })
+    for (const [key, values] of Object.entries(invalid)) {
+      for (const value of values) refused({ ...diary, [list]: [drink, { ...meal, [key]: value }] })
+    }
+    // JSON.stringify turns Infinity into null. A large exponent overflows when parsed.
+    for (const key of ['portion', ...numbers]) {
+      refused(JSON.stringify({ ...diary, [list]: [drink, { ...meal, [key]: 'overflow' }] }).replace('"overflow"', '1e999'))
+    }
+  }
+})
+
+test('refuses invalid preferences after valid meals', () => {
+  for (const change of [
+    { name: undefined }, { name: 5 }, { quiet: undefined }, { quiet: 'false' },
+    ...[undefined, null, 1231, '2-03', '02-30', '04-31', '13-01', '12-00', '2028-02-29'].map(birthday => ({ birthday })),
+  ]) refused({ ...diary, preferences: { ...preferences, ...change } })
+})
+
+test('restore fills gaps once and keeps online meals, favourites and preferences', async () => {
+  const online = { ...drink, cents: 220 }
+  const profile = { ...preferences, quiet: false }
+  await putEntry(online, true)
+  await putPreferences(profile)
+  const file = { ...diary, favourites: [drink, meal] }
+  assert.deepEqual(await restoreDiary(file), { entries: 1, favourites: 1, skipped: [] })
+  assert.deepEqual(await restoreDiary(file), { entries: 0, favourites: 0, skipped: [] })
+  assert.deepEqual(await readDiary(), { entries: [online, meal], favourites: [online, meal], preferences: profile })
+})
+
+test('one refused meal is named and the rest are added', async () => {
+  const refusedMeal = { ...meal, id: 'pie', name: 'Refused pie' }
+  const file = { ...diary, entries: [drink, refusedMeal, meal] }
+  assert.deepEqual(await restoreDiary(file), { entries: 2, favourites: 1, skipped: ['Refused pie'] })
+  assert.deepEqual(await readDiary(), diary)
+})
+
+test('a missing or switched login blocks restore before sending anything', async () => {
+  await readDiary()
+  server.requests = []
+  storage.removeItem(SESSION_KEY)
+  await assert.rejects(restoreDiary(diary), SignInNeeded)
+  storage.setItem(SESSION_KEY, JSON.stringify(server.session('someone-else')))
+  await assert.rejects(restoreDiary(diary), SignInNeeded)
+  assert.deepEqual(server.requests, [])
+})
+
+test('a lost connection partway through can be retried safely', async () => {
+  server.intercept = (_, path) => path.includes('/favourites') ? new TypeError('Failed to fetch') : undefined
+  await assert.rejects(restoreDiary(diary), OfflineError)
+  server.intercept = () => undefined
+  assert.deepEqual(await restoreDiary(diary), { entries: 0, favourites: 1, skipped: [] })
+  assert.deepEqual(await readDiary(), diary)
+})
+
+test('an older read cannot overwrite the copy refreshed after restore', async () => {
+  const cloud = createCloud(server.client(storage), storage)
+  let release!: () => void
+  const held = new Promise<void>(resolve => { release = resolve })
+  const old = await readDiary()
+  useCloud({ ...cloud, read: async () => { await held; return old } })
+  const slow = readDiary()
+  await restoreDiary(diary)
+  useCloud(cloud)
+  await readDiary()
+  release()
+  await slow
+  assert.deepEqual((await readCopy())?.diary, diary)
+})
