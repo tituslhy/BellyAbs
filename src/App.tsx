@@ -2,8 +2,16 @@ import { DiaryCalendar } from './DiaryCalendar'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, ChartNoAxesColumn, House, MessageCircle, Plus, UserRound, X } from 'lucide-react'
 import { blankEntry, localDate, repeatEntry, type Entry } from './diary'
-import { putEntry, readDiary, removeEntry, putPreferences, removeFavourite, signOut } from './store'
-import { OfflineError, SESSION_KEY, SignInNeeded } from './cloud'
+import {
+  moveBrowserDiary,
+  putEntry,
+  putPreferences,
+  readDiary,
+  removeEntry,
+  removeFavourite,
+  signOut,
+} from './store'
+import { OfflineError, SESSION_KEY, SignInNeeded, type Added } from './cloud'
 import { SignIn } from './SignIn'
 import { EntryForm } from './EntryForm'
 import { Summary, QuickAdd, MealList, Details, dateLabel, quickMeals } from './summary'
@@ -79,6 +87,39 @@ function Sheet({
 
 type Snapshot = Awaited<ReturnType<typeof readDiary>>
 
+/** Reports the one-time move of meals that were kept in this browser. */
+function MoveNote({ moved, retry, dismiss }: {
+  moved: Added | 'waiting'
+  retry: () => void
+  dismiss: () => void
+}) {
+  if (moved === 'waiting')
+    return (
+      <div className="diary-status" role="status">
+        <div>The meals saved in this browser haven’t moved online yet. They’re safe here.</div>
+        <button onClick={retry}>Move them now</button>
+      </div>
+    )
+  const count = (n: number, one: string) => (n ? [`${n} ${one}${n === 1 ? '' : 's'}`] : [])
+  const what = [...count(moved.entries, 'meal'), ...count(moved.favourites, 'favourite')].join(' and ')
+  return (
+    <div className="diary-status" role="status">
+      <div>
+        {what && <div>{`Moved ${what} from this browser.`}</div>}
+        {moved.skipped.length > 0 && (
+          <div>
+            {`Couldn’t move ${moved.skipped.join(', ')}. `}
+            {moved.skipped.length === 1
+              ? 'It’s still in this browser, and you can log it again.'
+              : 'They’re still in this browser, and you can log them again.'}
+          </div>
+        )}
+      </div>
+      <button onClick={dismiss}>Got it</button>
+    </div>
+  )
+}
+
 function newestFirst(a: Entry, b: Entry) {
   return (b.date + b.time).localeCompare(a.date + a.time)
 }
@@ -95,10 +136,12 @@ export function App() {
   const day = selected || today
   const viewOnly = !!diary?.copySavedAt
   // A new login gets its own sequence. Neither late reads nor late writes can reopen a session.
-  const session = useRef<{ revision: number } | null>({ revision: 0 })
+  const session = useRef<{ revision: number; move?: Promise<void> } | null>({ revision: 0 })
+  const [moved, setMoved] = useState<Added | 'waiting'>()
   const endSession = useCallback((reason: 'signingOut' | 'expired' | 'signedOut') => {
     session.current = null
     setDiary(undefined)
+    setMoved(undefined)
     setError('')
     setSelected('')
     setPage('Today')
@@ -122,6 +165,20 @@ export function App() {
     const active = session.current
     if (!active) return
     const revision = ++active.revision
+    // Before the first read, so moved meals show straight away. If it fails, the next refresh tries again.
+    active.move ??= moveBrowserDiary().then(
+      (added) => {
+        if (active !== session.current) return
+        const news = added && (added.entries || added.favourites || added.skipped.length)
+        setMoved(news ? added : undefined)
+      },
+      () => {
+        active.move = undefined
+        if (active === session.current) setMoved('waiting')
+      },
+    )
+    await active.move
+    if (active !== session.current || revision !== active.revision) return
     try {
       const result = await readDiary()
       if (active !== session.current || revision !== active.revision) return
@@ -209,6 +266,9 @@ export function App() {
     )
   }
 
+  const moveNote = moved && (moved !== 'waiting' || (!viewOnly && !error)) && (
+    <MoveNote moved={moved} retry={refresh} dismiss={() => setMoved(undefined)} />
+  )
   const status = (
     <>
       {diary?.copySavedAt && (
@@ -275,6 +335,7 @@ export function App() {
       <div className="container">
         {offlineError && <div role="alert">Offline access unavailable. Keep this tab open.</div>}
         {!panel && status}
+        {!panel && moveNote}
       </div>
       {page === 'Today' ? (
         <main className="container home">

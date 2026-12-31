@@ -114,6 +114,14 @@ test('switching accounts in the middle of a move sends nothing to the new one', 
   assert.equal(JSON.parse(marker.getItem('bellyabs.moved')!).done, false)
 })
 
+test('with nothing to move, the login is not even checked', async () => {
+  cloud.owner = () => assert.fail('asked who is signed in')
+  assert.equal(await moveIn(cloud, marker), null)
+  await keepInBrowser(old)
+  marker.setItem('bellyabs.moved', JSON.stringify({ owner: 'person-a', done: true }))
+  assert.equal(await moveIn(cloud, marker), null)
+})
+
 test('nothing moves while signed out', async () => {
   await keepInBrowser(old)
   await cloud.signOut()

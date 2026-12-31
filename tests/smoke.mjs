@@ -373,6 +373,50 @@ try {
   await focus()
   await button('Sign in').click()
   await signedOut()
+
+  // A browser that still holds the diary from before it went online.
+  fake.addPerson('mei', 'mei@example.test', password)
+  await page.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open('bellyabs', 1)
+    open.onerror = () => reject(open.error)
+    open.onupgradeneeded = () => {
+      open.result.createObjectStore('entries', { keyPath: 'id' })
+      open.result.createObjectStore('favourites', { keyPath: 'id' })
+      open.result.createObjectStore('preferences')
+    }
+    open.onsuccess = () => {
+      const tx = open.result.transaction(['entries', 'favourites'], 'readwrite')
+      const meal = (id, name) => ({ id, name, kind: 'food', date: '2026-12-31', time: '09:00', portion: 1, cents: 450,
+        kcal: null, protein: null, carbs: null, fat: null, caffeine: null, fibre: null, sugar: null, sodium: null, source: '', note: '' })
+      for (const [id, name] of [['old-1', 'Old prata'], ['old-2', 'Old congee'], ['old-3', 'Refused pie']])
+        tx.objectStore('entries').put(meal(id, name))
+      tx.objectStore('favourites').put(meal('old prata', 'Old prata'))
+      tx.oncomplete = () => { open.result.close(); resolve() }
+    }
+  }))
+  fake.intercept = (method, path) => method === 'POST' && path.includes('/entries') ? new Response(null, {status:503}) : undefined
+  await input('Email').fill('mei@example.test')
+  await input('Password').fill(password)
+  await button('Sign in').click()
+  await visible('The meals saved in this browser haven’t moved online yet. They’re safe here.')
+  await visible('Quick add')
+  assert.ok(await button('Add entry').isEnabled())
+  fake.intercept = () => undefined
+  await button('Move them now').click()
+  await visible('Moved 2 meals and 1 favourite from this browser.')
+  await visible('Couldn’t move Refused pie. It’s still in this browser, and you can log it again.')
+  await visible('Old congee')
+  await layouts('moved')
+  await button('Got it').click()
+  await page.getByText(/Moved 2 meals/).waitFor({ state: 'detached' })
+  await page.getByText('Old congee', { exact: true }).click()
+  await button('Delete entry').click()
+  await button('Confirm delete').click()
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await page.reload()
+  await visible('Quick add')
+  await page.locator('.meals').getByText('Old prata').waitFor()
+  assert.equal(await page.getByText(/Moved|Old congee/).count(), 0)
   assert.deepEqual(errors, [])
   console.log('Diary, favourites, birthday, offline and layout checks passed.')
 } finally {
