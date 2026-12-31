@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { createCloud, OfflineError, SignInNeeded, type Cloud } from '../src/cloud'
+import { steadyFetch, createCloud, OfflineError, SignInNeeded, type Cloud } from '../src/cloud'
 import { blankEntry, type Entry } from '../src/diary'
 import { FakeSupabase, memoryStorage } from './fake-supabase'
 
@@ -175,4 +175,27 @@ test('the connector’s login never mixes the diary it helps with into its own',
   assert.deepEqual(await cloud.read(), { entries: [], favourites: [], preferences: blank, lines: {} })
   await cloud.removeEntry('1')
   assert.equal(mine().entries.length, 1)
+})
+
+test('a sign-in that gets lost on the way is sent once more, and nothing else is', async () => {
+  const signIn = 'https://example.test/auth/v1/token?grant_type=password'
+  let sent = 0
+  const lose = (times: number, how: 'dropped' | 'silent') => steadyFetch(async (_input, init) => {
+    if (++sent > times) return new Response('ok')
+    if (how === 'dropped') throw new TypeError('Failed to fetch')
+    return new Promise((_, reject) => init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason)))
+  }, 20)
+  const awake = setTimeout(() => {}, 1000) // the timers of abort signals don't keep the test running
+  for (const how of ['dropped', 'silent'] as const) {
+    sent = 0
+    assert.equal(await (await lose(1, how)(signIn, { method: 'POST' })).text(), 'ok')
+    assert.equal(sent, 2)
+    sent = 0
+    await assert.rejects(lose(2, how)(signIn, { method: 'POST' }))
+    assert.equal(sent, 2)
+  }
+  clearTimeout(awake)
+  sent = 0
+  await assert.rejects(lose(1, 'dropped')('https://example.test/rest/v1/rpc/save_meal', { method: 'POST' }))
+  assert.equal(sent, 1)
 })

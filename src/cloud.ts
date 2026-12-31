@@ -52,11 +52,14 @@ function unwrapReply<T>({ data, error, status }: Reply<T>): T {
 /**
  * Supabase's client forgets the login unless it knows a failed renewal is temporary, and it doesn't know
  * the replies of a paused (540) or restricted (402) project. Report those as an ordinary server fault.
+ *
+ * A sign-in that fails on the way, or isn't answered in time, is sent once more. That is safe to repeat.
  */
-export function steadyFetch(send: typeof fetch): typeof fetch {
+export function steadyFetch(send: typeof fetch, signInMs = 3500): typeof fetch {
   return async (input, init) => {
-    const reply = await send(input, init)
     const url = input instanceof Request ? input.url : String(input)
+    const signIn = () => send(input, { ...init, signal: AbortSignal.timeout(signInMs) })
+    const reply = await (url.includes('grant_type=password') ? signIn().catch(signIn) : send(input, init))
     // Only these mean that the login itself was turned down.
     const renewalFailed = url.includes('grant_type=refresh_token') && !reply.ok && ![400, 401, 403].includes(reply.status)
     return reply.status > 530 || reply.status === 402 || renewalFailed ? new Response(null, { status: 503 }) : reply
