@@ -380,9 +380,19 @@ export function Settings({ diary, viewOnly, signOut, save, remove, restore }: Se
           />
           Keep Bao quiet
         </label>
-        <div role="status">{note}</div>
+        <output>{note}</output>
         {state === 'failed' && (
-          <button className="primary" disabled={viewOnly} onClick={() => change({})}>Try again</button>
+          <button
+            type="button"
+            className="primary"
+            disabled={viewOnly}
+            onClick={() => {
+              change({})
+              void saver.flush()
+            }}
+          >
+            Try again
+          </button>
         )}
       </form>
       <ReminderSettings viewOnly={viewOnly} />
