@@ -94,18 +94,20 @@ test('without the right key there is no answer, and nothing is read or asked', a
 
 test('a key pasted with a line break still works', async () => {
   const { client } = await open(connector({ ...settings, BELLYABS_CONNECTOR_KEY: KEY + '\n' }))
-  assert.equal((await client.listTools()).tools.length, 7)
+  assert.equal((await client.listTools()).tools.length, 9)
 })
 
-test('the right key lists the seven tools', async () => {
+test('the right key lists the nine tools', async () => {
   const { client } = await open()
   const { tools } = await client.listTools()
   assert.deepEqual(tools.map((t) => t.name).sort(), [
     'delete_meal',
+    'edit_nudge_lines',
     'find_meals',
     'get_totals',
     'list_favourites',
     'log_meal',
+    'send_nudge',
     'set_bao_line',
     'update_meal',
   ])
@@ -196,6 +198,7 @@ test('without a link nothing is read or saved, and removing it works at once', a
   const calls = [
     ['log_meal', { ...soup, request_id: 'request-0002', time: '20:00' }], ['find_meals', {}], ['update_meal', { id: 'a', note: 'x' }],
     ['delete_meal', { id: 'a' }], ['get_totals', { from: '2028-01-28', to: '2028-01-28' }], ['list_favourites', {}], ['set_bao_line', { text: 'Hi' }],
+    ['send_nudge', { text: 'Hi' }], ['edit_nudge_lines', { meal: 'lunch', add: ['Hi'] }],
   ] as const
   const { call } = await open()
   assert.equal((await call('log_meal', soup)).body.status, 'saved')
@@ -669,6 +672,52 @@ test('Bao gets one line a day, and a new one replaces it', async () => {
   assert.deepEqual(person.bao_lines, [{ id: '2028-01-28', details: { line: 'Soup day!' } }])
   assert.ok((await call('set_bao_line', { text: 'x'.repeat(161) })).failed)
   assert.ok((await call('set_bao_line', { text: ' ' })).failed)
+})
+
+test('a notification goes out now, with the key and never the words in the address', async () => {
+  let result = 'sent'
+  const sent: Request[] = []
+  const watch: typeof fetch = async (input, init) => {
+    const request = new Request(input, init)
+    if (!request.url.endsWith('/functions/v1/reminders')) return server.fetch(input as string, init)
+    sent.push(request)
+    return Response.json({ result })
+  }
+  const { call } = await open(createConnector((name) => settings[name], watch, () => NOW))
+  assert.deepEqual((await call('send_nudge', { text: ' Happy new year!\n🥟 ' })).body, { status: 'sent', text: 'Happy new year! 🥟' })
+  assert.deepEqual(await sent[0].json(), { text: 'Happy new year! 🥟' })
+  assert.match(sent[0].headers.get('x-bellyabs-key')!, /^[0-9a-f]{64}$/)
+  assert.doesNotMatch(sent[0].url + JSON.stringify([...sent[0].headers]), new RegExp(`Happy|${KEY}`))
+  for (const [answer, words] of [['off', /switch them on/], ['gone', /switch them on/], ['old', /Update now/], ['refused', /refused/], ['unsure', /may or may not/]] as const) {
+    result = answer
+    const reply = await call('send_nudge', { text: 'Hi' })
+    assert.ok(reply.failed)
+    assert.match(reply.text, words, answer)
+  }
+  assert.ok((await call('send_nudge', { text: 'x'.repeat(161) })).failed)
+  assert.equal(sent.length, 6)
+})
+
+test('a notification whose answer got lost is never sent twice', async () => {
+  let tries = 0
+  server.intercept = (_, path) => (path.startsWith('/functions/') ? (tries++, new TypeError('connection reset')) : undefined)
+  const reply = await (await open()).call('send_nudge', { text: 'Hi' })
+  assert.match(reply.text, /may or may not/)
+  assert.equal(tries, 1)
+  assert.deepEqual(logged, ['send_nudge: offline nudge reset'])
+})
+
+test('reminder lines are added once, listed and removed, for one meal at a time', async () => {
+  server.nudgeLines.push({ id: 'other', user_id: HELPER, meal: 'lunch', line: 'Not yours' })
+  const { call } = await open()
+  await call('edit_nudge_lines', { meal: 'dinner', add: ['Later'] })
+  const { body } = await call('edit_nudge_lines', { meal: 'lunch', add: ['Soup?', ' Soup? ', 'Noodles?'] })
+  assert.deepEqual(body.lines.map((l: { text: string }) => l.text), ['Soup?', 'Noodles?'])
+  assert.equal((await call('edit_nudge_lines', { meal: 'lunch', add: ['Soup?'] })).body.lines.length, 2)
+  const after = await call('edit_nudge_lines', { meal: 'lunch', remove: [body.lines[0].id] })
+  assert.deepEqual(after.body, { meal: 'lunch', lines: [body.lines[1]] })
+  assert.equal((await call('edit_nudge_lines', { meal: 'dinner' })).body.lines.length, 1)
+  assert.equal(server.nudgeLines.length, 3)
 })
 
 // Privacy

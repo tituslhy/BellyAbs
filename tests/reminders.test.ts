@@ -3,25 +3,26 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import vm from 'node:vm'
 import { createCloud, OfflineError } from '../src/cloud'
-import { MEALS, Reminders, timesFor, usualTimes, type MealTimes } from '../src/reminders'
+import { MEALS, Reminders, timesFor, usualTimes, type MealTimes, type PushDevice } from '../src/reminders'
 import { FakeSupabase, memoryStorage } from './fake-supabase'
 // @ts-expect-error The function's own file has no types.
-import { makeKeys, matches, send } from '../supabase/functions/reminders/send.js'
+import { makeKeys, matches, seal, send } from '../supabase/functions/reminders/send.js'
 
 /** One account, and devices whose browser may or may not say yes. */
 function setup({ answer = 'granted', key = 'public-key' } = {}) {
-  const account = { row: undefined as { endpoint?: string; times: MealTimes } | undefined, down: false, shown: 0 }
+  const account = { row: undefined as (Partial<PushDevice> & { times: MealTimes }) | undefined, down: false, shown: 0 }
   const reach = () => {
     if (account.down) throw new OfflineError()
   }
   const cloud = {
     async readReminders() {
       reach()
-      return { key, ...account.row }
+      const { endpoint, p256dh, times } = account.row ?? {}
+      return { key, endpoint, sealed: !!p256dh, times }
     },
-    async saveReminders(endpoint: string, times: MealTimes) {
+    async saveReminders(device: PushDevice, times: MealTimes) {
       reach()
-      account.row = { endpoint, times }
+      account.row = { ...device, times }
     },
     async dropReminders(endpoint: string) {
       reach()
@@ -29,7 +30,7 @@ function setup({ answer = 'granted', key = 'public-key' } = {}) {
     },
   }
   const device = (name: string) => {
-    const box = { subscription: null as null | { endpoint: string; unsubscribe(): Promise<boolean> }, options: undefined as unknown }
+    const box = { subscription: null as null | { endpoint: string; toJSON(): object; unsubscribe(): Promise<boolean> }, options: undefined as unknown }
     const worker = {
       showNotification: async () => void account.shown++,
       pushManager: {
@@ -38,6 +39,7 @@ function setup({ answer = 'granted', key = 'public-key' } = {}) {
           box.options = options
           return (box.subscription = {
             endpoint: `https://web.push.apple.com/${name}`,
+            toJSON: () => ({ keys: { p256dh: `${name}-public`, auth: `${name}-secret` } }),
             unsubscribe: async () => ((box.subscription = null), true),
           })
         },
@@ -66,6 +68,19 @@ test('on, a new time, then off', async () => {
   await phone.reminders.off()
   assert.equal(phone.subscription, null)
   assert.deepEqual(await phone.reminders.state(), { status: 'off', times }) // the times are kept for next time
+})
+
+test('a phone switched on before words could be sealed sends its half when You opens', async () => {
+  const { account, device } = setup()
+  const phone = device('one')
+  await phone.reminders.on(usualTimes)
+  const full = account.row
+  assert.deepEqual([full?.p256dh, full?.auth], ['one-public', 'one-secret'])
+  account.row = { endpoint: full!.endpoint, times: usualTimes }
+  assert.equal((await device('two').reminders.state()).status, 'off')
+  assert.equal(account.row.p256dh, undefined) // another device leaves it alone
+  assert.equal((await phone.reminders.state()).status, 'on')
+  assert.deepEqual(account.row, full)
 })
 
 test('the newest device gets the reminders, and switching off the old one leaves it alone', async () => {
@@ -120,23 +135,26 @@ test('the online half reads, saves and drops through the real client', async () 
     return new Response(null, { status: 204 })
   }
   assert.deepEqual(await cloud.readReminders(), { key: 'public-key' })
-  row = { endpoint: null, breakfast: null, lunch: '13:00:00', dinner: '19:30:00' }
+  row = { endpoint: null, p256dh: null, breakfast: null, lunch: '13:00:00', dinner: '19:30:00' }
   assert.deepEqual(await cloud.readReminders(), {
-    key: 'public-key', endpoint: undefined, times: { breakfast: null, lunch: '13:00', dinner: '19:30' },
+    key: 'public-key', endpoint: undefined, sealed: false, times: { breakfast: null, lunch: '13:00', dinner: '19:30' },
   })
-  await cloud.saveReminders('https://web.push.apple.com/one', usualTimes)
+  const one = { endpoint: 'https://web.push.apple.com/one', p256dh: 'public', auth: 'secret' }
+  await cloud.saveReminders(one, usualTimes)
   await cloud.dropReminders('https://web.push.apple.com/one')
   const [saved, dropped] = fake.requests.slice(-2)
-  assert.deepEqual(saved.body, { user_id: 'sam', endpoint: 'https://web.push.apple.com/one', ...usualTimes })
+  assert.deepEqual(saved.body, { user_id: 'sam', ...one, ...usualTimes })
   assert.deepEqual([dropped.method, dropped.body], ['PATCH', { endpoint: null }])
   assert.match(decodeURIComponent(dropped.path), /user_id=eq\.sam&endpoint=eq\.https:\/\/web\.push\.apple\.com\/one/)
 })
 
-test('the push is signed for that push service and says nothing', async () => {
+const phone = { endpoint: 'https://web.push.apple.com/x', p256dh: null, auth: null }
+
+test('the push is signed for that push service, and is empty without words', async () => {
   const keys = await makeKeys()
   const calls: [string, RequestInit & { headers: Record<string, string> }][] = []
   const post = async (...call: (typeof calls)[0]) => (calls.push(call), new Response(null, { status: 201 }))
-  assert.equal(await send('https://web.push.apple.com/x', keys, 'https://bellyabs.test', post), 'sent')
+  assert.equal(await send(phone, keys, 'https://bellyabs.test', null, post), 'sent')
   const [[url, { headers, body }]] = calls
   assert.equal(url, 'https://web.push.apple.com/x')
   assert.equal(body, undefined)
@@ -151,13 +169,40 @@ test('the push is signed for that push service and says nothing', async () => {
   assert.ok(exp - Date.now() / 1000 < 86400)
 })
 
+test('words are sealed exactly as the standard says', async () => {
+  // The worked example in RFC 8291, section 5.
+  const raw = (text: string) => Buffer.from(text, 'base64url')
+  const publicKey = raw('BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8')
+  const curve = { name: 'ECDH', namedCurve: 'P-256' }
+  const [x, y] = [publicKey.subarray(1, 33), publicKey.subarray(33)].map((half) => half.toString('base64url'))
+  const jwk = { kty: 'EC', crv: 'P-256', x, y, d: 'yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw' }
+  const pair = {
+    publicKey: await crypto.subtle.importKey('raw', publicKey, curve, true, []),
+    privateKey: await crypto.subtle.importKey('jwk', jwk, curve, false, ['deriveBits']),
+  }
+  const reader = {
+    p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
+    auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+  }
+  const sealed = await seal('When I grow up, I want to be a watermelon', reader, pair, raw('DGv6ra1nlYgDCS1FRnbzlw'))
+  assert.equal(
+    sealed.toString('base64url'),
+    'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN',
+  )
+  let sent: RequestInit = {}
+  const post = async (_: string, init: RequestInit) => ((sent = init), new Response(null, { status: 201 }))
+  assert.equal(await send({ ...phone, ...reader }, await makeKeys(), 'https://bellyabs.test', 'Laksa 🥟', post), 'sent')
+  assert.equal((sent.headers as Record<string, string>)['Content-Encoding'], 'aes128gcm')
+  assert.ok(!Buffer.from(sent.body as Uint8Array).includes('Laksa'))
+})
+
 test('a push service saying no is told apart from a device that left', async (t) => {
   t.mock.method(console, 'error', () => {})
   const keys = await makeKeys()
-  const says = (status: number) => send('https://web.push.apple.com/x', keys, 'https://bellyabs.test', async () => new Response('', { status }))
+  const says = (status: number) => send(phone, keys, 'https://bellyabs.test', '', async () => new Response('', { status }))
   assert.deepEqual([await says(410), await says(404), await says(403)], ['gone', 'gone', 'refused'])
   const lost = async () => { throw new Error('timeout') }
-  assert.equal(await send('https://web.push.apple.com/x', keys, 'https://bellyabs.test', lost), 'unsure')
+  assert.equal(await send(phone, keys, 'https://bellyabs.test', '', lost), 'unsure')
 })
 
 test('only the database job gets in', async () => {
@@ -183,9 +228,9 @@ async function worker() {
   const lines = vm.runInContext('reminders', context) as Record<string, string[]>
   return {
     lines,
-    push(time: string, day = '2028-01-28') {
+    push(time: string, day = '2028-01-28', words = '') {
       now = Date.parse(`${day}T${time}:00+08:00`)
-      listeners.push({ waitUntil() {} })
+      listeners.push({ waitUntil() {}, data: words ? { text: () => words } : null })
       return shown.at(-1)!
     },
   }
@@ -206,6 +251,11 @@ test('the words fit the meal, at every time a reminder can arrive', async () => 
       }
     }
   assert.notEqual(push('15:00').body, push('15:00', '2028-01-29').body)
+})
+
+test('words that arrive with the push are shown as they are', async () => {
+  const { push } = await worker()
+  assert.deepEqual(push('07:35', '2028-01-28', 'Happy new year! 🥟'), { title: 'Bao', body: 'Happy new year! 🥟' })
 })
 
 test('the words fit a lock screen, never repeat, never swear and never scold', async () => {

@@ -21,6 +21,7 @@ Logging should happen in an app that is already open every day. The person tells
 - **The diary lives in Supabase**, in its own free project, separate from Dad Band's.
 - **Bao follows the time of day**, with an outfit for each part of it, listed under [Bao's day](#baos-day). There is no weather, so no weather service.
 - **Bao reminds the person to log**, with a phone notification every day, about 2 hours after a meal time, if that meal isn't logged. Proposed details: usual times of 8 am, 1 pm and 7 pm that can be changed or switched off one by one, one reminder per meal, a day off on birthdays, and no food or numbers on the lock screen.
+- **Claude can write Bao's notifications**, without an app update. That covers one sent straight away when the person asks, and lines for each meal's reminder.
 - **The current look stays.** That means the purple theme, Bao and the food pictures, based on [the Bao concept](home/companion.png).
 
 ## Bao's day
@@ -69,7 +70,8 @@ The free plan has three limits to know about:
 | `favourites` | saved favourite | First milestone |
 | `preferences` | person | First milestone |
 | `bao_lines` | line Claude leaves for Bao | Connector |
-| `reminders` | person: their device's push address and meal times | Meal reminders |
+| `reminders` | person: their device's push address and keys, and meal times | Meal reminders |
+| `nudge_lines` | line Claude writes for a meal's reminder | Claude's notifications |
 | `push_key` | the public key that signs reminders, one for the project | Meal reminders |
 | `diary_helpers` | login that may work on someone else's diary | Connector |
 | `diary_keys` | fingerprint of the key a helper may use instead of signing in | Connector |

@@ -1,7 +1,7 @@
 // The only file that talks to Supabase. Every call works on the signed-in person's own diary.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Diary, Entry, Preferences } from './diary'
-import type { MealTimes } from './reminders'
+import type { MealTimes, PushDevice } from './reminders'
 
 export class OfflineError extends Error {
   override name = 'OfflineError'
@@ -30,8 +30,9 @@ export type Cloud = {
   savePreferences(prefs: Preferences, owner?: string): Promise<void>
   addMissing(diary: Diary, owner: string): Promise<Added>
   // No key until the sender has run once, and no times until the person has switched reminders on.
-  readReminders(): Promise<{ key: string; endpoint?: string; times?: MealTimes }>
-  saveReminders(endpoint: string, times: MealTimes): Promise<void>
+  // `sealed` says whether the sender can seal words for that device.
+  readReminders(): Promise<{ key: string; endpoint?: string; sealed?: boolean; times?: MealTimes }>
+  saveReminders(device: PushDevice, times: MealTimes): Promise<void>
   dropReminders(endpoint: string): Promise<void> // only if this is still the device that gets them
 }
 
@@ -243,22 +244,23 @@ export function createCloud(
       const [keys, rows] = await Promise.all([
         client.from('push_key').select('key').limit(1).abortSignal(signal())
           .then((reply) => unwrapReply(reply) as { key: string }[]),
-        client.from('reminders').select('endpoint,breakfast,lunch,dinner').eq('user_id', person).limit(1).abortSignal(signal())
-          .then((reply) => unwrapReply(reply) as ({ endpoint: string | null } & MealTimes)[]),
+        client.from('reminders').select('endpoint,p256dh,breakfast,lunch,dinner').eq('user_id', person).limit(1).abortSignal(signal())
+          .then((reply) => unwrapReply(reply) as ({ endpoint: string | null; p256dh: string | null } & MealTimes)[]),
       ])
       const key = keys[0]?.key ?? ''
       if (!rows[0]) return { key }
-      const { endpoint, breakfast, lunch, dinner } = rows[0]
+      const { endpoint, p256dh, breakfast, lunch, dinner } = rows[0]
       // The database adds seconds.
       const short = (time: string | null) => time?.slice(0, 5) ?? null
       return {
         key,
         endpoint: endpoint ?? undefined,
+        sealed: !!p256dh,
         times: { breakfast: short(breakfast), lunch: short(lunch), dinner: short(dinner) },
       }
     },
-    async saveReminders(endpoint, times) {
-      const row = { user_id: await owner(), endpoint, ...times }
+    async saveReminders(device, times) {
+      const row = { user_id: await owner(), ...device, ...times }
       unwrapReply(await client.from('reminders').upsert(row, { onConflict: 'user_id' }).abortSignal(signal()))
     },
     async dropReminders(endpoint) {

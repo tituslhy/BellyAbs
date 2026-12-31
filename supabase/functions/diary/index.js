@@ -69,6 +69,17 @@ function createLogin({ url, publicKey, email, password, key }, send) {
   );
   return {
     ask: async (work) => check(await work(await keyed)),
+    async nudge(words) {
+      const headers = { "Content-Type": "application/json", "x-bellyabs-key": await diaryKey };
+      const reply = await inTime(`${url}/functions/v1/reminders`, { method: "POST", headers, body: JSON.stringify({ text: words }) }).catch(
+        (error) => {
+          throw new DiaryError("offline", `nudge ${reason(0, String(error))}`);
+        }
+      );
+      if (reply.status === 401) throw new DiaryError("unlinked");
+      if (!reply.ok) throw new DiaryError(temporary(reply.status) ? "offline" : "error", `nudge ${reply.status}`);
+      return (await reply.json()).result;
+    },
     async register() {
       let answered = "";
       const { data, error } = await createClient(url, publicKey, {
@@ -178,6 +189,14 @@ var fields = {
   source: z.string().trim().max(300).describe("Where the numbers come from, such as a menu or your own estimate"),
   note: z.string().trim().max(1500)
 };
+var spoken = z.string().transform((text) => text.trim().replace(/\s+/g, " ")).pipe(z.string().min(1).max(LONGEST_LINE));
+var unsent = {
+  off: "Notifications are off, so nothing was sent. The person can switch them on in BellyAbs on their phone, under You.",
+  old: "Nothing was sent. The person’s phone needs the latest BellyAbs first: tap Update now, then open You once.",
+  refused: "The phone’s push service refused it, so nothing was shown.",
+  unsure: "It may or may not have arrived. Ask the person before you send it again."
+};
+unsent.gone = unsent.off;
 function singapore(now) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-GB", {
@@ -229,6 +248,7 @@ function retry(tool, started) {
     return ` It’s safe to try log_meal again with the same request_id. If you left out the date or time, send date ${started.date} and time ${started.time}, so that it stays when it was.`;
   if (tool === "update_meal" || tool === "delete_meal")
     return " The change may or may not have gone through. Check with find_meals before trying again.";
+  if (tool === "send_nudge") return ` ${unsent.unsure}`;
   return "";
 }
 function explain(error, tool, started) {
@@ -461,7 +481,7 @@ function registerTools(server, diary, now) {
       title: "Leave a line for Bao",
       description: `Stores a short, kind line for Bao, the BellyAbs mascot, for one date. At most ${LONGEST_LINE} characters. Each date has one line, and a new one replaces it.`,
       inputSchema: z.strictObject({
-        text: z.string().transform((text) => text.trim().replace(/\s+/g, " ")).pipe(z.string().min(1).max(LONGEST_LINE)),
+        text: spoken,
         date: date.optional().describe("YYYY-MM-DD, in Singapore. Today if left out.")
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
@@ -472,6 +492,48 @@ function registerTools(server, diary, now) {
         (db) => db.from("bao_lines").upsert({ user_id: owner, day, line: text, updated_at: now().toISOString() }, { onConflict: "user_id,day" }).select("day,line")
       );
       return { date: day, text };
+    })
+  );
+  server.registerTool(
+    "send_nudge",
+    {
+      title: "Send a notification now",
+      description: `Sends one notification from Bao to the person’s phone, straight away. Only when they ask for it. At most ${LONGEST_LINE} characters. Others can see a lock screen, so leave out food, health and spending details unless the person gave you the words.`,
+      inputSchema: z.strictObject({ text: spoken }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+    },
+    answer("send_nudge", async ({ text }) => {
+      const result = await diary.nudge(text);
+      if (result !== "sent") throw new Mistake(unsent[result] ?? unsent.unsure);
+      return { status: "sent", text };
+    })
+  );
+  server.registerTool(
+    "edit_nudge_lines",
+    {
+      title: "Change Bao’s reminder lines",
+      description: `Adds or removes lines for the notification Bao sends 2 hours after a meal time when that meal isn’t logged, and returns all of that meal’s lines. With neither add nor remove, it only lists them. Bao uses one a day, in turn. While a meal has none, he uses the lines built into the app. Keep them funny and kind, never pushy, with no swearing, food details or numbers, because others can see a lock screen. At most ${LONGEST_LINE} characters each.`,
+      inputSchema: z.strictObject({
+        meal: z.enum(["breakfast", "lunch", "dinner"]),
+        add: z.array(spoken).max(20).default([]),
+        remove: z.array(z.uuid()).max(100).default([]).describe("IDs from an earlier reply")
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
+    },
+    answer("edit_nudge_lines", async ({ meal, add, remove }, { owner }) => {
+      if (add.length)
+        await diary.ask(
+          (db) => db.from("nudge_lines").upsert(
+            [...new Set(add)].map((line) => ({ user_id: owner, meal, line })),
+            { onConflict: "user_id,meal,line", ignoreDuplicates: true }
+          )
+        );
+      if (remove.length)
+        await diary.ask((db) => db.from("nudge_lines").delete().eq("user_id", owner).eq("meal", meal).in("id", remove));
+      const lines = await diary.ask(
+        (db) => db.from("nudge_lines").select("id,line").eq("user_id", owner).eq("meal", meal).order("id")
+      );
+      return { meal, lines: lines.map(({ id: line, line: text }) => ({ id: line, text })) };
     })
   );
 }
@@ -498,7 +560,7 @@ function openLogin(env, send, key) {
   const missing = Object.entries(settings).flatMap(([name, value]) => value ? [] : [name]);
   if (missing.length) {
     const stop = () => Promise.reject(new DiaryError("settings", missing.join(", ")));
-    return { ask: stop, register: stop };
+    return { ask: stop, register: stop, nudge: stop };
   }
   return createLogin(
     {

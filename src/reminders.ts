@@ -18,12 +18,19 @@ export type ReminderState = {
   status: 'on' | 'off' | 'install' | 'unsupported' | 'unready' | 'offline'
   times: MealTimes
 }
+/** Where to send a notification, and what to seal its words with. */
+export type PushDevice = { endpoint: string; p256dh: string | null; auth: string | null }
 export type SwitchResult = 'ok' | 'denied' | 'offline' | 'error'
 
 type Browser = {
   navigator?: Partial<Pick<Navigator, 'userAgent' | 'platform' | 'maxTouchPoints' | 'serviceWorker'>>
   PushManager?: unknown
   Notification?: Pick<typeof Notification, 'requestPermission'>
+}
+
+function deviceFrom(subscription: PushSubscription): PushDevice {
+  const { p256dh, auth } = subscription.toJSON().keys ?? {}
+  return { endpoint: subscription.endpoint, p256dh: p256dh ?? null, auth: auth ?? null }
 }
 
 export class Reminders {
@@ -50,10 +57,13 @@ export class Reminders {
     const support = this.support()
     if (support !== 'ok') return { status: support, times: usualTimes }
     try {
-      const [here, { key, endpoint, times = usualTimes }] = await Promise.all([this.subscription(), this.cloud.readReminders()])
+      const [here, { key, endpoint, sealed, times = usualTimes }] = await Promise.all([this.subscription(), this.cloud.readReminders()])
       this.key = key
       if (!key) return { status: 'unready', times }
-      return { status: here && here.endpoint === endpoint ? 'on' : 'off', times }
+      if (here?.endpoint !== endpoint || !here) return { status: 'off', times }
+      // Switched on before words could be sealed. If this fails, Bao's own lines still arrive.
+      if (!sealed) await this.cloud.saveReminders(deviceFrom(here), times).catch(() => {})
+      return { status: 'on', times }
     } catch (error) {
       return { status: error instanceof OfflineError ? 'offline' : 'unready', times: usualTimes }
     }
@@ -65,8 +75,8 @@ export class Reminders {
       if ((await this.browser.Notification!.requestPermission()) !== 'granted') return 'denied'
       const worker = await this.browser.navigator!.serviceWorker!.ready
       await this.forget() // an old subscription may have been made with another key
-      const { endpoint } = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.key })
-      await this.cloud.saveReminders(endpoint, times)
+      const here = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.key })
+      await this.cloud.saveReminders(deviceFrom(here), times)
       await worker
         .showNotification('Bao', { body: 'Reminders are on. They look like this.', icon: '/icon-192.png', tag: 'meal' })
         .catch(() => {})
@@ -81,7 +91,7 @@ export class Reminders {
     try {
       const here = await this.subscription()
       if (!here) return 'error'
-      await this.cloud.saveReminders(here.endpoint, times)
+      await this.cloud.saveReminders(deviceFrom(here), times)
       return 'ok'
     } catch (error) {
       return error instanceof OfflineError ? 'offline' : 'error'

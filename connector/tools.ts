@@ -47,6 +47,21 @@ const fields = {
 }
 type Fields = z.infer<z.ZodObject<typeof fields>>
 
+/** One line for Bao to say. */
+const spoken = z
+  .string()
+  .transform((text) => text.trim().replace(/\s+/g, ' '))
+  .pipe(z.string().min(1).max(LONGEST_LINE))
+
+/** Why a notification didn't go out, for Claude to pass on. */
+const unsent: Record<string, string> = {
+  off: 'Notifications are off, so nothing was sent. The person can switch them on in BellyAbs on their phone, under You.',
+  old: 'Nothing was sent. The person’s phone needs the latest BellyAbs first: tap Update now, then open You once.',
+  refused: 'The phone’s push service refused it, so nothing was shown.',
+  unsure: 'It may or may not have arrived. Ask the person before you send it again.',
+}
+unsent.gone = unsent.off
+
 /** The date and time in Singapore, whatever clock the server uses. */
 function singapore(now: Date): { date: string; time: string } {
   const parts = Object.fromEntries(
@@ -112,6 +127,7 @@ function retry(tool: string, started: Moment): string {
     return ` It’s safe to try log_meal again with the same request_id. If you left out the date or time, send date ${started.date} and time ${started.time}, so that it stays when it was.`
   if (tool === 'update_meal' || tool === 'delete_meal')
     return ' The change may or may not have gone through. Check with find_meals before trying again.'
+  if (tool === 'send_nudge') return ` ${unsent.unsure}`
   return ''
 }
 
@@ -401,10 +417,7 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       title: 'Leave a line for Bao',
       description: `Stores a short, kind line for Bao, the BellyAbs mascot, for one date. At most ${LONGEST_LINE} characters. Each date has one line, and a new one replaces it.`,
       inputSchema: z.strictObject({
-        text: z
-          .string()
-          .transform((text) => text.trim().replace(/\s+/g, ' '))
-          .pipe(z.string().min(1).max(LONGEST_LINE)),
+        text: spoken,
         date: date.optional().describe('YYYY-MM-DD, in Singapore. Today if left out.'),
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -418,6 +431,50 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
           .select('day,line'),
       )
       return { date: day, text }
+    }),
+  )
+
+  server.registerTool(
+    'send_nudge',
+    {
+      title: 'Send a notification now',
+      description: `Sends one notification from Bao to the person’s phone, straight away. Only when they ask for it. At most ${LONGEST_LINE} characters. Others can see a lock screen, so leave out food, health and spending details unless the person gave you the words.`,
+      inputSchema: z.strictObject({ text: spoken }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    answer('send_nudge', async ({ text }) => {
+      const result = await diary.nudge(text)
+      if (result !== 'sent') throw new Mistake(unsent[result] ?? unsent.unsure)
+      return { status: 'sent', text }
+    }),
+  )
+
+  server.registerTool(
+    'edit_nudge_lines',
+    {
+      title: 'Change Bao’s reminder lines',
+      description: `Adds or removes lines for the notification Bao sends 2 hours after a meal time when that meal isn’t logged, and returns all of that meal’s lines. With neither add nor remove, it only lists them. Bao uses one a day, in turn. While a meal has none, he uses the lines built into the app. Keep them funny and kind, never pushy, with no swearing, food details or numbers, because others can see a lock screen. At most ${LONGEST_LINE} characters each.`,
+      inputSchema: z.strictObject({
+        meal: z.enum(['breakfast', 'lunch', 'dinner']),
+        add: z.array(spoken).max(20).default([]),
+        remove: z.array(z.uuid()).max(100).default([]).describe('IDs from an earlier reply'),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    answer('edit_nudge_lines', async ({ meal, add, remove }, { owner }) => {
+      if (add.length)
+        await diary.ask((db) =>
+          db.from('nudge_lines').upsert(
+            [...new Set(add)].map((line) => ({ user_id: owner, meal, line })),
+            { onConflict: 'user_id,meal,line', ignoreDuplicates: true },
+          ),
+        )
+      if (remove.length)
+        await diary.ask((db) => db.from('nudge_lines').delete().eq('user_id', owner).eq('meal', meal).in('id', remove))
+      const lines = await diary.ask<{ id: string; line: string }[] | null>((db) =>
+        db.from('nudge_lines').select('id,line').eq('user_id', owner).eq('meal', meal).order('id'),
+      )
+      return { meal, lines: lines!.map(({ id: line, line: text }) => ({ id: line, text })) }
     }),
   )
 }

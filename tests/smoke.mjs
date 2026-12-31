@@ -311,6 +311,7 @@ try {
     PushManager.prototype.getSubscription = async () => subscription
     PushManager.prototype.subscribe = async () => (subscription = {
       endpoint: 'https://web.push.apple.com/fictional',
+      toJSON: () => ({ keys: { p256dh: 'fictional', auth: 'fictional' } }),
       unsubscribe: async () => { subscription = null },
     })
   })

@@ -51,12 +51,12 @@ Each push to `main` then updates the app. The app shows **Update now** when it h
 
 Under You, **Remind me on this device** has Bao send a phone notification 2 hours after a usual meal time, if nothing was logged from 2 hours before it. Meals logged through Claude count. A drink alone counts as breakfast, but not as lunch or dinner. Each meal gets one reminder a day at most, and birthdays are a day off. Times are in Singapore. On an iPhone, BellyAbs has to be on the Home Screen.
 
-The notification travels empty and the phone picks the words, so nothing about your meals goes through Apple or Google. Your account keeps the device's push address, your meal times and the last day each reminder was sent.
+Bao has funny lines built in, and the phone picks one. Claude can also write new ones for a meal, or send you one notification straight away when you ask for it. Claude's words travel sealed, so Apple and Google can't read them. Your account keeps the device's push address and the keys to seal words for it, your meal times, Claude's lines and the last day each reminder was sent.
 
 The section stays hidden until the sender is set up:
 
-1. Apply `supabase/migrations/20270101010000_add_meal_reminders.sql`. It checks every half hour whether a reminder is due.
-2. Deploy `supabase/functions/reminders` (`index.ts` and `send.js`) as the function `reminders`, with **Verify JWT** off. It checks a password that only the database knows.
+1. Apply `supabase/migrations/20270101010000_add_meal_reminders.sql`, which checks every half hour whether a reminder is due, and `20270101080000_add_nudge_words.sql`.
+2. Deploy `supabase/functions/reminders` (`index.ts` and `send.js`) as the function `reminders`, with **Verify JWT** off. It lets in only the database's own job, by a password, and the connector, by its key.
 3. In the SQL Editor, save the project's address. Then wake the sender once, so that it makes its keys:
 
    ```sql
@@ -66,7 +66,7 @@ The section stays hidden until the sender is set up:
 
 ## The Claude connector
 
-The connector lets the Claude app log, find, correct and delete meals, add up spending and nutrition, list favourites and leave a line for Bao. Bao says the line on that day's page, unless you keep him quiet or it's your birthday. The connector doesn't take photos yet.
+The connector lets the Claude app log, find, correct and delete meals, add up spending and nutrition, list favourites, leave a line for Bao, send a notification and change the lines of Bao's reminders. Bao says the line on that day's page, unless you keep him quiet or it's your birthday. The connector doesn't take photos yet.
 
 It runs as a Supabase function called `diary`. The source is in `connector/`, and `npm run build:connector` bundles it into the file that Supabase runs. Claude has signed in through it on a real Supabase project. It hasn't been tried in the Claude phone app yet.
 

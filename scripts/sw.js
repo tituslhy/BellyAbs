@@ -13,8 +13,8 @@ self.addEventListener('message', (event) => {
   if (event.data === 'move to this version') self.skipWaiting()
 })
 
-// A meal reminder arrives empty from supabase/functions/reminders, and the words are picked here, so nobody
-// in between learns anything. No food, no numbers, no swearing and no telling off: others can see a lock screen.
+// Words that Claude wrote arrive sealed, and only this device can open them. Otherwise a meal reminder arrives
+// empty from supabase/functions/reminders, and the words are picked here. No food, no numbers, no swearing and no telling off: others can see a lock screen.
 const reminders = {
   breakfast: [
     'Did breakfast happen? I was too sleepy to see.',
@@ -45,6 +45,11 @@ const reminders = {
   ],
 }
 self.addEventListener('push', (event) => {
+  const words = event.data?.text()
+  if (words) {
+    event.waitUntil(self.registration.showNotification('Bao', { body: words, icon: '/icon-192.png' }))
+    return
+  }
   const now = new Date(Date.now() + 8 * 3600_000) // read as UTC, this is the clock in Singapore
   const time = now.toISOString().slice(11, 16)
   // The times a person can choose keep each meal's reminder inside these hours, even when it arrives an hour late.
