@@ -2,15 +2,34 @@
 
 A mobile-first food diary with Bao, a xiao long bao who loves a good meal. Log meals, caffeine and out-of-pocket costs together. Review your day on Today, search the Journal or tap a bar in Trends to revisit a day.
 
-## Run locally
+## Set up
 
-Use Node.js 22 and npm. Run `npm ci`, then `npm run dev`. Open [BellyAbs on this computer](http://127.0.0.1:4173/). The command builds once and serves the generated assets on loopback. Rebuild with `npm run build` after edits. Close all tabs for this origin and reopen to activate a downloaded offline update.
+You need Node.js 22, npm and a free [Supabase](https://supabase.com) project of your own.
+
+1. Run `npm ci`.
+2. Apply the files in `supabase/migrations`, in order, to the project. They create the tables and the rules that keep each diary private.
+3. In the Supabase dashboard, turn off **Allow new users to sign up**. Leave the email provider on, because it is what lets you sign in. Then add yourself as a user, with a password.
+4. Create a file called `.env.local` with the two public settings. Git ignores it. Use the publishable key, never a secret one.
+
+   ```text
+   BELLYABS_SUPABASE_URL=https://<project-ref>.supabase.co
+   BELLYABS_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+   ```
+
+5. Run `npm run dev` and sign in to [BellyAbs on this computer](http://127.0.0.1:4173/).
+
+`npm run dev` builds once and serves the app on this computer only. Run `npm run build` after edits. Close all BellyAbs tabs and reopen one to activate a downloaded update. Only the build reads `.env.local`. The preview server doesn't.
 
 Try a Quick add tile, enter the full price, choose a portion and save. Tap a meal to edit or delete it. You can also enter your own foods with the plus button. Save frequent orders as favourites. Tap Bao for quick questions about your logs. Set a birthday under You to get a birthday greeting.
 
-## Local diary milestone
+## Where the diary lives
 
-The diary lives in IndexedDB in the current browser profile and origin. Keep using the same URL. Under You, download a JSON copy for your records before clearing site data. The file includes your preferences and meal history. Import and cross-device sync are future work. Local features work without API credentials.
+The diary is online, behind your login. The database gives each login its own rows and gives signed-out visitors nothing.
+
+- **No internet:** BellyAbs shows the copy saved on the device, and when it was saved. You can look back but not log. Signing out clears that copy.
+- **Meals from the older, browser-only version:** they are copied online once, the first time you sign in. This has to happen in the same browser, at the same address. The originals stay in that browser.
+- **Backups:** the free Supabase plan has none. Under You, download a JSON copy now and then. **Restore from a file** adds whatever is missing and never replaces or deletes anything.
+- **Pausing:** the free plan pauses a project after about a week with little activity. Your meals are kept, and BellyAbs is view only until you wake the project from the Supabase dashboard.
 
 ### Estimate from text
 
@@ -30,6 +49,6 @@ Adjust the figures to match your serving. The three example recipes use publishe
 
 ## Checks
 
-Run `npm run check`, `npm test` and `npm run build`. With Google Chrome installed, run `npm run smoke` to test a disposable browser profile on a temporary port. The test writes screenshots to the system temporary directory.
+Run `npm run check` and `npm test`. With Google Chrome installed, run `npm run smoke` to test a disposable browser profile on a temporary port. The test writes screenshots to the system temporary directory.
 
 See the [product brief](docs/PRODUCT.md) for the first release and [AGENTS.md](AGENTS.md) for guidance on contributing with a coding agent.

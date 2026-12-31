@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtemp, readdir, readFile } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
 const { BELLYABS_SUPABASE_URL, BELLYABS_SUPABASE_PUBLISHABLE_KEY, ...clean } = process.env
 const url = 'https://bellyabs.test'
-async function build(settings) {
+// Never this computer's own .env.local, which would hide a missing setting.
+async function build(settings, file = '/nowhere/.env.local') {
   const out = await mkdtemp(join(tmpdir(), 'bellyabs-build-'))
-  const { status, stderr } = spawnSync(process.execPath, ['scripts/build.mjs', '--out', out], {
+  const { status, stderr } = spawnSync(process.execPath, ['scripts/build.mjs', '--out', out, '--env', file], {
     env: { ...clean, ...settings },
     encoding: 'utf8',
   })
@@ -45,6 +46,19 @@ test('the build refuses anything but a plain web address, without printing it', 
     assert.equal(stderr.includes(address), false)
     assert.deepEqual(files, [])
   }
+})
+
+test('settings can come from a local file, which the real environment overrides', async () => {
+  const file = join(await mkdtemp(join(tmpdir(), 'bellyabs-env-')), '.env.local')
+  await writeFile(file, `BELLYABS_SUPABASE_URL=https://from-file.test\nBELLYABS_SUPABASE_PUBLISHABLE_KEY=sb_publishable_from_file\nOPENAI_API_KEY=example\n`)
+  const local = await build({}, file)
+  assert.equal(local.status, 0, local.stderr)
+  const app = await readFile(join(local.out, 'app.js'), 'utf8')
+  assert.match(app, /https:\/\/from-file\.test/)
+  assert.match(app, /sb_publishable_from_file/)
+  const real = await build({ BELLYABS_SUPABASE_URL: url }, file)
+  assert.equal(real.status, 0, real.stderr)
+  assert.doesNotMatch(await readFile(join(real.out, 'app.js'), 'utf8'), /from-file\.test/)
 })
 
 test('the build goes to the chosen folder', async () => {

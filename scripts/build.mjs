@@ -1,18 +1,23 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { parseArgs } from 'node:util'
+import { parseArgs, parseEnv } from 'node:util'
 import { build } from 'esbuild'
 import sharp from 'sharp'
 
-const { values } = parseArgs({ options: { out: { type: 'string', default: 'dist' } } })
+const { values } = parseArgs({ options: {
+  out: { type: 'string', default: 'dist' },
+  env: { type: 'string', default: '.env.local' },
+} })
 
 // Both end up in the public app, so only a plain address and the key that is meant to be public may pass.
-const settings = {}
-for (const name of ['BELLYABS_SUPABASE_URL', 'BELLYABS_SUPABASE_PUBLISHABLE_KEY']) {
-  if (!process.env[name]) throw new Error(`Set ${name} before building. See the README.`)
-  settings[name] = JSON.stringify(process.env[name])
-}
+// They can be kept in .env.local. The .env file is never read, because it can hold a paid API key.
+const local = parseEnv(await readFile(values.env, 'utf8').catch(() => ''))
+const [address, key] = ['BELLYABS_SUPABASE_URL', 'BELLYABS_SUPABASE_PUBLISHABLE_KEY'].map((name) => {
+  const value = process.env[name] || local[name]
+  if (!value) throw new Error(`Set ${name} before building. See the README.`)
+  return value
+})
 function isPublic(key) {
   if (/^sb_publishable_[\w-]+$/.test(key)) return true
   try {
@@ -25,10 +30,10 @@ function isPlainAddress(value) {
   // Compared as text, so a password, path or key hidden in the address is refused too.
   return URL.canParse(value) && new URL(value).protocol === 'https:' && new URL(value).origin === value.replace(/\/$/, '')
 }
-if (!isPlainAddress(process.env.BELLYABS_SUPABASE_URL)) {
+if (!isPlainAddress(address)) {
   throw new Error('BELLYABS_SUPABASE_URL must be the project address, like https://example.supabase.co')
 }
-if (!isPublic(process.env.BELLYABS_SUPABASE_PUBLISHABLE_KEY)) {
+if (!isPublic(key)) {
   throw new Error('BELLYABS_SUPABASE_PUBLISHABLE_KEY is not the publishable key.')
 }
 
@@ -37,7 +42,10 @@ const { outputFiles } = await build({
   outfile: 'dist/app.js',
   bundle: true,
   external: ['/food.webp'],
-  define: settings,
+  define: {
+    BELLYABS_SUPABASE_URL: JSON.stringify(address),
+    BELLYABS_SUPABASE_PUBLISHABLE_KEY: JSON.stringify(key),
+  },
   minify: true,
   jsx: 'automatic',
   loader: { '.woff2': 'dataurl', '.woff': 'dataurl' },

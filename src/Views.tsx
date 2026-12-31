@@ -362,7 +362,9 @@ export function Settings({ diary, viewOnly, signOut, save, remove, restore }: Se
       <div className="sign-out">
         {confirming ? (
           <>
-            <p role="status">Sign out and clear the saved copy on this device?</p>
+            <p role="status">
+              Sign out and clear the saved copy on this device? Any meals first kept in this browser stay here.
+            </p>
             <button onClick={() => setConfirming(false)}>Cancel</button>
             <button className="primary" onClick={signOut}>Confirm sign out</button>
           </>
