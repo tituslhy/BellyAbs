@@ -28,6 +28,6 @@ export async function searchMeal(description:string, signal:AbortSignal):Promise
   const response = await fetch('/api/estimate',{
     method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({description}), signal
   })
-  if(!response.ok) throw new Error([405,503].includes(response.status)?'Cloud lookup is off. You can fill in the values below.':'Couldn’t estimate this meal. Try again or enter the values below.')
+  if(!response.ok) throw new Error([404,405,503].includes(response.status)?'Cloud lookup is off. You can fill in the values below.':'Couldn’t estimate this meal. Try again or enter the values below.')
   return response.json()
 }

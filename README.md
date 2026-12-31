@@ -33,11 +33,25 @@ The diary is online, behind your login. The database gives each login its own ro
 - **Backups:** the free Supabase plan has none. Under You, download a JSON copy now and then. **Restore from a file** adds whatever is missing and never replaces or deletes anything.
 - **Pausing:** the free plan pauses a project after about a week with little activity. Your meals are kept, and BellyAbs is view only until you wake the project from the Supabase dashboard.
 
+## Put it online
+
+The app is a set of static files, so [Vercel](https://vercel.com) can host it. `vercel.json` holds the build settings.
+
+1. Finish steps 1 to 3 of the set-up, so that sign-ups are off before the app has a public address.
+2. In Vercel, import this repository as a new project.
+3. Add `BELLYABS_SUPABASE_URL` and `BELLYABS_SUPABASE_PUBLISHABLE_KEY` as environment variables, for both Production and Preview. They end up in the public app, so never use a secret key.
+4. Deploy, then open the new address and sign in.
+
+Each push to `main` then updates the app. Close every BellyAbs tab and open it again to get the new version.
+
+- **Older meals kept in a browser** don't follow you to the new address. Sign in once at the old address, in the same browser, and they move online.
+- **Ask Bao online** is off there, because it only runs on your own computer. Never add its OpenAI key to Vercel.
+
 ## The Claude connector
 
 The connector lets the Claude app log, find, correct and delete meals, add up spending and nutrition, list favourites and leave a line for Bao. BellyAbs stores Bao's lines but doesn't show them yet. The connector doesn't take photos yet either.
 
-It runs as a Supabase function called `diary`. The source is in `connector/`, and `npm run build:connector` bundles it into the file that Supabase runs. It hasn't been tried on a real Supabase project or in the Claude phone app yet.
+It runs as a Supabase function called `diary`. The source is in `connector/`, and `npm run build:connector` bundles it into the file that Supabase runs. Claude has signed in through it on a real Supabase project. It hasn't been tried in the Claude phone app yet.
 
 It has its own login, so it never needs your password. A link in the database lets that login work on your diary and nobody else's.
 

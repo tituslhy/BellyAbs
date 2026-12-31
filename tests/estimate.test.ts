@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {parseDescription,localMatch} from '../src/estimate'
+import {parseDescription,localMatch,searchMeal} from '../src/estimate'
 import {blankEntry} from '../src/diary'
 
 test('Doom two-piece meal differs from burger and box; menu prices are never assumed',()=>{
@@ -21,4 +21,13 @@ test('favourites and explicit amounts including zero',()=>{
   assert.equal(parseDescription('coffee $0').cents,0)
   assert.equal(parseDescription('coffee').cents,null)
   assert.equal(parseDescription('tea $2 and coffee $3').cents,null)
+})
+
+test('where there is no lookup server, the app says that lookup is off',async t=>{
+  let status=0
+  t.mock.method(globalThis,'fetch',async()=>new Response('Not found',{status}))
+  const search=()=>searchMeal('laksa',new AbortController().signal)
+  for(status of [404,405,503]) await assert.rejects(search(),/Cloud lookup is off/,String(status))
+  status=500
+  await assert.rejects(search(),/Try again/)
 })
