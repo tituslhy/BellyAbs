@@ -1,17 +1,7 @@
+import { DiaryCalendar } from './DiaryCalendar'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  BookOpen,
-  CalendarDays,
-  ChartNoAxesColumn,
-  ChevronLeft,
-  ChevronRight,
-  House,
-  MessageCircle,
-  Plus,
-  UserRound,
-  X,
-} from 'lucide-react'
-import { blankEntry, localDate, repeatEntry, shiftDate, type Diary, type Entry } from './diary'
+import { BookOpen, ChartNoAxesColumn, House, MessageCircle, Plus, UserRound, X } from 'lucide-react'
+import { blankEntry, localDate, repeatEntry, type Diary, type Entry } from './diary'
 import { putEntry, readDiary, removeEntry, putPreferences, removeFavourite } from './store'
 import { EntryForm } from './EntryForm'
 import { Summary, QuickAdd, MealList, Details, dateLabel, quickMeals } from './summary'
@@ -170,24 +160,13 @@ export function App() {
           </button>
           <Navigation page={page} go={go} add={() => add()} />
           {page === 'Today' && (
-            <div className="date-control">
-              <button aria-label="Previous day" onClick={() => go('Today', shiftDate(day, -1))}>
-                <ChevronLeft size={17} />
-              </button>
-              <label>
-                <CalendarDays size={18} />
-                {dateLabel(day)}
-                <input
-                  aria-label="Select day"
-                  type="date"
-                  value={day}
-                  onChange={(e) => go('Today', e.target.value)}
-                />
-              </label>
-              <button aria-label="Next day" onClick={() => go('Today', shiftDate(day, 1))}>
-                <ChevronRight size={17} />
-              </button>
-            </div>
+            <DiaryCalendar
+              day={day}
+              today={today}
+              entries={entries}
+              birthday={preferences.birthday}
+              select={(date) => go('Today', date)}
+            />
           )}
         </div>
       </header>
