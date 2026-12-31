@@ -133,6 +133,7 @@ export class FakeSupabase {
       if (favourite_id) put('favourites', { id: favourite_id, details: { ...meal, id: favourite_id } })
       return json(null, 204)
     }
+    if (!(name in person)) return json({ code: 'PGRST205', message: 'Could not find the table' }, 404)
     const table = name as Table
     const chosen = (r: Row) =>
       [...url.searchParams].every(([column, filter]) => {

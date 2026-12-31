@@ -481,6 +481,11 @@ select,
   grid-template-columns: 1.6fr 1fr;
   gap: 10px;
 }
+.meal-times {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
 .fav {
   padding: 6px 0;
   gap: 8px;

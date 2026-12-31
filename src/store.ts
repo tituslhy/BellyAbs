@@ -3,10 +3,13 @@ import { OfflineError, SignInNeeded, type Added, type Cloud, type SignInResult }
 import { changeCopy, clearCopy, readCopy, writeCopy } from './device-copy'
 import type { Diary, Entry, Preferences } from './diary'
 import { moveIn, noteRemoved } from './move-in'
+import { Reminders } from './reminders'
 
 let cloud: Cloud
+export let reminders: Reminders
 export function useCloud(connection: Cloud): void {
   cloud = connection
+  reminders = new Reminders(connection)
 }
 
 // Counts changes, so a slow read can tell that what it fetched is already out of date.
@@ -28,6 +31,7 @@ export async function signIn(email: string, password: string): Promise<SignInRes
 }
 
 export async function signOut(): Promise<void> {
+  await reminders.off() // before the login goes, or the address can't be removed
   await cloud.signOut()
   shownTo = undefined
   changes++ // after the login is gone, so no read that starts now can bring the copy back
