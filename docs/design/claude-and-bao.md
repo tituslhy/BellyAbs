@@ -1,6 +1,6 @@
 # Keeping the diary through the Claude app
 
-**Stage** — Design, 31 December 2026. Nothing here is built yet. This note adds to [the product brief](../PRODUCT.md). The first milestone has [an implementation plan](../superpowers/plans/2026-12-31-online-diary.md).
+**Stage** — 31 December 2026. The online diary and the connector are built. Photos, reminders and the ideas for bad days are not. This note adds to [the product brief](../PRODUCT.md). The first milestone has [an implementation plan](../superpowers/plans/2026-12-31-online-diary.md).
 
 Each part says who made the call. **Decided** means Titus chose it. **Proposed** means Claude suggested it and it can still change.
 
@@ -95,7 +95,7 @@ Restoring reads a downloaded file, checks all of it, then adds missing meals and
 
 ## The Claude connector
 
-The connector is a remote MCP server running as a Supabase function. MCP is the standard way Claude talks to other apps. It is built and tested on this computer, but not deployed. Photos are still to come, and BellyAbs doesn't show Bao's lines yet.
+The connector is a remote MCP server running as a Supabase function. MCP is the standard way Claude talks to other apps. It is deployed, and BellyAbs shows Bao's lines. Photos are still to come.
 
 ### Tools
 
