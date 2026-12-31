@@ -6,7 +6,7 @@ import { createMcpHandler, McpServer } from "npm:@modelcontextprotocol/server@2.
 // connector/diary-login.ts
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 var DiaryError = class extends Error {
-  /** `detail` is a setting's name or a database code, never anything the person wrote. */
+  /** `detail` is a setting's name, a database code or a word from `reason`, never anything the person wrote. */
   constructor(problem, detail = "") {
     super(problem);
     this.problem = problem;
@@ -17,18 +17,35 @@ var DiaryError = class extends Error {
   name = "DiaryError";
 };
 var TIMEOUT = 8e3;
+var WAITS = [300, 1e3];
 var temporary = (status = 0) => !status || status >= 500 || status === 429 || status === 402;
+function reason(status = 0, message = "") {
+  if (status) return String(status);
+  const words = message.replace(/https?:\/\/[^\s)]+/g, "");
+  const known = [/dns|refused|reset|closed|certificate|tls|timed out|timeout|abort|limit/i, /connect|json/i];
+  return known.map((word) => word.exec(words)?.[0].toLowerCase()).find(Boolean) ?? "unknown";
+}
+var repeatable = (input, init) => (init?.method ?? "GET") === "GET" || String(input).includes("/auth/v1/token");
 function createLogin({ url, publicKey, email, password }, send) {
-  const inTime = (input, init) => {
+  const inTime = async (input, init) => {
     const late = AbortSignal.timeout(TIMEOUT);
-    return send(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, late]) : late });
+    const signal = init?.signal ? AbortSignal.any([init.signal, late]) : late;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await send(input, { ...init, signal });
+      } catch (error) {
+        if (signal.aborted || attempt >= WAITS.length || !repeatable(input, init)) throw error;
+        await new Promise((done) => setTimeout(done, WAITS[attempt]));
+      }
+    }
   };
   async function signIn() {
     const { data, error } = await createClient(url, publicKey, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       global: { fetch: inTime }
     }).auth.signInWithPassword({ email, password });
-    if (error) throw new DiaryError(temporary(error.status) ? "offline" : "login");
+    if (error)
+      throw temporary(error.status) ? new DiaryError("offline", `sign-in ${reason(error.status, error.message)}`) : new DiaryError("login");
     const token = data.session.access_token;
     return createClient(url, publicKey, {
       accessToken: async () => token,
@@ -54,7 +71,7 @@ function createLogin({ url, publicKey, email, password }, send) {
         if (!renewed) continue;
         throw new DiaryError("login");
       }
-      if (temporary(status)) throw new DiaryError("offline");
+      if (temporary(status)) throw new DiaryError("offline", `diary ${reason(status, error.message)}`);
       const code = /^\w{1,10}$/.test(error.code ?? "") ? error.code : "";
       throw new DiaryError(/^2[23]/.test(code) ? "refused" : "error", code);
     }
@@ -191,7 +208,7 @@ function explain(error, tool, started) {
     settings: `The connector isn’t fully set up. Missing: ${detail}. These are secrets of the Supabase function.`,
     login: "The connector couldn’t sign in to the diary. Check BELLYABS_CONNECTOR_EMAIL and BELLYABS_CONNECTOR_PASSWORD in the Supabase function’s secrets.",
     unlinked: "The connector’s login isn’t linked to a diary, so nothing was read or saved. The BellyAbs README says how to link it.",
-    offline: "The diary can’t be reached right now. Wait a few minutes. If it keeps happening, its free Supabase project may be paused, and can be woken from the Supabase dashboard." + retry(tool, started),
+    offline: "The diary can’t be reached right now. Tell the person, and offer to try again in a few minutes. There’s no need to investigate. If it lasts for hours, its free Supabase project may be paused, and they can wake it from the Supabase dashboard." + retry(tool, started),
     refused: "The diary refused this. Nothing was changed. Check the values.",
     error: "Something went wrong. Check the diary before trying again."
   }[problem];
