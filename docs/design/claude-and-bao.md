@@ -28,15 +28,15 @@ Decided. Times are in Singapore. The lavender headband stays on in every picture
 
 | Time | Bao | Picture |
 | --- | --- | --- |
-| 5 am to 11 am | Just up and sleepy, in a rumpled T-shirt, with a cup of kopi | [bao-morning.png](bao-moods/bao-morning.png) |
+| 5 am to 11 am | Just up and sleepy, in a rumpled T-shirt, with a cup of kopi | [bao-morning.png](../../public/bao-morning.png) |
 | 11 am to 2 pm | The original Bao with fish soup | [bao.png](../../public/bao.png) |
-| 2 pm to 6 pm | Polo shirt and a tiny cap, with a teh peng | [bao-afternoon.png](bao-moods/bao-afternoon.png) |
-| 6 pm to 10 pm | Loud batik shirt, chopsticks ready | [bao-dinner.png](bao-moods/bao-dinner.png) |
-| 10 pm to 5 am | Pyjamas and a blanket | [bao-night.png](bao-moods/bao-night.png) |
+| 2 pm to 6 pm | Polo shirt and a tiny cap, with a teh peng | [bao-afternoon.png](../../public/bao-afternoon.png) |
+| 6 pm to 10 pm | Loud batik shirt, chopsticks ready | [bao-dinner.png](../../public/bao-dinner.png) |
+| 10 pm to 5 am | Pyjamas and a blanket | [bao-night.png](../../public/bao-night.png) |
 
-Quiet company Bao, [bao-company.png](bao-moods/bao-company.png), doesn't follow the clock. He sits on the Trends page.
+Quiet company Bao, [bao-company.png](../../public/bao-company.png), doesn't follow the clock. He sits on the Trends page.
 
-The pictures go into the app once Titus has approved them.
+Titus approved all the pictures. The Today page changes Bao by itself, and the pictures work without internet.
 
 ## How it fits together
 

@@ -501,6 +501,19 @@ select,
 .trends select {
   max-width: 46%;
 }
+.trend-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.trend-total > div {
+  min-width: 0;
+}
+.trend-total img {
+  width: clamp(92px, 26%, 150px);
+  flex: none;
+}
 .chart {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));

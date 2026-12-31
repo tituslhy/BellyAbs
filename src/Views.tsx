@@ -89,10 +89,15 @@ export function Trends({
           <ChevronRight />
         </button>
       </div>
-      <h2>{totalText(totals, metric)}</h2>
-      <p>
-        {metrics[metric][0]} across {count} {count === 1 ? 'day' : 'days'} with logs
-      </p>
+      <div className="trend-total">
+        <div>
+          <h2>{totalText(totals, metric)}</h2>
+          <p>
+            {metrics[metric][0]} across {count} {count === 1 ? 'day' : 'days'} with logs
+          </p>
+        </div>
+        <img src="/bao-company.webp" alt="" />
+      </div>
       <div className="chart">
         {days.map((day, i) => {
           const value = daily[i][metric].value

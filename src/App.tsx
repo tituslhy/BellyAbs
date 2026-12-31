@@ -1,3 +1,4 @@
+import { baoPicture } from './bao'
 import { DiaryCalendar } from './DiaryCalendar'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, ChartNoAxesColumn, House, MessageCircle, Plus, UserRound, X } from 'lucide-react'
@@ -134,6 +135,7 @@ export function App() {
   const [diary, setDiary] = useState<Snapshot>()
   const [access, setAccess] = useState<'open' | 'signedOut' | 'signingOut' | 'restoreExpired'>('open')
   const [today, setToday] = useState(() => localDate())
+  const [picture, setPicture] = useState(() => baoPicture(new Date()))
   const [selected, setSelected] = useState('')
   const [page, setPage] = useState<Page>('Today')
   const [panel, setPanel] = useState<Panel>()
@@ -246,8 +248,12 @@ export function App() {
   }
 
   useEffect(() => {
-    const update = () => {
+    const tick = () => {
       setToday(localDate())
+      setPicture(baoPicture(new Date()))
+    }
+    const update = () => {
+      tick()
       void refresh()
     }
     const signedOutElsewhere = (event: StorageEvent) => {
@@ -255,7 +261,7 @@ export function App() {
         endSession('signedOut')
     }
     const warn = () => setOfflineError(true)
-    const timer = setInterval(() => setToday(localDate()), 30000)
+    const timer = setInterval(tick, 30000)
     update()
     window.addEventListener('focus', update)
     window.addEventListener('online', update)
@@ -391,7 +397,7 @@ export function App() {
               )}
             </div>
             <button className="bao" aria-label="Ask Bao" onClick={() => setPanel({ title: 'Ask Bao' })}>
-              <img src="/bao.webp" alt="" />
+              <img src={picture} alt="" />
               <i aria-hidden="true">✦</i>
               <span className="bubble">
                 {baoMessage(items, diary.preferences, day)}

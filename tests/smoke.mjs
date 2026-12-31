@@ -100,6 +100,10 @@ try {
   }
   const focus = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
   const copy = page.getByText('Can’t reach your online diary. You can look back, and log again once you’re connected.', {exact: true})
+  const shown = async (picture) => {
+    await page.locator(picture).waitFor()
+    await page.waitForFunction((css) => document.querySelector(css)?.naturalWidth > 0, picture)
+  }
   const disabled = async (...controls) => {
     for (const control of controls) assert.ok(await control.isDisabled(), String(control))
   }
@@ -260,6 +264,12 @@ try {
   await visible('Test iced latte')
   await copy.waitFor()
   await page.getByText(/Saved copy from .*2026.*12:00/).waitFor()
+  // Bao dresses for the time in Singapore, and every outfit is kept for offline use.
+  for (const [hour, name] of [[4, 'bao'], [6, 'bao-afternoon'], [10, 'bao-dinner'], [14, 'bao-night'], [21, 'bao-morning'], [4, 'bao']]) {
+    await page.clock.setFixedTime(new Date(now).setUTCHours(hour))
+    await focus()
+    await shown(`.bao img[src="/${name}.webp"]`)
+  }
   await disabled(button('Add entry'), button('Add'), button('Chicken rice'))
   await layouts('copy')
   await page.locator('.meals').getByText('Test iced latte').click()
@@ -357,6 +367,8 @@ try {
   await page.getByRole('dialog').waitFor()
   await page.keyboard.press('Escape')
   await button('Trends').click()
+  await shown('.trends img[src="/bao-company.webp"]')
+  await layouts('trends')
   await snap('week')
   await page.setViewportSize({ width: 320, height: 700 })
   await button('Add entry').click()
