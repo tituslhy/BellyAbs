@@ -130,7 +130,7 @@ test('adding what is missing never replaces what is online', async () => {
     entries: [meal('1'), meal('2')],
     favourites: [meal('fish soup')],
     preferences: { name: 'Old name', birthday: '', quiet: false },
-  })
+  }, 'person-a')
   assert.deepEqual(added, { entries: 1, favourites: 1, skipped: [] })
   const diary = await cloud.read()
   assert.deepEqual(diary.entries.map((e) => e.name), ['Online version', 'Fish soup'])
@@ -138,20 +138,20 @@ test('adding what is missing never replaces what is online', async () => {
 })
 
 test('blank preferences are never uploaded, so a later restore can still fill them', async () => {
-  await cloud.addMissing({ entries: [], favourites: [], preferences: blank })
+  await cloud.addMissing({ entries: [], favourites: [], preferences: blank }, 'person-a')
   assert.equal(mine().preferences.length, 0)
-  await cloud.addMissing({ entries: [], favourites: [], preferences: { ...blank, birthday: '01-28' } })
+  await cloud.addMissing({ entries: [], favourites: [], preferences: { ...blank, birthday: '01-28' } }, 'person-a')
   assert.equal((await cloud.read()).preferences.birthday, '01-28')
 })
 
 test('one refused meal does not hold back the rest', async () => {
   const entries = Array.from({ length: 100 }, (_, i) => meal(String(i), i === 40 ? { name: 'Refused pie' } : {}))
-  const added = await cloud.addMissing({ entries, favourites: [], preferences: blank })
+  const added = await cloud.addMissing({ entries, favourites: [], preferences: blank }, 'person-a')
   assert.deepEqual(added, { entries: 99, favourites: 0, skipped: ['Refused pie'] })
   assert.equal(mine().entries.length, 99)
 })
 
 test('adding what is missing stops when the connection drops', async () => {
   server.mode = 'offline'
-  await assert.rejects(cloud.addMissing({ entries: [meal('1')], favourites: [], preferences: blank }), OfflineError)
+  await assert.rejects(cloud.addMissing({ entries: [meal('1')], favourites: [], preferences: blank }, 'person-a'), OfflineError)
 })

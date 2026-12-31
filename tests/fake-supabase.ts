@@ -108,6 +108,8 @@ export class FakeSupabase {
       return json(null, 204)
     }
     const rows: Row[] = [body].flat().map((r: Row) => ({ id: r.id ?? 'profile', details: r.details }))
+    if ([body].flat().some((r) => r.user_id && r.user_id !== owner))
+      return json({ code: '42501', message: 'new row violates row-level security policy' }, 403)
     if (rows.some(this.refuses)) return refused()
     const ignore = request.headers.get('Prefer')?.includes('ignore-duplicates')
     const written = rows.filter((row) => !ignore || !person[table].some((r) => r.id === row.id))

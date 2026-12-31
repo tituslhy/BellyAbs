@@ -18,6 +18,7 @@ const old: Diary = {
 let server: FakeSupabase
 let cloud: Cloud
 let marker: Storage
+let storage: ReturnType<typeof memoryStorage>
 
 async function keepInBrowser(diary: Diary) {
   const db = await openDB('bellyabs', 1, {
@@ -38,7 +39,7 @@ beforeEach(async () => {
   server = new FakeSupabase()
   server.addPerson('person-a', 'mei@example.com', 'soup')
   server.addPerson('person-b', 'ravi@example.com', 'laksa')
-  const storage = memoryStorage()
+  storage = memoryStorage()
   cloud = createCloud(server.client(storage), storage, 100)
   marker = memoryStorage() as unknown as Storage
   await cloud.signIn('mei@example.com', 'soup')
@@ -98,6 +99,19 @@ test('one person’s meals never move into someone else’s diary', async () => 
   assert.equal((await moveIn(cloud, marker))!.favourites, 1)
   await cloud.signIn('ravi@example.com', 'laksa')
   assert.equal(await moveIn(cloud, marker), null)
+})
+
+test('switching accounts in the middle of a move sends nothing to the new one', async () => {
+  await keepInBrowser(old)
+  const ask = cloud.owner
+  cloud.owner = async () => {
+    const owner = await ask()
+    if (owner === 'person-a') storage.setItem('bellyabs.session', JSON.stringify(server.session('person-b')))
+    return owner
+  }
+  await assert.rejects(moveIn(cloud, marker))
+  assert.equal(server.people.get('person-b')!.entries.length, 0)
+  assert.equal(JSON.parse(marker.getItem('bellyabs.moved')!).done, false)
 })
 
 test('nothing moves while signed out', async () => {

@@ -88,7 +88,7 @@ export type Cloud = {
   removeEntry(id: string): Promise<void>
   removeFavourite(id: string): Promise<void>
   savePreferences(prefs: Preferences): Promise<void>
-  addMissing(diary: Diary): Promise<Added>
+  addMissing(diary: Diary, owner: string): Promise<Added> // refused unless owner is still signed in
 }
 export type Added = { entries: number; favourites: number; skipped: string[] } // skipped: names
 export function createCloud(client: SupabaseClient, storage: Pick<Storage, 'getItem' | 'removeItem'>, timeoutMs = 8000): Cloud

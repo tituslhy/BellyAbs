@@ -221,6 +221,17 @@ test('a copy that belongs to someone else is never shown or changed', async () =
   await assert.rejects(readDiary(), OfflineError)
 })
 
+test('switching accounts while a meal is saving leaves the new person’s copy alone', async () => {
+  const theirs = { owner: 'person-b', savedAt: '2028-01-28T00:00:00Z', diary: empty }
+  server.intercept = (_, path) => {
+    if (path.includes('save_meal')) storage.setItem('bellyabs.session', JSON.stringify(server.session('person-b')))
+    return undefined
+  }
+  await writeCopy(theirs)
+  await putEntry(drink, false)
+  assert.deepEqual(await readCopy(), theirs)
+})
+
 test('someone else signing in never sees the previous diary', async () => {
   await putEntry(drink, false)
   await readDiary()

@@ -18,7 +18,7 @@ export async function moveIn(cloud: Cloud, storage: Storage): Promise<Added | nu
 
   const note = (done: boolean) => storage.setItem(MARKER, JSON.stringify({ owner, done } satisfies Marker))
   note(false)
-  const added = await cloud.addMissing(diary)
+  const added = await cloud.addMissing(diary, owner)
   // Refused meals would be refused again. Trying later could also bring back meals deleted since.
   note(true)
   return added

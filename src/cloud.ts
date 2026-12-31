@@ -26,7 +26,7 @@ export type Cloud = {
   removeEntry(id: string): Promise<void>
   removeFavourite(id: string): Promise<void>
   savePreferences(prefs: Preferences): Promise<void>
-  addMissing(diary: Diary): Promise<Added>
+  addMissing(diary: Diary, owner: string): Promise<Added> // refused unless owner is still signed in
 }
 
 export const SESSION_KEY = 'bellyabs.session'
@@ -34,7 +34,7 @@ const PAGE = 500
 const BATCH = 100
 
 type Reply<T> = { data: T; error: { message: string; code?: string } | null; status: number }
-type Row = { id?: string; details: Entry | Preferences }
+type Row = { user_id: string; id?: string; details: Entry | Preferences }
 
 /** The database looked at the data and said no, as opposed to a lost connection or an ended login. */
 class Refused extends Error {}
@@ -178,14 +178,14 @@ export function createCloud(
       const row = { details: prefs, updated_at: new Date().toISOString() }
       unwrapReply(await client.from('preferences').upsert(row, { onConflict: 'user_id' }).abortSignal(signal()))
     },
-    async addMissing({ entries, favourites, preferences }) {
+    async addMissing({ entries, favourites, preferences }, user_id) {
       await owner()
-      const rows = (list: Entry[]) => list.map((details) => ({ id: details.id, details }))
+      const rows = (list: Entry[]) => list.map((details) => ({ user_id, id: details.id, details }))
       const meals = await add('entries', rows(entries))
       const saved = await add('favourites', rows(favourites))
       // Blank ones would stop a later restore from bringing back a birthday.
       const filled = preferences.name || preferences.birthday || preferences.quiet
-      const person = await add('preferences', filled ? [{ details: preferences }] : [])
+      const person = await add('preferences', filled ? [{ user_id, details: preferences }] : [])
       return {
         entries: meals.added,
         favourites: saved.added,
