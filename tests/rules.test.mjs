@@ -20,15 +20,31 @@ const supabase = `
   grant usage on schema public to anon, authenticated;
   alter default privileges in schema public grant all on tables to anon, authenticated;
   alter default privileges in schema public grant execute on functions to anon, authenticated;
+  create schema extensions; create function extensions.gen_random_bytes(n int) returns bytea language sql as $$ select sha256('fictional') $$;
+  create schema vault;
+  create table vault.secrets (name text unique, secret text);
+  create view vault.decrypted_secrets as select name, secret as decrypted_secret from vault.secrets;
+  create function vault.create_secret(secret text, name text, about text) returns void language sql
+    as $$ insert into vault.secrets (name, secret) values (name, secret) $$;
+  create schema net; create table net.calls (url text, headers jsonb);
+  create function net.http_post(url text, headers jsonb) returns bigint language sql
+    as $$ insert into net.calls values (url, headers) returning 1::bigint $$;
+  create schema cron; create table cron.job (name text, schedule text, command text);
+  create function cron.schedule(name text, schedule text, command text) returns void language sql
+    as $$ insert into cron.job values (name, schedule, command) $$;
   insert into auth.users values ('${A}'), ('${B}'), ('${H}');`
 
 before(async () => {
   db = await PGlite.create()
   await db.exec(supabase)
   const folder = new URL('../supabase/migrations/', import.meta.url)
-  for (const file of (await readdir(folder)).sort()) await db.exec(await readFile(new URL(file, folder), 'utf8'))
+  for (const file of (await readdir(folder)).sort()) {
+    // The test database has none of these extensions. The part above stands in for them.
+    const sql = await readFile(new URL(file, folder), 'utf8')
+    await db.exec(sql.replace(/^create extension .*;$/gm, ''))
+  }
 })
-beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences, public.bao_lines, public.diary_helpers, public.diary_keys'))
+beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences, public.bao_lines, public.diary_helpers, public.diary_keys, public.reminders, public.push_key, net.calls'))
 
 /** Runs one statement as a signed-in person, or as a signed-out visitor when who is null, perhaps with a key. */
 const as = (who, sql, params = [], key) =>
@@ -347,4 +363,100 @@ test('only a linked helper can set a key, and only its own', async () => {
   assert.equal((await as(B, 'update public.diary_keys set fingerprint = $1', [fingerprint('x')])).affectedRows, 0)
   await assert.rejects(as(H, "update public.diary_keys set fingerprint = 'plain-key'"), /check constraint/)
   await assert.rejects(as(H, 'select private.diary_for_key()'), /permission denied/)
+})
+
+const phone = 'https://web.push.apple.com/fictional'
+const remind = (who, more = {}) => {
+  const row = { endpoint: phone, breakfast: '08:00', lunch: '13:00', dinner: '19:00', ...more }
+  const columns = Object.keys(row)
+  return as(who, `insert into public.reminders (${columns}) values (${columns.map((_, i) => '$' + (i + 1))})
+    on conflict (user_id) do update set ${columns.map((c) => `${c} = excluded.${c}`)}`, Object.values(row))
+}
+/** Which meals are due at a time in Singapore on 28 January 2028. */
+const due = async (time, day = '2028-01-28') =>
+  (await db.query('select meal from private.due_reminders($1)', [`${day}T${time}:00+08:00`])).rows.map((row) => row.meal)
+const claim = async (time) =>
+  (await db.query('select endpoint, meal from private.claim_reminders($1)', [`2028-01-28T${time}:00+08:00`])).rows
+
+test('reminders: due from 2 hours after each meal, for an hour', async () => {
+  await remind(A)
+  for (const [time, meals] of [
+    ['09:59', []], ['10:00', ['breakfast']], ['10:59', ['breakfast']], ['11:00', []],
+    ['14:59', []], ['15:00', ['lunch']], ['21:00', ['dinner']], ['22:00', []], ['00:30', []],
+  ]) assert.deepEqual(await due(time), meals, time)
+  await remind(A, { lunch: null, dinner: '20:30' })
+  assert.deepEqual(await due('15:00'), [])
+  assert.deepEqual(await due('22:30'), ['dinner'])
+  await remind(A, { endpoint: null })
+  assert.deepEqual(await due('10:00'), [])
+})
+
+test('reminders: a meal logged within 2 hours of its time keeps Bao quiet, whoever logged it', async () => {
+  await remind(A)
+  const at = async (more) => {
+    await db.exec('truncate public.entries')
+    await save(A, meal({ kind: 'food', ...more }))
+    return due('15:00')
+  }
+  for (const time of ['11:00', '13:15', '15:00']) assert.deepEqual(await at({ time }), [], time)
+  for (const more of [{ time: '10:59' }, { time: '19:00' }, { time: '13:00', kind: 'drink' }, { time: '13:00', date: '2028-01-27' }])
+    assert.deepEqual(await at(more), ['lunch'], JSON.stringify(more))
+  await save(A, meal({ kind: 'drink', time: '08:10' }))
+  assert.deepEqual(await due('10:00'), []) // kopi is a breakfast
+  await db.exec('truncate public.entries')
+  await save(B, meal({ kind: 'food', time: '13:00' }))
+  assert.deepEqual(await due('15:00'), ['lunch'])
+})
+
+test('reminders: a birthday is a day off', async () => {
+  await remind(A)
+  await as(A, 'insert into public.preferences (details) values ($1::jsonb)', [JSON.stringify({ name: '', birthday: '01-28', quiet: false })])
+  assert.deepEqual(await due('15:00'), [])
+  assert.deepEqual(await due('15:00', '2028-01-29'), ['lunch'])
+})
+
+test('reminders: each meal is sent once a day, even after switching off and on', async () => {
+  await remind(A)
+  assert.deepEqual(await claim('15:00'), [{ endpoint: phone, meal: 'lunch' }])
+  assert.deepEqual(await claim('15:30'), [])
+  await remind(A, { endpoint: null })
+  await remind(A)
+  assert.deepEqual(await claim('15:30'), [])
+  assert.deepEqual((await claim('21:00')).map((row) => row.meal), ['dinner'])
+  assert.deepEqual(await due('15:00', '2028-01-29'), ['lunch'])
+})
+
+test('reminders: each person sees and changes only their own, and never when it was sent', async () => {
+  await remind(A)
+  assert.equal((await as(B, 'select * from public.reminders')).rows.length, 0)
+  assert.equal((await as(B, 'update public.reminders set lunch = null')).affectedRows, 0)
+  await assert.rejects(as(B, `insert into public.reminders (user_id) values ('${A}')`), /row-level security/)
+  await assert.rejects(as(A, `update public.reminders set sent = '{}'`), /permission denied/)
+  await db.exec("insert into public.push_key (key) values ('fictional')")
+  assert.equal((await as(A, 'select key from public.push_key')).rows[0].key, 'fictional')
+  await assert.rejects(as(A, "update public.push_key set key = 'mine'"), /permission denied/)
+  await getsNothing(['select * from public.reminders', 'select * from public.push_key', 'delete from public.reminders'])
+  for (const run of ['due_reminders()', 'claim_reminders()', 'ring_reminders()'])
+    for (const who of [A, null]) await assert.rejects(as(who, `select private.${run}`), /permission denied/)
+})
+
+test('reminders: only real push services and sensible times are accepted', async () => {
+  for (const endpoint of ['https://evil.example/x', 'http://web.push.apple.com/x', 'https://web.push.apple.com.evil.example/x'])
+    await assert.rejects(remind(A, { endpoint }), /check constraint/)
+  for (const endpoint of ['https://fcm.googleapis.com/fcm/send/x', 'https://updates.push.services.mozilla.com/wpush/v2/x']) await remind(A, { endpoint })
+  for (const more of [{ breakfast: '10:00' }, { lunch: '15:00' }, { dinner: '23:00' }]) await assert.rejects(remind(A, more), /check constraint/)
+})
+
+test('reminders: the clock wakes the sender only when someone is due and the address is known', async () => {
+  const { rows: [job] } = await db.query('select * from cron.job')
+  assert.equal(job.schedule, '*/30 * * * *')
+  await db.exec(job.command)
+  assert.equal((await db.query('select * from net.calls')).rows.length, 0)
+  await db.query('select private.ring_reminders()')
+  assert.equal((await db.query('select * from net.calls')).rows.length, 0)
+  await db.query("select vault.create_secret('https://bellyabs.test', 'project_url', '')")
+  await db.query('select private.ring_reminders()')
+  const { rows: [call] } = await db.query('select * from net.calls')
+  assert.equal(call.url, 'https://bellyabs.test/functions/v1/reminders')
+  assert.match(call.headers['x-reminder-bell'], /^[0-9a-f]{64}$/)
 })

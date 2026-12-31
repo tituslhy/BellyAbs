@@ -1,6 +1,6 @@
 # Keeping the diary through the Claude app
 
-**Stage** — 31 December 2026. The online diary and the connector are built. Photos, reminders and the ideas for bad days are not. This note adds to [the product brief](../PRODUCT.md). The first milestone has [an implementation plan](../superpowers/plans/2026-12-31-online-diary.md).
+**Stage** — 31 December 2026. The online diary and the connector are built. Meal reminders are built too. Photos and the ideas for bad days are not. This note adds to [the product brief](../PRODUCT.md). The first milestone has [an implementation plan](../superpowers/plans/2026-12-31-online-diary.md).
 
 Each part says who made the call. **Decided** means Titus chose it. **Proposed** means Claude suggested it and it can still change.
 
@@ -20,6 +20,7 @@ Logging should happen in an app that is already open every day. The person tells
 - **With no internet, BellyAbs is view only.** The person can look back through the diary. Logging waits until there is a connection.
 - **The diary lives in Supabase**, in its own free project, separate from Dad Band's.
 - **Bao follows the time of day**, with an outfit for each part of it, listed under [Bao's day](#baos-day). There is no weather, so no weather service.
+- **Bao reminds the person to log**, with a phone notification every day, about 2 hours after a meal time, if that meal isn't logged. Proposed details: usual times of 8 am, 1 pm and 7 pm that can be changed or switched off one by one, one reminder per meal, a day off on birthdays, and no food or numbers on the lock screen.
 - **The current look stays.** That means the purple theme, Bao and the food pictures, based on [the Bao concept](home/companion.png).
 
 ## Bao's day
@@ -68,6 +69,8 @@ The free plan has three limits to know about:
 | `favourites` | saved favourite | First milestone |
 | `preferences` | person | First milestone |
 | `bao_lines` | line Claude leaves for Bao | Connector |
+| `reminders` | person: their device's push address and meal times | Meal reminders |
+| `push_key` | the public key that signs reminders, one for the project | Meal reminders |
 | `diary_helpers` | login that may work on someone else's diary | Connector |
 | `diary_keys` | fingerprint of the key a helper may use instead of signing in | Connector |
 
@@ -155,12 +158,11 @@ These follow the brief's goal of a comforting place to open on a bad day. Titus 
 
 1. **Online diary:** login, the app switched over, the one-time move and restore.
 2. **Connector and Claude skill**, built together, along with Bao's lines.
-3. **Later:** hosting the app so it opens on a phone, photos added in BellyAbs, reminders, Bao's expressions and the weekly review.
+3. **Later:** hosting the app so it opens on a phone, photos added in BellyAbs, Bao's expressions and the weekly review.
 
 Photos added in BellyAbs need private storage that only the owner can open. Without an AI key, the app can keep a photo but not estimate from it.
 
 ## Still open
 
-- **Who sends a reminder when a meal hasn't been logged?** Claude suggests BellyAbs itself, using phone notifications as Dad Band does. Titus hasn't agreed to this yet.
 - **Does the connector work in the Claude phone app?** The documentation found so far doesn't say whether connectors that use a secret key do. Test this first once the connector is deployed.
 - **What does the skill say?** For example, when Claude should ask a follow-up question before saving.

@@ -1,6 +1,7 @@
 // The only file that talks to Supabase. Every call works on the signed-in person's own diary.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Diary, Entry, Preferences } from './diary'
+import type { MealTimes } from './reminders'
 
 export class OfflineError extends Error {
   override name = 'OfflineError'
@@ -28,6 +29,10 @@ export type Cloud = {
   removeFavourite(id: string, owner?: string): Promise<void>
   savePreferences(prefs: Preferences, owner?: string): Promise<void>
   addMissing(diary: Diary, owner: string): Promise<Added>
+  // No key until the sender has run once, and no times until the person has switched reminders on.
+  readReminders(): Promise<{ key: string; endpoint?: string; times?: MealTimes }>
+  saveReminders(endpoint: string, times: MealTimes): Promise<void>
+  dropReminders(endpoint: string): Promise<void> // only if this is still the device that gets them
 }
 
 export const SESSION_KEY = 'bellyabs.session'
@@ -232,6 +237,36 @@ export function createCloud(
         favourites: saved.added,
         skipped: [...meals.skipped, ...saved.skipped, ...person.skipped],
       }
+    },
+    async readReminders() {
+      const person = await owner()
+      const [keys, rows] = await Promise.all([
+        client.from('push_key').select('key').limit(1).abortSignal(signal())
+          .then((reply) => unwrapReply(reply) as { key: string }[]),
+        client.from('reminders').select('endpoint,breakfast,lunch,dinner').eq('user_id', person).limit(1).abortSignal(signal())
+          .then((reply) => unwrapReply(reply) as ({ endpoint: string | null } & MealTimes)[]),
+      ])
+      const key = keys[0]?.key ?? ''
+      if (!rows[0]) return { key }
+      const { endpoint, breakfast, lunch, dinner } = rows[0]
+      // The database adds seconds.
+      const short = (time: string | null) => time?.slice(0, 5) ?? null
+      return {
+        key,
+        endpoint: endpoint ?? undefined,
+        times: { breakfast: short(breakfast), lunch: short(lunch), dinner: short(dinner) },
+      }
+    },
+    async saveReminders(endpoint, times) {
+      const row = { user_id: await owner(), endpoint, ...times }
+      unwrapReply(await client.from('reminders').upsert(row, { onConflict: 'user_id' }).abortSignal(signal()))
+    },
+    async dropReminders(endpoint) {
+      const person = await owner()
+      unwrapReply(
+        await client.from('reminders').update({ endpoint: null })
+          .eq('user_id', person).eq('endpoint', endpoint).abortSignal(signal()),
+      )
     },
   }
 }

@@ -47,6 +47,23 @@ Each push to `main` then updates the app. The app shows **Update now** when it h
 - **Older meals kept in a browser** don't follow you to the new address. Sign in once at the old address, in the same browser, and they move online.
 - **Ask Bao online** is off there, because it only runs on your own computer. Never add its OpenAI key to Vercel.
 
+## Meal reminders
+
+Under You, **Remind me on this device** has Bao send a phone notification 2 hours after a usual meal time, if nothing was logged from 2 hours before it. Meals logged through Claude count. A drink alone counts as breakfast, but not as lunch or dinner. Each meal gets one reminder a day at most, and birthdays are a day off. Times are in Singapore. On an iPhone, BellyAbs has to be on the Home Screen.
+
+The notification travels empty and the phone picks the words, so nothing about your meals goes through Apple or Google. Your account keeps the device's push address, your meal times and the last day each reminder was sent.
+
+The section stays hidden until the sender is set up:
+
+1. Apply `supabase/migrations/20270101010000_add_meal_reminders.sql`. It checks every half hour whether a reminder is due.
+2. Deploy `supabase/functions/reminders` (`index.ts` and `send.js`) as the function `reminders`, with **Verify JWT** off. It checks a password that only the database knows.
+3. In the SQL Editor, save the project's address. Then wake the sender once, so that it makes its keys:
+
+   ```sql
+   select vault.create_secret('https://<project-ref>.supabase.co', 'project_url');
+   select private.ring_reminders();
+   ```
+
 ## The Claude connector
 
 The connector lets the Claude app log, find, correct and delete meals, add up spending and nutrition, list favourites and leave a line for Bao. Bao says the line on that day's page, unless you keep him quiet or it's your birthday. The connector doesn't take photos yet.

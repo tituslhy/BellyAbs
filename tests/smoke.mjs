@@ -299,6 +299,50 @@ try {
   await visible('Test iced latte')
   assert.equal(await update.count(), 0)
   assert.deepEqual(await page.evaluate(() => caches.keys()), ['bellyabs-shell-next'])
+  // Meal reminders stay hidden until their sender is set up. This browser can't really subscribe, so pretend.
+  await button('You').click()
+  await visible('Your data')
+  assert.equal(await page.getByText('Meal reminders').count(), 0)
+  await button('Today').click()
+  await page.evaluate(() => {
+    let subscription = null
+    Notification.requestPermission = async () => 'granted'
+    ServiceWorkerRegistration.prototype.showNotification = async () => {}
+    PushManager.prototype.getSubscription = async () => subscription
+    PushManager.prototype.subscribe = async () => (subscription = {
+      endpoint: 'https://web.push.apple.com/fictional',
+      unsubscribe: async () => { subscription = null },
+    })
+  })
+  let reminder
+  fake.intercept = (method, path) => {
+    if (path.includes('/push_key')) return Response.json([{ key: 'fictional' }])
+    if (!path.includes('/reminders')) return undefined
+    if (method === 'GET') return Response.json(reminder ? [reminder] : [])
+    return new Response(null, { status: 204 })
+  }
+  await button('You').click()
+  const remind = input('Remind me on this device')
+  await remind.waitFor()
+  await layouts('reminders-off')
+  await remind.click()
+  await input('Lunch').waitFor()
+  assert.ok(await remind.isChecked())
+  await input('Lunch').selectOption({ label: '12:30 pm, nudge at 2:30 pm' })
+  await input('Breakfast').selectOption('')
+  await page.waitForFunction(() => !document.querySelector('.meal-times select').disabled)
+  reminder = fake.requests.findLast((r) => r.path.includes('/reminders') && r.method === 'POST').body
+  assert.deepEqual([reminder.breakfast, reminder.lunch, reminder.dinner], [null, '12:30', '19:00'])
+  await layouts('reminders-on')
+  await button('Today').click()
+  await button('You').click()
+  await input('Lunch').waitFor()
+  assert.equal(await input('Lunch').inputValue(), '12:30')
+  await remind.click()
+  await input('Lunch').waitFor({ state: 'detached' })
+  assert.equal(fake.requests.findLast((r) => r.path.includes('/reminders')).method, 'PATCH')
+  fake.intercept = () => undefined
+  await button('Today').click()
   await setOffline(true)
   await page.reload()
   await visible('Test iced latte')

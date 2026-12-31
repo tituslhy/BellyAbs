@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Heart, Search, Trash2 } from 'lucide-react'
 import { parseBackup } from './backup'
 import { OfflineError, type Added } from './cloud'
 import { shiftDate, summarise, type Diary, type Entry, type Preferences } from './diary'
+import { ReminderSettings } from './ReminderSettings'
 import { dateLabel, displayTime, MealList, metrics, money, totalText, type Metric } from './summary'
 
 export function Journal({ entries, edit }: { entries: Entry[]; edit: (entry: Entry) => void }) {
@@ -352,6 +353,7 @@ export function Settings({ diary, viewOnly, signOut, save, remove, restore }: Se
         <button className="primary" disabled={viewOnly}>Save preferences</button>
         {message && <div role="status">{message}</div>}
       </form>
+      <ReminderSettings viewOnly={viewOnly} />
       <h3>
         <Heart size={18} /> Favourites
       </h3>

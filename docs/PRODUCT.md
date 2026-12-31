@@ -67,4 +67,4 @@ Sleep, stress and energy check-ins, weight logging and body fat measurements are
 ## Open decisions
 
 - Which nutrition sources cover local portions and caffeine well enough for everyday use?
-- When should Bao speak up, and how much control should the person have over timing? This includes reminders to log a meal.
+- When should Bao speak up, and how much control should the person have over timing? Reminders to log a meal are settled in [the note on Claude and Bao](design/claude-and-bao.md).
