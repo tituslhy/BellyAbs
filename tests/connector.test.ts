@@ -1,0 +1,394 @@
+import assert from 'node:assert/strict'
+import { afterEach, beforeEach, mock, test } from 'node:test'
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import { createConnector } from '../connector/server'
+import { blankEntry, type Entry } from '../src/diary'
+import { FakeSupabase } from './fake-supabase'
+
+const KEY = 'example-connector-key-that-is-long-enough'
+const ADDRESS = 'https://bellyabs.test/functions/v1/diary'
+const OWNER = '00000000-0000-0000-0000-00000000000a'
+const settings: Record<string, string> = {
+  BELLYABS_CONNECTOR_KEY: KEY,
+  BELLYABS_OWNER_EMAIL: 'mei@example.com',
+  BELLYABS_OWNER_PASSWORD: 'example-password',
+  SUPABASE_URL: 'https://bellyabs.test',
+  SUPABASE_PUBLISHABLE_KEYS: JSON.stringify({ default: 'fake-publishable-key' }),
+}
+// 28 January, 7:30 am in Singapore. It is still the 27th in UTC.
+const NOW = new Date('2028-01-27T23:30:00Z')
+const soup = { request_id: 'request-0001', name: 'Sliced fish soup', kind: 'food', date: '2028-01-28', time: '12:30' }
+
+let server: FakeSupabase
+let person: ReturnType<FakeSupabase['addPerson']>
+let logged: string[]
+
+beforeEach(() => {
+  server = new FakeSupabase()
+  person = server.addPerson(OWNER, 'mei@example.com', 'example-password')
+  logged = []
+  for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const)
+    mock.method(console, method, (...args: unknown[]) => void logged.push(args.map(String).join(' ')))
+})
+afterEach(() => mock.restoreAll())
+
+const connector = (env = settings, now = () => NOW) => createConnector((name) => env[name], server.fetch, now)
+const saved = (more: Partial<Entry>): Entry => ({ ...blankEntry('2028-01-28'), time: '12:30', ...more })
+const keep = (...entries: Entry[]) => person.entries.push(...entries.map((e) => ({ id: e.id, details: { ...e } })))
+const signIns = () => server.requests.filter((r) => r.path.startsWith('/auth/v1/token')).length
+
+async function open(handle = connector()) {
+  const client = new Client({ name: 'test', version: '1.0.0' })
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(ADDRESS), {
+      fetch: (input, init) => handle(new Request(input, init)),
+      requestInit: { headers: { Authorization: `Bearer ${KEY}` } },
+    }),
+  )
+  const call = async (name: string, args: Record<string, unknown> = {}) => {
+    const result = await client.callTool({ name, arguments: args })
+    const [block] = result.content as { type: string; text: string }[]
+    return { failed: !!result.isError, text: block.text, body: result.isError ? undefined : JSON.parse(block.text) }
+  }
+  return { client, call }
+}
+
+// The door
+
+test('without the right key there is no answer, and nothing is read or asked', async () => {
+  const doors = [
+    ['no key', settings, {}],
+    ['a wrong key', settings, { Authorization: 'Bearer example-connector-key-that-is-long-enougH' }],
+    ['no scheme', settings, { Authorization: KEY }],
+    ['another scheme', settings, { Authorization: `Basic ${KEY}` }],
+    ['the wrong header', settings, { 'x-api-key': KEY }],
+    ['no key set up', { ...settings, BELLYABS_CONNECTOR_KEY: '' }, { Authorization: 'Bearer ' }],
+    ['a short key set up', { ...settings, BELLYABS_CONNECTOR_KEY: 'short' }, { Authorization: 'Bearer short' }],
+  ] as const
+  for (const [name, env, headers] of doors) {
+    const request = new Request(`${ADDRESS}?key=${KEY}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: '{}',
+    })
+    const reply = await connector(env)(request)
+    assert.equal(reply.status, 401, name)
+    assert.equal(request.bodyUsed, false, name)
+  }
+  assert.equal(server.requests.length, 0)
+  assert.doesNotMatch(logged.join(), /example-connector-key/)
+})
+
+test('a key pasted with a line break still works', async () => {
+  const { client } = await open(connector({ ...settings, BELLYABS_CONNECTOR_KEY: KEY + '\n' }))
+  assert.equal((await client.listTools()).tools.length, 7)
+})
+
+test('the right key lists the seven tools', async () => {
+  const { client } = await open()
+  const { tools } = await client.listTools()
+  assert.deepEqual(tools.map((t) => t.name).sort(), [
+    'delete_meal',
+    'find_meals',
+    'get_totals',
+    'list_favourites',
+    'log_meal',
+    'set_bao_line',
+    'update_meal',
+  ])
+  assert.match(tools.find((t) => t.name === 'set_bao_line')!.description!, /160 characters/)
+})
+
+test('a client that speaks an older version of MCP is served too', async () => {
+  const send = (body: unknown) =>
+    connector()(
+      new Request(ADDRESS, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${KEY}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json, text/event-stream',
+        },
+        body: JSON.stringify(body),
+      }),
+    )
+  const hello = await send({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'initialize',
+    params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'older', version: '1' } },
+  })
+  assert.equal(hello.status, 200)
+  const list = await send({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} })
+  assert.match(await list.text(), /log_meal/)
+})
+
+// The login
+
+test('missing settings are named, and nothing is sent', async () => {
+  const { call } = await open(connector({ ...settings, BELLYABS_OWNER_PASSWORD: '' }))
+  const reply = await call('list_favourites')
+  assert.ok(reply.failed)
+  assert.match(reply.text, /BELLYABS_OWNER_PASSWORD/)
+  assert.equal(server.requests.length, 0)
+})
+
+test('the connector never reads the all-access key or the database address', async () => {
+  const asked: string[] = []
+  const handle = createConnector((name) => (asked.push(name), settings[name]), server.fetch, () => NOW)
+  await (await open(handle)).call('list_favourites')
+  assert.deepEqual(asked.filter((name) => !(name in settings)), [])
+})
+
+test('calls share one sign-in, as the one person', async () => {
+  const { call } = await open()
+  await Promise.all([call('list_favourites'), call('list_favourites')])
+  await call('list_favourites')
+  assert.equal(signIns(), 1)
+  assert.deepEqual(server.requests[0].body && (server.requests[0].body as any).email, 'mei@example.com')
+})
+
+test('an ended login is renewed once', async () => {
+  let ended = 1
+  server.intercept = (_, path) =>
+    path.startsWith('/rest/') && ended-- > 0 ? Response.json({ code: 'PGRST303', message: 'JWT expired' }, { status: 401 }) : undefined
+  const { call } = await open()
+  assert.equal((await call('log_meal', soup)).body.status, 'saved')
+  assert.equal(signIns(), 2)
+  ended = 99
+  assert.match((await call('list_favourites')).text, /sign in/)
+  assert.equal(signIns(), 3)
+})
+
+test('a wrong password is reported and not tried again in the same call', async () => {
+  const { call } = await open(connector({ ...settings, BELLYABS_OWNER_PASSWORD: 'wrong-password' }))
+  const reply = await call('list_favourites')
+  assert.ok(reply.failed)
+  assert.match(reply.text, /BELLYABS_OWNER_PASSWORD/)
+  assert.equal(signIns(), 1)
+})
+
+test('a diary that cannot be reached says so, and recovers', async () => {
+  const { call } = await open()
+  for (const answer of [new TypeError('Failed to fetch'), new Response('', { status: 540 })]) {
+    server.intercept = () => (answer instanceof Response ? answer.clone() : answer)
+    const reply = await call('log_meal', soup)
+    assert.ok(reply.failed)
+    assert.match(reply.text, /same request_id/)
+  }
+  server.intercept = () => undefined
+  assert.equal((await call('log_meal', soup)).body.status, 'saved')
+})
+
+// Logging
+
+test('a meal is saved in the form the app uses', async () => {
+  const { call } = await open()
+  const { body } = await call('log_meal', { ...soup, portion: 0.5, paid_sgd: 6.35, kcal: 400, protein: 30, note: 'Shared' })
+  assert.equal(body.status, 'saved')
+  const [row] = person.entries
+  assert.equal(row.id, row.details.id)
+  assert.deepEqual(row.details, {
+    ...blankEntry('2028-01-28'),
+    id: row.id,
+    name: 'Sliced fish soup',
+    time: '12:30',
+    portion: 0.5,
+    cents: 635,
+    kcal: 400,
+    protein: 30,
+    source: 'Estimated by Claude',
+    note: 'Shared',
+  })
+  assert.deepEqual(body.meal, {
+    id: row.id, name: 'Sliced fish soup', kind: 'food', date: '2028-01-28', time: '12:30', portion: 0.5,
+    paid_sgd: 6.35, kcal: 400, protein: 30, carbs: null, fat: null, fibre: null, sugar: null, sodium: null,
+    caffeine: null, source: 'Estimated by Claude', note: 'Shared',
+  })
+  // Half the soup is half the nutrition, but the whole price.
+  assert.deepEqual(body.day_totals.kcal, { value: 200, missing: 0 })
+  assert.deepEqual(body.day_totals.paid_sgd, { value: 6.35, missing: 0 })
+  assert.deepEqual(body.day_totals.carbs, { value: null, missing: 1 })
+})
+
+test('an unknown cost stays unknown and a treat costs nothing', async () => {
+  const { call } = await open()
+  assert.equal((await call('log_meal', soup)).body.meal.paid_sgd, null)
+  const treat = await call('log_meal', { ...soup, request_id: 'request-0002', name: 'Kopi', kind: 'drink', paid_sgd: 0 })
+  assert.equal(treat.body.meal.paid_sgd, 0)
+  assert.deepEqual(treat.body.day_totals.paid_sgd, { value: 0, missing: 1 })
+  assert.equal(person.entries[0].details.source, '')
+})
+
+test('without a date and time, a meal is logged now in Singapore', async () => {
+  const { call } = await open()
+  const { date, time, ...undated } = soup
+  const { body } = await call('log_meal', undated)
+  assert.deepEqual([body.meal.date, body.meal.time], ['2028-01-28', '07:30'])
+  const past = await call('log_meal', { ...undated, request_id: 'request-0002', date: '2028-01-20' })
+  assert.ok(past.failed)
+  assert.match(past.text, /time/)
+})
+
+test('repeating a request finds the saved meal, even one edited since', async () => {
+  const { call } = await open()
+  await call('log_meal', soup)
+  person.entries[0].details.note = 'Edited in BellyAbs'
+  const { body } = await call('log_meal', soup)
+  assert.equal(body.status, 'already_saved')
+  assert.equal(body.meal.note, 'Edited in BellyAbs')
+  assert.equal(person.entries.length, 1)
+})
+
+test('when two copies of a request overlap, the first one saved wins', async () => {
+  // The other copy lands after this one has looked, just before it saves.
+  server.intercept = (method, path) => {
+    if (method !== 'POST' || !path.includes('/entries') || person.entries.length) return undefined
+    const { id, details } = server.requests.at(-1)!.body as { id: string; details: Entry }
+    person.entries.push({ id, details: { ...details, note: 'First copy' } })
+    return undefined
+  }
+  const { body } = await (await open()).call('log_meal', soup)
+  assert.equal(body.status, 'already_saved')
+  assert.equal(body.meal.note, 'First copy')
+  assert.deepEqual(person.entries.map((r) => r.details.note), ['First copy'])
+})
+
+test('the same date, time and name asks before saving again', async () => {
+  const { call } = await open()
+  const first = await call('log_meal', soup)
+  const again = { ...soup, request_id: 'request-0002', name: '  sliced  FISH soup ' }
+  const maybe = await call('log_meal', again)
+  assert.equal(maybe.body.status, 'possible_duplicate')
+  assert.equal(maybe.body.meal.id, first.body.meal.id)
+  assert.equal(person.entries.length, 1)
+  assert.equal((await call('log_meal', { ...again, allow_duplicate: true })).body.status, 'saved')
+  assert.equal((await call('log_meal', { ...soup, request_id: 'request-0003', time: '19:00' })).body.status, 'saved')
+  assert.equal(person.entries.length, 3)
+})
+
+test('a saved meal is reported as saved even if the totals fail', async () => {
+  let posted = false
+  server.intercept = (method, path) => {
+    if (posted) return new Response('', { status: 503 })
+    if (method === 'POST' && path.includes('/entries')) posted = true
+    return undefined
+  }
+  const { body } = await (await open()).call('log_meal', soup)
+  assert.equal(body.status, 'saved')
+  assert.equal(body.day_totals, null)
+})
+
+test('impossible values are refused before anything is sent', async () => {
+  const { call } = await open()
+  const broken = [
+    { date: '2028-02-30' }, { date: '28 Jan 2028' }, { time: '25:00' }, { time: '7pm' }, { portion: 0 }, { portion: 1.5 },
+    { paid_sgd: -1 }, { kcal: -5 }, { name: '   ' }, { name: 'x'.repeat(201) }, { kind: 'snack' }, { request_id: '1' }, { cost: 5 },
+  ]
+  for (const more of broken) assert.ok((await call('log_meal', { ...soup, ...more })).failed, JSON.stringify(more))
+  assert.equal(server.requests.length, 0)
+})
+
+// Finding and changing
+
+test('meals are found by date and name, newest first', async () => {
+  keep(
+    saved({ id: 'a', name: 'Fish soup', date: '2028-01-26' }),
+    saved({ id: 'b', name: 'Teh peng', date: '2028-01-27', time: '15:00' }),
+    saved({ id: 'c', name: 'Sliced fish soup', date: '2028-01-28' }),
+    saved({ id: 'old', name: 'Fish soup', date: '2027-10-01' }),
+  )
+  const { call } = await open()
+  const ids = async (args = {}) => (await call('find_meals', args)).body.meals.map((m: { id: string }) => m.id)
+  assert.deepEqual(await ids(), ['c', 'b', 'a'])
+  assert.deepEqual(await ids({ name: 'FISH' }), ['c', 'a'])
+  assert.deepEqual(await ids({ from: '2028-01-27', to: '2028-01-27' }), ['b'])
+  assert.deepEqual(await ids({ from: '2027-01-01', name: 'fish' }), ['c', 'a', 'old'])
+  assert.ok((await call('find_meals', { from: '2028-01-28', to: '2028-01-01' })).failed)
+})
+
+test('a long list is cut at 100 and says so', async () => {
+  keep(...Array.from({ length: 101 }, (_, i) => saved({ id: `m${i}` })))
+  const { body } = await (await open()).call('find_meals')
+  assert.equal(body.meals.length, 100)
+  assert.equal(body.more, true)
+})
+
+test('a correction changes only what it names', async () => {
+  keep(saved({ id: 'a', name: 'Fish soup', portion: 0.5, cents: 650, kcal: 400, source: 'Menu' }))
+  const before = { ...person.entries[0].details }
+  const { call } = await open()
+  const { body } = await call('update_meal', { id: 'a', note: 'With milk' })
+  assert.equal(body.meal.note, 'With milk')
+  assert.deepEqual(person.entries[0].details, { ...before, note: 'With milk' })
+  await call('update_meal', { id: 'a', kcal: null, paid_sgd: 0 })
+  assert.deepEqual(person.entries[0].details, { ...before, note: 'With milk', kcal: null, cents: 0 })
+  const moved = await call('update_meal', { id: 'a', date: '2028-01-20' })
+  assert.deepEqual(moved.body.day_totals.paid_sgd, { value: 0, missing: 0 })
+  assert.ok((await call('update_meal', { id: 'a' })).failed)
+})
+
+test('a deleted meal is returned, and cannot be changed back into being', async () => {
+  keep(saved({ id: 'a', name: 'Fish soup' }), saved({ id: 'b', name: 'Kopi', cents: 160 }))
+  const { call } = await open()
+  const { body } = await call('delete_meal', { id: 'a' })
+  assert.equal(body.deleted.name, 'Fish soup')
+  assert.deepEqual(body.day_totals.paid_sgd, { value: 1.6, missing: 0 })
+  assert.match((await call('delete_meal', { id: 'a' })).text, /No meal/)
+  assert.match((await call('update_meal', { id: 'a', note: 'x' })).text, /No meal/)
+  assert.equal(person.entries.length, 1)
+})
+
+test('a meal deleted while it is being corrected stays deleted', async () => {
+  keep(saved({ id: 'a' }))
+  server.intercept = (method) => {
+    if (method === 'PATCH') person.entries = []
+    return undefined
+  }
+  assert.match((await (await open()).call('update_meal', { id: 'a', note: 'x' })).text, /No meal/)
+  assert.equal(person.entries.length, 0)
+})
+
+// Sums, favourites and Bao
+
+test('totals cover every meal, past the database’s limit of 1,000 rows', async () => {
+  keep(...Array.from({ length: 1201 }, (_, i) => saved({ id: `m${i}`, cents: 10, kcal: i ? 1 : null })))
+  const { body } = await (await open()).call('get_totals', { from: '2028-01-24', to: '2028-01-30' })
+  assert.equal(body.meals, 1201)
+  assert.deepEqual(body.totals.paid_sgd, { value: 120.1, missing: 0 })
+  assert.deepEqual(body.totals.kcal, { value: 1200, missing: 1 })
+})
+
+test('favourites are listed without the details of one meal', async () => {
+  person.favourites.push({ id: 'kopi c', details: { ...saved({ id: 'kopi c', name: 'Kopi C', cents: 160 }) } })
+  const { body } = await (await open()).call('list_favourites')
+  assert.equal(body.favourites.length, 1)
+  assert.equal(body.favourites[0].name, 'Kopi C')
+  assert.equal(body.favourites[0].paid_sgd, 1.6)
+  assert.ok(!('date' in body.favourites[0]) && !('id' in body.favourites[0]))
+})
+
+test('Bao gets one line a day, and a new one replaces it', async () => {
+  const { call } = await open()
+  await call('set_bao_line', { text: 'Kopi first.' })
+  const { body } = await call('set_bao_line', { text: 'Soup\n day!' })
+  assert.deepEqual(body, { date: '2028-01-28', text: 'Soup day!' })
+  assert.deepEqual(person.bao_lines, [{ id: '2028-01-28', details: { line: 'Soup day!' } }])
+  assert.ok((await call('set_bao_line', { text: 'x'.repeat(161) })).failed)
+  assert.ok((await call('set_bao_line', { text: ' ' })).failed)
+})
+
+// Privacy
+
+test('no meal text reaches an address, and logs hold only a tool and a code', async () => {
+  const { call } = await open()
+  await call('log_meal', { ...soup, name: 'Secret laksa', note: 'Private note' })
+  await call('find_meals', { name: 'secret laksa' })
+  await call('update_meal', { id: person.entries[0].id, note: 'Private note 2' })
+  const refused = await call('log_meal', { ...soup, request_id: 'request-0009', name: 'Refused laksa' })
+  assert.ok(refused.failed)
+  await call('log_meal', { ...soup, name: 'Broken laksa', kcal: -1 })
+  assert.doesNotMatch(server.requests.map((r) => decodeURIComponent(r.path)).join(), /laksa|private|request-0/i)
+  assert.deepEqual(logged, ['log_meal: refused 23514'])
+  assert.doesNotMatch(refused.text, /constraint/)
+})

@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { steadyFetch } from '../src/cloud'
 
 type Row = { id: string; details: Record<string, unknown> }
-type Person = { entries: Row[]; favourites: Row[]; preferences: Row[] }
+type Person = { entries: Row[]; favourites: Row[]; preferences: Row[]; bao_lines: Row[] } // a line's ID is its day
 type Table = keyof Person
 
 const byId = (a: Row, b: Row) => (a.id < b.id ? -1 : 1)
@@ -22,7 +22,7 @@ export class FakeSupabase {
 
   addPerson(id: string, email: string, password: string) {
     this.passwords.set(email, { id, password })
-    this.people.set(id, { entries: [], favourites: [], preferences: [] })
+    this.people.set(id, { entries: [], favourites: [], preferences: [], bao_lines: [] })
     return this.people.get(id)!
   }
 
@@ -98,17 +98,34 @@ export class FakeSupabase {
       return json(null, 204)
     }
     const table = name as Table
-    const filter = url.searchParams.get('id') ?? ''
+    const chosen = (r: Row) =>
+      [...url.searchParams].every(([column, filter]) => {
+        if (column !== 'id' && column !== 'day') return true
+        const [, op, wanted] = filter.match(/^(\w+)\.(.*)$/)!
+        const value = column === 'id' ? r.id : String(r.details.date)
+        return { eq: value === wanted, gt: value > wanted, gte: value >= wanted, lte: value <= wanted }[op]
+      })
+    const wantsRows = request.headers.get('Prefer')?.includes('return=representation')
     if (request.method === 'GET') {
-      const after = filter.replace(/^gt\./, '')
       const limit = Math.min(1000, Number(url.searchParams.get('limit') ?? 1000)) // Supabase's own cap
-      const rows = person[table].filter((r) => !after || r.id > after)
+      const rows = person[table].filter(chosen)
       if (url.searchParams.get('order') === 'id.asc') rows.sort(byId)
       return json(rows.slice(0, limit))
     }
     if (request.method === 'DELETE') {
-      person[table] = person[table].filter((r) => 'eq.' + r.id !== filter)
-      return json(null, 204)
+      const gone = person[table].filter(chosen)
+      person[table] = person[table].filter((r) => !gone.includes(r))
+      return wantsRows ? json(gone) : json(null, 204)
+    }
+    if (request.method === 'PATCH') {
+      if (this.refuses({ id: '', details: body.details })) return refused()
+      const changed = person[table].filter(chosen)
+      for (const row of changed) row.details = body.details
+      return json(changed)
+    }
+    if (table === 'bao_lines') {
+      put(table, { id: body.day, details: { line: body.line } })
+      return json([{ day: body.day, line: body.line }], 201)
     }
     const rows: Row[] = [body].flat().map((r: Row) => ({ id: r.id ?? 'profile', details: r.details }))
     if ([body].flat().some((r) => r.user_id && r.user_id !== owner))

@@ -89,9 +89,9 @@ A browser keeps its records per web address. The move therefore has to happen at
 
 Restoring reads a downloaded file, checks all of it, then adds missing meals and favourites. It never deletes or replaces anything, so running it twice is safe. A meal deleted after the download will come back.
 
-## The Claude connector (proposed, next milestone)
+## The Claude connector
 
-The connector is a remote MCP server running as a Supabase function. MCP is the standard way Claude talks to other apps.
+The connector is a remote MCP server running as a Supabase function. MCP is the standard way Claude talks to other apps. It is built and tested on this computer, but not deployed. Photos are still to come, and BellyAbs doesn't show Bao's lines yet.
 
 ### Tools
 
@@ -101,9 +101,9 @@ The connector is a remote MCP server running as a Supabase function. MCP is the 
 | Find meals | Looks up by date or name |
 | Correct a meal | Changes only the fields given |
 | Delete a meal | Removes one meal by ID and returns it, so it can be logged again |
-| Day totals, week totals | Uses the same sums as the app, with gaps shown |
+| Totals | Adds up any dates with the same sums as the app, with gaps shown |
 | Favourites | Lists saved favourites |
-| Leave a line for Bao | Saves a short line with a date it applies to |
+| Leave a line for Bao | Saves a line of up to 160 characters for one date |
 
 ### Photos and shared meals
 
@@ -116,13 +116,13 @@ The connector is a remote MCP server running as a Supabase function. MCP is the 
 - **A secret key opens the connector.** Claude sends it as `Authorization: Bearer …`. [Claude's custom connectors support this](https://claude.com/docs/connectors/building/authentication) on every plan.
 - **It fails closed.** A missing or wrong key gets nothing. So does a connector with no key set up.
 - **The function checks the key itself.** Supabase's built-in token check has to be off for this function because the key isn't a Supabase login.
-- **The key works for one person's diary.** The function acts as that login in the database, so the same row rules apply. It should not use Supabase's all-access key, which skips them.
+- **The key works for one person's diary.** The function signs in as that login, with its email and password held as Supabase secrets, so the same row rules apply. It never reads Supabase's all-access key, which skips them.
 - **Logs never contain the key or meal text.**
 - **The key can be replaced** without changing the app login.
 
 ### Keeping the diary right
 
-- **One set of sums.** Totals come from `summarise` in `src/diary.ts`. The definition of a week is in `src/Views.tsx` today and moves there too.
+- **One set of sums.** Totals come from `summarise` in `src/diary.ts`. Claude gives the dates to add up, and the tool tells it that weeks run from Monday to Sunday.
 - **Singapore time.** Supabase's servers may use a different clock, so “today” is worked out in Singapore time. Otherwise breakfast could land on yesterday.
 - **No double entries.** Each log request carries an ID, and repeating it returns the meal already saved. If the ID is new but the date, time and name match an existing meal, the connector returns that meal and asks before adding another.
 - **Claude's numbers are marked as estimates** in the entry's source. Values it doesn't know stay unknown. Cost stays separate from portion.
@@ -157,5 +157,5 @@ Photos added in BellyAbs need private storage that only the owner can open. With
 ## Still open
 
 - **Who sends a reminder when a meal hasn't been logged?** Claude suggests BellyAbs itself, using phone notifications as Dad Band does. Titus hasn't agreed to this yet.
-- **Does the connector work in the Claude phone app?** The documentation found so far doesn't say whether connectors that use a secret key do. Test this with a tiny connector before building the real one.
+- **Does the connector work in the Claude phone app?** The documentation found so far doesn't say whether connectors that use a secret key do. Test this first once the connector is deployed.
 - **What does the skill say?** For example, when Claude should ask a follow-up question before saving.

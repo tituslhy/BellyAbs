@@ -31,6 +31,32 @@ The diary is online, behind your login. The database gives each login its own ro
 - **Backups:** the free Supabase plan has none. Under You, download a JSON copy now and then. **Restore from a file** adds whatever is missing and never replaces or deletes anything.
 - **Pausing:** the free plan pauses a project after about a week with little activity. Your meals are kept, and BellyAbs is view only until you wake the project from the Supabase dashboard.
 
+## The Claude connector
+
+The connector lets the Claude app log, find, correct and delete meals, add up spending and nutrition, list favourites and leave a line for Bao. BellyAbs stores Bao's lines but doesn't show them yet. The connector doesn't take photos yet either.
+
+It runs as a Supabase function called `diary`. The source is in `connector/`, and `npm run build:connector` bundles it into the file that Supabase runs. It hasn't been tried on a real Supabase project or in the Claude phone app yet.
+
+1. Apply every file in `supabase/migrations`, in order.
+2. Deploy `supabase/functions/diary/index.js` as the function `diary`, with **Verify JWT** off. The connector checks its own key, which Supabase's check would turn away.
+3. Make a long random key and keep it in a password manager.
+
+   ```bash
+   openssl rand -hex 32
+   ```
+
+4. In the Supabase dashboard, open **Edge Functions > Secrets** and add these three. Never put them in a file here.
+
+   | Secret | Value |
+   | --- | --- |
+   | `BELLYABS_CONNECTOR_KEY` | The key from step 3. At least 32 characters. |
+   | `BELLYABS_OWNER_EMAIL` | The email you sign in to BellyAbs with |
+   | `BELLYABS_OWNER_PASSWORD` | That login's password |
+
+5. In Claude, add a custom connector with the address `https://<project-ref>.supabase.co/functions/v1/diary`. For sign-in, choose **API key**, paste the key, and send it as **Authorization: Bearer**. If you see **Request headers** instead, add `authorization` with the value `Bearer`, a space, then the key.
+
+The connector signs in as you, so it can reach only your diary. To lock it, change `BELLYABS_CONNECTOR_KEY`. If you change your BellyAbs password, update `BELLYABS_OWNER_PASSWORD` too.
+
 ### Estimate from text
 
 Tap **+**, type a description with an optional price in **Name**, then tap **Estimate from text**. Try “Doom 2 piece meal $12”. The app checks exact favourites and local recipes first, including the [KFC Singapore meals](https://www.kfc.com.sg/menu) with [third-party calorie estimates](https://halalcrowd.sg/menus/kfc/). Check the portion, adjust any values and tap **Save entry**. A manually entered amount takes priority over the description. Menu prices never determine your spending.

@@ -44,10 +44,10 @@
 
 **Interfaces — produces:** `public.bao_lines (user_id uuid, day text, line text, updated_at timestamptz)`, primary key `(user_id, day)`.
 
-- [ ] Write failing tests: a person can add, read, change and delete their own line; someone else can't; a signed-out visitor gets nothing; a second line for a day is refused by a plain insert and replaces the first by upsert; an empty line, one over 160 characters and a day that isn't `YYYY-MM-DD` are refused.
-- [ ] Run `node --test tests/rules.test.mjs`. Expected: the new tests fail because the table doesn't exist.
-- [ ] Write the migration with the same revokes, grants and four own-row policies as the other tables.
-- [ ] Run again. Expected: all pass. Commit.
+- [x] Write failing tests: a person can add, read, change and delete their own line; someone else can't; a signed-out visitor gets nothing; a second line for a day is refused by a plain insert and replaces the first by upsert; an empty line, one over 160 characters and a day that isn't `YYYY-MM-DD` are refused.
+- [x] Run `node --test tests/rules.test.mjs`. Expected: the new tests fail because the table doesn't exist.
+- [x] Write the migration with the same revokes, grants and four own-row policies as the other tables.
+- [x] Run again. Expected: all pass. Commit.
 
 ### Task 2: The door and the login
 
@@ -58,9 +58,9 @@
 - `createConnector(env: (name: string) => string | undefined, send?: typeof fetch, now?: () => Date): (request: Request) => Promise<Response>`.
 - Settings read: `BELLYABS_CONNECTOR_KEY` (at least 32 characters), `BELLYABS_OWNER_EMAIL`, `BELLYABS_OWNER_PASSWORD`, and Supabase's own `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEYS` (its `default`).
 
-- [ ] Write failing tests, using the official MCP client with a custom `fetch`: no key, a wrong key, a key in the address, an unset key and a short key each give 401, with no Supabase request and the body unread; the right key lists the seven tools; missing login settings give a clear tool error; two calls share one sign-in; an ended login is renewed once; a wrong password isn't retried; the all-access key and database address are never read.
-- [ ] Implement. Compare SHA-256 digests of the keys without stopping early.
-- [ ] Run `node --import tsx --test tests/connector.test.ts`. Expected: all pass. Commit with task 3.
+- [x] Write failing tests, using the official MCP client with a custom `fetch`: no key, a wrong key, a key in the address, an unset key and a short key each give 401, with no Supabase request and the body unread; the right key lists the seven tools; missing login settings give a clear tool error; two calls share one sign-in; an ended login is renewed once; a wrong password isn't retried; the all-access key and database address are never read.
+- [x] Implement. Compare SHA-256 digests of the keys without stopping early.
+- [x] Run `node --import tsx --test tests/connector.test.ts`. Expected: all pass. Commit with task 3.
 
 ### Task 3: The tools
 
@@ -78,21 +78,21 @@
 | `list_favourites` | nothing | `favourites` |
 | `set_bao_line` | `text` of up to 160 characters, `date` | `date`, `text` |
 
-- [ ] Write failing tests for the Review Focus list and for: the three statuses; `allow_duplicate`; a second meal with a different time; unknown and free costs; cents rounding; a half portion not changing the cost; dates and times that don't exist; “today” when Singapore is a day ahead of UTC; `update_meal` and `delete_meal` with an unknown ID; `null` clearing a value; no meal name in any address; no key, meal text or database message in the logs after a refused save.
-- [ ] Implement. `log_meal` looks up the request's ID first, then looks for a duplicate, then inserts while ignoring an existing row, then reads the row back. `update_meal` updates and treats no rows as not found. Reads are paged by ID.
-- [ ] Run the connector tests. Expected: all pass.
-- [ ] Break the retry order, the paging and the update defaults one at a time and check that a test fails each time. Commit and push.
+- [x] Write failing tests for the Review Focus list and for: the three statuses; `allow_duplicate`; a second meal with a different time; unknown and free costs; cents rounding; a half portion not changing the cost; dates and times that don't exist; “today” when Singapore is a day ahead of UTC; `update_meal` and `delete_meal` with an unknown ID; `null` clearing a value; no meal name in any address; no key, meal text or database message in the logs after a refused save.
+- [x] Implement. `log_meal` looks up the request's ID first, then looks for a duplicate, then inserts while ignoring an existing row, then reads the row back. `update_meal` updates and treats no rows as not found. Reads are paged by ID.
+- [x] Run the connector tests. Expected: all pass.
+- [x] Break the retry order, the paging and the update defaults one at a time and check that a test fails each time. Commit and push.
 
 ### Task 4: The file to deploy
 
 **Files:** create `connector/index.ts`, `scripts/build-connector.mjs`, `supabase/functions/diary/index.js` (built), `supabase/config.toml`; modify `package.json`, `README.md`, the design note, `tests/connector.test.ts`.
 
-- [ ] Write a failing test that builds in memory and compares the result with the committed file.
-- [ ] Bundle local code only. Packages stay as `npm:name@version` imports, with versions read from `node_modules`, so the file is small and the versions are pinned.
-- [ ] Turn off Supabase's own token check for this function in `supabase/config.toml`, because the connector's key isn't a Supabase login.
-- [ ] Load the built file once in Deno with `Deno.serve` replaced, so no port opens. Expected: 401 without the key, seven tools with it.
-- [ ] Add the setup steps to the README and mark the design note's connector section as built, apart from photos and showing Bao's lines.
-- [ ] Run the full set once: `npm test`, `npm run check`, `npm run smoke`. Check that `dist/` is unchanged. Commit and push.
+- [x] Write a failing test that builds in memory and compares the result with the committed file.
+- [x] Bundle local code only. Packages stay as `npm:name@version` imports, with versions read from `node_modules`, so the file is small and the versions are pinned.
+- [x] Turn off Supabase's own token check for this function in `supabase/config.toml`, because the connector's key isn't a Supabase login.
+- [x] Load the built file once in Deno with `Deno.serve` replaced, so no port opens. Expected: 401 without the key, seven tools with it.
+- [x] Add the setup steps to the README and mark the design note's connector section as built, apart from photos and showing Bao's lines.
+- [x] Run the full set once: `npm test`, `npm run check`, `npm run smoke`. Check that `dist/` is unchanged. Commit and push.
 
 ## Left for later
 
