@@ -13,15 +13,15 @@ for (const name of ['BELLYABS_SUPABASE_URL', 'BELLYABS_SUPABASE_PUBLISHABLE_KEY'
   if (!process.env[name]) throw new Error(`Set ${name} before building. See the README.`)
   settings[name] = JSON.stringify(process.env[name])
 }
-function skipsPrivacyRules(key) {
-  if (key.startsWith('sb_secret_')) return true
+function isPublic(key) {
+  if (/^sb_publishable_[\w-]+$/.test(key)) return true
   try {
-    return JSON.parse(Buffer.from(key.split('.')[1], 'base64url')).role !== 'anon'
+    return JSON.parse(Buffer.from(key.split('.')[1], 'base64url')).role === 'anon' // the older kind
   } catch {
     return false
   }
 }
-if (skipsPrivacyRules(process.env.BELLYABS_SUPABASE_PUBLISHABLE_KEY)) {
+if (!isPublic(process.env.BELLYABS_SUPABASE_PUBLISHABLE_KEY)) {
   throw new Error('BELLYABS_SUPABASE_PUBLISHABLE_KEY is not the publishable key.')
 }
 

@@ -124,7 +124,8 @@ export function createCloud(client: SupabaseClient, timeoutMs = 8000): Cloud {
       }
     },
     async signOut() {
-      await client.auth.signOut({ scope: 'local' })
+      // The login is forgotten here first. Telling the server is a courtesy that may fail offline.
+      await inTime(client.auth.signOut({ scope: 'local' })).catch(() => {})
     },
     owner,
     async read() {

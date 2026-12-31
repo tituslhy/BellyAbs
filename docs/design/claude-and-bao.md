@@ -11,11 +11,15 @@ Logging should happen in an app that is already open every day. The person tells
 ## Decided
 
 - **Claude can read and update the diary.** This needs a connector, which gives the Claude app access to BellyAbs, and a skill, which tells Claude how to log a meal well. Both run on the person's existing Claude subscription.
-- **Typing entries into BellyAbs stays.** Claude is a second way in.
+- **There are two front ends to one diary.** Claude is the main way in, because it can reason about a meal and send the right details. BellyAbs is the second, where the person can still log, edit and add photos.
+- **The connector takes photos too.** This suits meals eaten alone.
+- **Claude asks specific questions about shared meals**, such as which dishes, how many helpings and how much rice. The person wants an honest log. The tone stays kind and never scolds.
+- **Spending on food matters as much as the food itself.** Every cost belongs to a meal or a drink. Groceries are left out.
 - **Claude can write lines for Bao.** They appear in Bao's speech bubble in the app.
 - **The diary lives online behind the person's login.** This includes spending. It replaces the earlier preference for keeping the diary on the device.
 - **With no internet, BellyAbs is view only.** The person can look back through the diary. Logging waits until there is a connection.
 - **The diary lives in Supabase**, in its own free project, separate from Dad Band's.
+- **Bao follows the time of day**, such as waking up in the early morning and wearing pyjamas at night. There is no weather, so no weather service.
 - **The current look stays.** That means the purple theme, Bao and the food pictures, based on [the Bao concept](home/companion.png).
 
 ## How it fits together
@@ -85,6 +89,12 @@ The connector is a remote MCP server running as a Supabase function. MCP is the 
 | Favourites | Lists saved favourites |
 | Leave a line for Bao | Saves a short line with a date it applies to |
 
+### Photos and shared meals
+
+- **A photo tool** lets Claude send a picture with a meal. If Claude can't send one directly, the fallback is a private upload link that expires quickly.
+- **Test this early**, on the phone too, because it isn't known whether the Claude app can pass a picture to a connector.
+- **Questions about shared meals belong in the Claude skill**, not in BellyAbs. A photo of shared dishes doesn't show who ate what. The entry counts only the person's own portion, marked as an estimate. The cost is what the person paid.
+
 ### Safety
 
 - **A secret key opens the connector.** Claude sends it as `Authorization: Bearer …`. [Claude's custom connectors support this](https://claude.com/docs/connectors/building/authentication) on every plan.
@@ -101,7 +111,7 @@ The connector is a remote MCP server running as a Supabase function. MCP is the 
 - **No double entries.** Each log request carries an ID, and repeating it returns the meal already saved. If the ID is new but the date, time and name match an existing meal, the connector returns that meal and asks before adding another.
 - **Claude's numbers are marked as estimates** in the entry's source. Values it doesn't know stay unknown. Cost stays separate from portion.
 - **Bao's manners still apply.** Claude's lines follow Keep Bao quiet and birthday mode. Bao uses his own lines when Claude hasn't left one.
-- **Photos and voice go to Claude.** BellyAbs needs no photo or voice feature of its own for now.
+- **Voice goes to Claude.** BellyAbs needs no voice feature of its own for now.
 
 ## What this replaces
 
@@ -112,18 +122,21 @@ Bao's quick questions stay, because they are worked out from the diary without A
 
 ## Ideas for bad days
 
-These are ideas, not decisions. They follow the brief's goal of a comforting place to open on a bad day.
+These follow the brief's goal of a comforting place to open on a bad day. Titus likes the first four, and the details are open. The last is only an idea.
 
-- **More Bao moods and scenes**, so there is something new to see without logging anything.
-- **A cosy rainy-day Bao**, under a blanket with a hot drink.
-- **A “rough day” mode** that hides the numbers for the day.
+- **A “rough day” button** that hides the numbers.
 - **Happy meals from the diary**, brought back by Bao as a small good memory.
+- **One-tap logging.**
+- **Bao never tells the person off.**
+- **More Bao moods and scenes**, so there is something new to see without logging anything.
 
 ## Order of work (proposed)
 
 1. **Online diary:** login, the app switched over, the one-time move and restore.
 2. **Connector and Claude skill**, built together, along with Bao's lines.
-3. **Later:** hosting the app so it opens on a phone, reminders, Bao's expressions and the weekly review.
+3. **Later:** hosting the app so it opens on a phone, photos added in BellyAbs, reminders, Bao's expressions and the weekly review.
+
+Photos added in BellyAbs need private storage that only the owner can open. Without an AI key, the app can keep a photo but not estimate from it.
 
 ## Still open
 

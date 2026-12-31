@@ -25,9 +25,9 @@ test('the build stops and names the setting that is missing', async () => {
   assert.match(half.stderr, /BELLYABS_SUPABASE_PUBLISHABLE_KEY/)
 })
 
-test('the build refuses a key that skips the privacy rules, without printing it', async () => {
+test('the build refuses anything but a publishable key, without printing it', async () => {
   const part = (value) => Buffer.from(JSON.stringify(value)).toString('base64url')
-  for (const key of ['sb_secret_example', `${part({ alg: 'HS256' })}.${part({ role: 'service_role' })}.x`]) {
+  for (const key of ['sb_secret_example', ' sb_secret_example', 'mystery', 'a.b.c', `${part({ alg: 'HS256' })}.${part({ role: 'service_role' })}.x`]) {
     const { status, stderr, files } = await build({ BELLYABS_SUPABASE_URL: url, BELLYABS_SUPABASE_PUBLISHABLE_KEY: key })
     assert.notEqual(status, 0)
     assert.match(stderr, /not the publishable key/)

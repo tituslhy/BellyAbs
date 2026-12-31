@@ -1,0 +1,222 @@
+import assert from 'node:assert/strict'
+import { beforeEach, test } from 'node:test'
+import 'fake-indexeddb/auto'
+import { IDBFactory } from 'fake-indexeddb'
+import { openDB } from 'idb'
+import { readBrowserDiary } from '../src/browser-diary'
+import { createCloud, OfflineError, SignInNeeded } from '../src/cloud'
+import { blankEntry, type Entry } from '../src/diary'
+import {
+  putEntry,
+  putPreferences,
+  readDiary,
+  removeEntry,
+  removeFavourite,
+  signIn,
+  signOut,
+  useCloud,
+} from '../src/store'
+import { FakeSupabase } from './fake-supabase'
+
+const drink: Entry = {
+  ...blankEntry('2028-01-28'),
+  id: 'drink-1',
+  name: 'Caramel ice blend',
+  kind: 'drink',
+  time: '15:43',
+  portion: 0.5,
+  cents: 850,
+  kcal: 351,
+}
+const preferences = { name: 'Mina', birthday: '01-28', quiet: true }
+const empty = { entries: [], favourites: [], preferences: { name: '', birthday: '', quiet: false } }
+let server: FakeSupabase
+
+beforeEach(async () => {
+  globalThis.indexedDB = new IDBFactory()
+  server = new FakeSupabase()
+  server.addPerson('person-a', 'mei@example.com', 'soup')
+  server.addPerson('person-b', 'ravi@example.com', 'laksa')
+  useCloud(createCloud(server.client(), 100))
+  assert.equal(await signIn('mei@example.com', 'soup'), 'ok')
+})
+const names = async () => (await readDiary()).entries.map((e) => e.name)
+
+test('a fresh diary is empty and preferences survive a subsequent meal save', async () => {
+  assert.deepEqual(await readDiary(), empty)
+  await putPreferences(preferences)
+  await putEntry(drink, false)
+  assert.deepEqual(await readDiary(), { entries: [drink], favourites: [], preferences })
+})
+
+test('moving an entry past midnight replaces it and leaves its saved recipe intact', async () => {
+  await putEntry(drink, true)
+  const moved = { ...drink, date: '2028-01-29', time: '00:03', portion: 1, cents: 0 }
+  await putEntry(moved, false)
+  const { entries, favourites } = await readDiary()
+  assert.deepEqual(entries, [moved])
+  assert.deepEqual(favourites, [{ ...drink, id: 'caramel ice blend' }])
+  await removeEntry(moved.id)
+  assert.deepEqual(await readDiary(), { ...empty, favourites })
+})
+
+test('replacing or deleting a favourite keeps both meals independent', async () => {
+  await putEntry(drink, true)
+  const later = { ...drink, id: 'drink-2', name: ' caramel   ICE blend ', kcal: 310 }
+  await putEntry(later, true)
+  const { favourites } = await readDiary()
+  assert.deepEqual(favourites, [{ ...later, id: 'caramel ice blend' }])
+  await removeFavourite(favourites[0].id)
+  assert.deepEqual(await readDiary(), { ...empty, entries: [drink, later] })
+})
+
+test('without a connection the last full read is shown, with the time it was saved', async () => {
+  await putEntry(drink, false)
+  await putPreferences(preferences)
+  const before = Date.now()
+  await readDiary()
+  for (const mode of ['offline', 'hanging'] as const) {
+    server.mode = mode
+    const { copySavedAt, ...diary } = await readDiary()
+    assert.deepEqual(diary, { entries: [drink], favourites: [], preferences })
+    assert.ok(Date.parse(copySavedAt!) >= before)
+  }
+  server.mode = 'online'
+  assert.equal('copySavedAt' in (await readDiary()), false)
+})
+
+test('a phone that knows it is offline shows the copy without waiting for a request', async (t) => {
+  await putEntry(drink, false)
+  await readDiary()
+  Object.defineProperty(navigator, 'onLine', { value: false, configurable: true })
+  t.after(() => delete (navigator as { onLine?: boolean }).onLine)
+  server.requests = []
+  assert.ok((await readDiary()).copySavedAt)
+  assert.equal(server.requests.length, 0)
+})
+
+test('a meal deleted on another device disappears from the copy too', async () => {
+  await putEntry(drink, false)
+  await readDiary()
+  server.people.get('person-a')!.entries = []
+  await readDiary()
+  server.mode = 'offline'
+  assert.deepEqual(await names(), [])
+})
+
+test('with no connection and no copy, the diary says it is offline', async () => {
+  server.mode = 'offline'
+  await assert.rejects(readDiary(), OfflineError)
+})
+
+test('an incomplete read leaves the previous copy alone', async () => {
+  await putEntry(drink, false)
+  await readDiary()
+  server.people.get('person-a')!.entries = []
+  server.intercept = (_, path) => (path.includes('/preferences') ? new TypeError('Failed to fetch') : undefined)
+  assert.deepEqual(await names(), ['Caramel ice blend'])
+})
+
+test('an ended login never shows the copy or an empty diary', async () => {
+  await putEntry(drink, false)
+  await readDiary()
+  server.people.delete('person-a')
+  await assert.rejects(readDiary(), SignInNeeded)
+})
+
+test('a save without a connection fails and changes nothing on the device', async () => {
+  await putEntry(drink, false)
+  const before = await readDiary()
+  server.mode = 'offline'
+  await assert.rejects(putEntry({ ...drink, name: 'Changed' }, true), OfflineError)
+  await assert.rejects(removeEntry(drink.id), OfflineError)
+  await assert.rejects(putPreferences(preferences), OfflineError)
+  const { copySavedAt, ...after } = await readDiary()
+  assert.deepEqual(after, before)
+})
+
+test('saving again after a lost reply does not create a second meal', async () => {
+  server.intercept = (method, path) => {
+    if (!path.includes('save_meal')) return
+    server.intercept = () => undefined
+    server.people.get('person-a')!.entries.push({ id: drink.id, details: drink })
+    return new TypeError('Failed to fetch')
+  }
+  await assert.rejects(putEntry(drink, false), OfflineError)
+  await putEntry(drink, false)
+  assert.deepEqual(await names(), ['Caramel ice blend'])
+})
+
+test('a change that was saved is still there when the next read fails', async () => {
+  await readDiary()
+  await putEntry(drink, true)
+  await putPreferences(preferences)
+  server.mode = 'offline'
+  const saved = await readDiary()
+  assert.deepEqual(saved.entries, [drink])
+  assert.deepEqual(saved.favourites, [{ ...drink, id: 'caramel ice blend' }])
+  assert.deepEqual(saved.preferences, preferences)
+  server.mode = 'online'
+  await removeEntry(drink.id)
+  await removeFavourite('caramel ice blend')
+  server.mode = 'offline'
+  const removed = await readDiary()
+  assert.deepEqual([removed.entries, removed.favourites], [[], []])
+})
+
+test('a slow read that began before a save cannot put the old diary back in the copy', async () => {
+  await readDiary()
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  const answer = server.answer.bind(server)
+  server.answer = ((request: Request, url: URL, body: unknown) => {
+    const reply = answer(request, url, body)
+    return url.pathname.endsWith('/entries') && request.method === 'GET' ? held.then(() => reply) : reply
+  }) as typeof server.answer
+  server.requests = []
+  const slow = readDiary()
+  while (server.requests.length < 3) await new Promise((resolve) => setTimeout(resolve, 1))
+  await putEntry(drink, false)
+  release()
+  await slow
+  server.mode = 'offline'
+  assert.deepEqual(await names(), ['Caramel ice blend'])
+})
+
+test('signing out, even offline, removes the copy and the login', async () => {
+  await putEntry(drink, false)
+  await readDiary()
+  server.mode = 'offline'
+  await signOut()
+  await assert.rejects(readDiary(), SignInNeeded)
+  server.mode = 'online'
+  await assert.rejects(readDiary(), SignInNeeded)
+})
+
+test('someone else signing in never sees the previous diary', async () => {
+  await putEntry(drink, false)
+  await readDiary()
+  assert.equal(await signIn('ravi@example.com', 'laksa'), 'ok')
+  server.mode = 'offline'
+  await assert.rejects(readDiary(), OfflineError)
+})
+
+test('the original browser diary can be read, and nothing here changes it', async () => {
+  assert.deepEqual(await readBrowserDiary(), empty)
+  assert.deepEqual((await indexedDB.databases()).filter((d) => d.name === 'bellyabs'), [])
+
+  const old = await openDB('bellyabs', 1, {
+    upgrade(db) {
+      db.createObjectStore('entries', { keyPath: 'id' })
+      db.createObjectStore('favourites', { keyPath: 'id' })
+      db.createObjectStore('preferences')
+    },
+  })
+  await old.put('entries', drink)
+  await old.put('preferences', preferences, 'profile')
+  old.close()
+  await putEntry({ ...drink, id: 'drink-2' }, true)
+  await readDiary()
+  await signOut()
+  assert.deepEqual(await readBrowserDiary(), { entries: [drink], favourites: [], preferences })
+})

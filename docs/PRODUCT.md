@@ -4,15 +4,21 @@
 
 BellyAbs is a mobile-first progressive web app for someone who loves food, has little time to log it, and wants to lose body fat while understanding how much they spend on meals. A day might include kopi on the way to work, a hawker lunch and dinner shared with family. Logging should fit around those moments.
 
-**BellyAbs should be a comforting place to open on a bad day, even with nothing to log.** Bao is company first and a coach second.
+**BellyAbs should be a comforting place to open on a bad day, even with nothing to log.** Bao is company first and a coach second. He never tells the person off.
 
 Alongside that, the goal is to make patterns visible and offer a gentle nudge when it helps. A person should be able to enjoy a favourite drink, see the numbers and move on with their day.
+
+There are two ways into one diary. The Claude app is the main one, because Claude can reason about a meal and send the right details. BellyAbs is the second, where the person can still log, edit and add photos.
+
+Spending on food matters as much as the food itself. Every cost belongs to a meal or a drink. Groceries stay out of the diary.
 
 ## What the first release should do
 
 ### Log a meal once
 
 Accept a photo, typed description, voice entry or saved favourite. The person can log in BellyAbs or by telling the Claude app, which updates the same diary. See [the design note](design/claude-and-bao.md). Recognise Singaporean dishes, drinks and common customisations. Show an editable summary before saving. Ask a short follow-up when the answer would materially improve the estimate. Let the person skip it.
+
+Shared meals need more specific questions, such as which dishes, how many helpings and how much rice, because the person wants an honest log. Keep the tone kind. Count only the person's own portion and mark it as an estimate.
 
 Record what the person consumed and what they paid independently. Use Singapore dollars by default. A treat from a friend costs S$0 out of pocket. A missing price stays unknown.
 
@@ -36,7 +42,7 @@ Show today's meals, spending and nutrition alongside a brief companion message. 
 
 [Bao](design/home/companion.png) is a little xiao long bao with rosy cheeks, a lavender gym headband and ambitions of getting abs. He loves food as much as the person keeping the diary. His personality comes through in small moments on the home screen, after a meal is saved and in the weekly retrospective.
 
-Vary Bao's expressions and keep jokes short and occasional. When someone logs xiao long bao, he might say “Eh… those are my cousins. 🥟” On a routine morning, a sleepy wave might be enough. Logging finishes as soon as the person saves. Any reaction can happen in the background.
+Bao follows the time of day, waking up in the early morning and wearing pyjamas at night. Vary his expressions and keep jokes short and occasional. When someone logs xiao long bao, he might say “Eh… those are my cousins. 🥟” On a routine morning, a sleepy wave might be enough. Logging finishes as soon as the person saves. Any reaction can happen in the background.
 
 Bao suggests realistic options based on familiar foods, prices and preferences. He remembers feedback, including favourites the person wants to keep. Make suggestions easy to dismiss.
 
