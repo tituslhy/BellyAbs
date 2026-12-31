@@ -153,24 +153,43 @@ test('the connector never reads the all-access key or the database address', asy
   assert.deepEqual(asked.filter((name) => !(name in settings)), [])
 })
 
-test('calls share one sign-in, with the connector’s own login', async () => {
+test('the connector signs in once to register its key, and never again', async () => {
+  assert.equal((await (await open()).call('log_meal', soup)).body.status, 'saved')
+  const sent = server.requests.find((r) => r.path.startsWith('/auth/v1/token'))!.body as { email: string }
+  assert.equal(sent.email, 'claude@example.com')
+  // Another copy of the function starts, and Supabase's front door turns every sign-in away.
+  server.intercept = (_, path) => (path.startsWith('/auth/') ? new Response('', { status: 429 }) : undefined)
   const { call } = await open()
-  await Promise.all([call('list_favourites'), call('list_favourites')])
-  await call('list_favourites')
+  assert.equal((await call('find_meals')).body.meals.length, 1)
+  await Promise.all([call('get_totals'), call('list_favourites'), call('set_bao_line', { text: 'Hi' })])
   assert.equal(signIns(), 1)
-  assert.deepEqual(server.requests[0].body && (server.requests[0].body as any).email, 'claude@example.com')
 })
 
-test('an ended login is renewed once', async () => {
-  let ended = 1
-  server.intercept = (_, path) =>
-    path.startsWith('/rest/') && ended-- > 0 ? Response.json({ code: 'PGRST303', message: 'JWT expired' }, { status: 401 }) : undefined
-  const { call } = await open()
-  assert.equal((await call('log_meal', soup)).body.status, 'saved')
-  assert.equal(signIns(), 2)
-  ended = 99
-  assert.match((await call('list_favourites')).text, /sign in/)
-  assert.equal(signIns(), 3)
+test('the key itself never reaches the database, nor does anything that opens the connector', async () => {
+  const headers: string[] = []
+  const watch: typeof fetch = (input, init) => {
+    headers.push(JSON.stringify([...new Request(input, init).headers]))
+    return server.fetch(input as string, init)
+  }
+  await (await open(createConnector((name) => settings[name], watch, () => NOW))).call('list_favourites')
+  assert.doesNotMatch(headers.join() + JSON.stringify(server.requests) + [...server.keys.keys()], new RegExp(KEY))
+  const [fingerprint] = server.keys.keys()
+  assert.ok(headers.some((h) => h.includes('x-bellyabs-key')) && !headers.join().includes(fingerprint))
+})
+
+test('a changed key registers itself and replaces the old one', async () => {
+  await (await open()).call('list_favourites')
+  const [old] = server.keys.keys()
+  const NEW = KEY.replace('example', 'changed')
+  const client = new Client({ name: 'test', version: '1.0.0' })
+  const handle = connector({ ...settings, BELLYABS_CONNECTOR_KEY: NEW })
+  await client.connect(new StreamableHTTPClientTransport(new URL(ADDRESS), {
+    fetch: (input, init) => handle(new Request(input, init)),
+    requestInit: { headers: { Authorization: `Bearer ${NEW}` } },
+  }))
+  assert.ok(!(await client.callTool({ name: 'list_favourites', arguments: {} })).isError)
+  assert.equal(server.keys.size, 1)
+  assert.ok(!server.keys.has(old))
 })
 
 test('without a link nothing is read or saved, and removing it works at once', async () => {
@@ -189,7 +208,7 @@ test('without a link nothing is read or saved, and removing it works at once', a
     assert.match(reply.text, /linked/, name)
   }
   assert.deepEqual(person, before)
-  assert.ok(server.requests.every((r) => r.path.startsWith('/rest/v1/diary_helpers')))
+  assert.ok(server.requests.every((r) => /^\/(auth\/v1\/token|rest\/v1\/diary_(helpers|keys))/.test(r.path)))
 })
 
 test('a wrong password is reported and not tried again in the same call', async () => {
@@ -231,15 +250,32 @@ test('a dropped sign-in or read is tried again by itself, and a change never is'
 
 test('the log says why the diary could not be reached, without the address', async () => {
   const { call } = await open()
-  server.intercept = () => new TypeError('error sending request for url (https://bellyabs.test/x?limit=5&id=eq.private): dns error')
+  const atSignIn = (answer: () => Response | Error) => (_: string, path: string) => (path.startsWith('/auth/') ? answer() : undefined)
+  server.intercept = atSignIn(() => new TypeError('error sending request for url (https://bellyabs.test/x?limit=5&id=eq.private): dns error'))
   const reply = await call('get_totals')
   assert.equal(signIns(), 3)
   assert.match(reply.text, /no need to investigate/i)
-  server.intercept = () => new Response('', { status: 503 })
+  server.intercept = atSignIn(() => new Response('', { status: 503 }))
   await call('get_totals')
   server.intercept = (_, path) => (path.startsWith('/rest/') ? new TypeError('connection reset by peer') : undefined)
   await call('get_totals')
   assert.deepEqual(logged, ['get_totals: offline sign-in dns', 'get_totals: offline sign-in 503', 'get_totals: offline diary reset'])
+})
+
+test('the log says what turned a sign-in away when it was not the diary itself', async () => {
+  const { call } = await open()
+  const page = '<html><title>Attention Required! | Cloudflare</title><body>Your IP: 10.1.2.3</body></html>'
+  server.intercept = (_, path) => path.startsWith('/rest/') ? undefined : new Response(page, { status: 403, headers: { 'Content-Type': 'text/html', 'cf-mitigated': 'challenge' } })
+  assert.match((await call('get_totals')).text, /can’t be reached/)
+  server.intercept = (_, path) => path.startsWith('/rest/') ? undefined : new Response('slow down', { status: 429, headers: { 'Content-Type': 'text/plain' } })
+  await call('get_totals')
+  server.intercept = () => new Response(page, { status: 403 })
+  assert.match((await call('get_totals')).text, /can’t be reached/)
+  assert.deepEqual(logged, [
+    'get_totals: offline sign-in 403 challenge text/html Attention Required Cloudflare',
+    'get_totals: offline sign-in 429 text/plain',
+    'get_totals: offline diary 403',
+  ])
 })
 
 // Logging

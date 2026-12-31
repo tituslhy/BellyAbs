@@ -127,16 +127,21 @@ type Rows = { id: string; details: Entry }[]
 type MealRow = Rows[number] & { updated_at: string }
 
 /** Looks up the link each time, so that removing it stops the connector at once and clearly. */
-async function openDiary(login: Login) {
-  const links = await login<{ owner_id: string }[] | null>((db) => db.from('diary_helpers').select('owner_id'))
-  const owner = links?.[0]?.owner_id
+async function openDiary(diary: Login) {
+  const linked = async () =>
+    (await diary.ask<{ owner_id: string }[] | null>((db) => db.from('diary_helpers').select('owner_id')))?.[0]?.owner_id
+  let owner = await linked()
+  if (!owner) {
+    await diary.register() // the first call with this key, or one after it was cut off
+    owner = await linked()
+  }
   if (!owner) throw new DiaryError('unlinked')
 
-  // Every query names the owner. The connector's login could have rows of its own.
+  // Every query names the owner.
   async function between(from: string, to: string): Promise<Entry[]> {
     const found: Entry[] = []
     for (let last = ''; ; ) {
-      const rows = await login<Rows | null>((db) => {
+      const rows = await diary.ask<Rows | null>((db) => {
         const page = db
           .from('entries')
           .select('id,details')
@@ -157,7 +162,7 @@ async function openDiary(login: Login) {
     between,
     find: async (meal: string) =>
       (
-        await login<MealRow[] | null>((db) =>
+        await diary.ask<MealRow[] | null>((db) =>
           db.from('entries').select('id,details,updated_at').eq('user_id', owner).eq('id', meal),
         )
       )?.[0],
@@ -167,14 +172,14 @@ async function openDiary(login: Login) {
 }
 type Diary = Awaited<ReturnType<typeof openDiary>> & { today: Moment }
 
-export function registerTools(server: McpServer, login: Login, now: () => Date): void {
+export function registerTools(server: McpServer, diary: Login, now: () => Date): void {
   /** Logs only the tool's name and a code. */
   const answer =
     <A>(tool: string, work: (args: A, diary: Diary) => Promise<unknown>) =>
     async (args: A) => {
       const today = singapore(now()) // once, so a call that runs past midnight keeps its day
       try {
-        const reply = await work(args, { ...(await openDiary(login)), today })
+        const reply = await work(args, { ...(await openDiary(diary)), today })
         return { content: [{ type: 'text' as const, text: JSON.stringify(reply) }] }
       } catch (error) {
         if (!(error instanceof Mistake))
@@ -247,7 +252,7 @@ export function registerTools(server: McpServer, login: Login, now: () => Date):
         )
         if (twin) return reply('possible_duplicate', twin)
       }
-      const rows = await login<Rows | null>((db) =>
+      const rows = await diary.ask<Rows | null>((db) =>
         db
           .from('entries')
           .upsert({ user_id: owner, id: meal, details: entry }, { onConflict: 'user_id,id', ignoreDuplicates: true })
@@ -302,7 +307,7 @@ export function registerTools(server: McpServer, login: Login, now: () => Date):
         const { details, updated_at } = before
         // Give the write a fresh version even if two edits share a clock tick.
         const next = new Date(Math.max(now().getTime(), Date.parse(updated_at) + 1)).toISOString()
-        const rows = await login<Rows | null>((db) =>
+        const rows = await diary.ask<Rows | null>((db) =>
           db
             .from('entries')
             .update({ details: { ...details, ...changes }, updated_at: next })
@@ -332,7 +337,7 @@ export function registerTools(server: McpServer, login: Login, now: () => Date):
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     answer('delete_meal', async ({ id: meal }, { owner, dayTotals }) => {
-      const rows = await login<Rows | null>((db) =>
+      const rows = await diary.ask<Rows | null>((db) =>
         db.from('entries').delete().eq('user_id', owner).eq('id', meal).select('id,details'),
       )
       if (!rows?.length) throw noMeal()
@@ -370,7 +375,7 @@ export function registerTools(server: McpServer, login: Login, now: () => Date):
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     answer('list_favourites', async (_: object, { owner }) => {
-      const rows = await login<Rows | null>((db) =>
+      const rows = await diary.ask<Rows | null>((db) =>
         db.from('favourites').select('id,details').eq('user_id', owner).order('id'),
       )
       const favourites = rows!.map(({ details }) => {
@@ -397,7 +402,7 @@ export function registerTools(server: McpServer, login: Login, now: () => Date):
     },
     answer('set_bao_line', async ({ text, date: given }, { owner, today }) => {
       const day = given ?? today.date
-      await login((db) =>
+      await diary.ask((db) =>
         db
           .from('bao_lines')
           .upsert({ user_id: owner, day, line: text, updated_at: now().toISOString() }, { onConflict: 'user_id,day' })

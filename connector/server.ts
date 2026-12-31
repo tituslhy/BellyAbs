@@ -14,7 +14,7 @@ async function same(a: string, b: string): Promise<boolean> {
   return x.reduce((difference, byte, i) => difference | (byte ^ y[i]), 0) === 0
 }
 
-function openLogin(env: (name: string) => string | undefined, send: typeof fetch): Login {
+function openLogin(env: (name: string) => string | undefined, send: typeof fetch, key: string): Login {
   let publicKey = ''
   try {
     publicKey = JSON.parse(env('SUPABASE_PUBLISHABLE_KEYS') ?? '').default ?? ''
@@ -28,16 +28,19 @@ function openLogin(env: (name: string) => string | undefined, send: typeof fetch
     BELLYABS_CONNECTOR_PASSWORD: env('BELLYABS_CONNECTOR_PASSWORD'),
   }
   const missing = Object.entries(settings).flatMap(([name, value]) => (value ? [] : [name]))
-  if (missing.length)
-    return async () => {
+  if (missing.length) {
+    const stop = async () => {
       throw new DiaryError('settings', missing.join(', '))
     }
+    return { ask: stop, register: stop }
+  }
   return createLogin(
     {
       url: settings.SUPABASE_URL!,
       publicKey,
       email: settings.BELLYABS_CONNECTOR_EMAIL!,
       password: settings.BELLYABS_CONNECTOR_PASSWORD!,
+      key,
     },
     send,
   )
@@ -54,7 +57,7 @@ export function createConnector(
   now: () => Date = () => new Date(),
 ): (request: Request) => Promise<Response> {
   const key = env('BELLYABS_CONNECTOR_KEY')?.trim() ?? ''
-  const login = openLogin(env, send)
+  const login = openLogin(env, send, key)
   const mcp = createMcpHandler(
     () => {
       const server = new McpServer({ name: 'bellyabs', version: '1.0.0' }, { instructions })

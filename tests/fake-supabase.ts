@@ -1,4 +1,5 @@
 // A small stand-in for Supabase that answers the real client's requests from memory.
+import { createHash } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { steadyFetch } from '../src/cloud'
 
@@ -17,6 +18,8 @@ export class FakeSupabase {
   passwords = new Map<string, { id: string; password: string }>()
   /** A helper's ID, and the ID of the person whose diary it works on. */
   links = new Map<string, string>()
+  /** The fingerprint of a helper's key, and the helper's ID. */
+  keys = new Map<string, string>()
   requests: { method: string; path: string; body: unknown }[] = []
   mode: 'online' | 'offline' | 'hanging' = 'online'
   /** Answer a request yourself, or return undefined to let it through. */
@@ -93,18 +96,28 @@ export class FakeSupabase {
 
     const token = request.headers.get('Authorization')?.split('.')[1] ?? ''
     const caller = token && JSON.parse(Buffer.from(token, 'base64url').toString()).sub
-    if (!this.people.has(caller)) return json({ code: '42501', message: 'permission denied' }, 401)
-
     const name = url.pathname.replace('/rest/v1/', '')
-    const linked = this.links.get(caller)
+    const key = request.headers.get('x-bellyabs-key')
+    const helper = key ? this.keys.get(createHash('sha256').update(key).digest('hex')) : undefined
+    const denied = () => json({ code: '42501', message: 'permission denied' }, 401)
+    if (!this.people.has(caller) && !key) return denied()
+    const linked = this.links.get(caller || helper)
+    const self = caller || (request.method === 'POST' ? '' : linked) // a key has no rows of its own
     if (name === 'diary_helpers') return json(linked ? [{ owner_id: linked }] : [])
+    if (name === 'diary_keys') {
+      if (body.helper_id !== caller) return denied()
+      if (!linked) return json({ code: '23503', message: 'violates foreign key constraint' }, 409)
+      for (const [fingerprint, id] of this.keys) if (id === caller) this.keys.delete(fingerprint)
+      this.keys.set(body.fingerprint, caller)
+      return json(null, 201)
+    }
     // As the row rules have it: your own rows, and what a helper may do with its owner's.
     const helps =
       name === 'entries' || request.method === 'GET' || (name === 'bao_lines' && request.method !== 'DELETE')
-    const reach = [caller, ...(linked && helps ? [linked] : [])]
-    const owner = [body].flat()[0]?.user_id ?? caller
-    if ([body].flat().some((r) => (r?.user_id ?? caller) !== owner) || !reach.includes(owner))
-      return json({ code: '42501', message: 'new row violates row-level security policy' }, 403)
+    const reach = [...(caller ? [caller] : []), ...(linked && helps ? [linked] : [])]
+    const owner = [body].flat()[0]?.user_id ?? self
+    if ([body].flat().some((r) => (r?.user_id ?? self) !== owner) || !reach.includes(owner))
+      return json({ code: '42501', message: 'new row violates row-level security policy' }, caller ? 403 : 401)
     const person = this.people.get(owner)!
     const wanted = url.searchParams.get('user_id')?.replace('eq.', '')
     const within = reach.filter((id) => !wanted || id === wanted).map((id) => this.people.get(id)!)
