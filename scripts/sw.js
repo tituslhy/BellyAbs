@@ -8,6 +8,8 @@ self.addEventListener('install', (event) => {
 
 // A new version waits until the person asks for it, or until every tab with the old one is closed.
 self.addEventListener('message', (event) => {
+  // Only this app's own pages can reach the worker. Some browsers may leave the origin empty.
+  if (event.origin && event.origin !== self.location.origin) return
   if (event.data === 'move to this version') self.skipWaiting()
 })
 
