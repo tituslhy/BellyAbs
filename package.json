@@ -15,12 +15,14 @@
   "dependencies": {
     "@fontsource-variable/nunito": "^5.2.0",
     "@fontsource/fredoka": "^5.2.0",
+    "@supabase/supabase-js": "^2.121.0",
     "idb": "^8.0.2",
     "lucide-react": "^0.545.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@types/node": "^22.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",

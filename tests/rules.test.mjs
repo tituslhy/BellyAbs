@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict'
+import { readdir, readFile } from 'node:fs/promises'
+import { before, beforeEach, test } from 'node:test'
+import { PGlite } from '@electric-sql/pglite'
+
+const A = '00000000-0000-0000-0000-00000000000a'
+const B = '00000000-0000-0000-0000-00000000000b'
+const meal = (more = {}) => ({ id: 'meal-1', name: 'Fish soup', date: '2028-01-28', time: '12:30', ...more })
+let db
+
+// The parts of Supabase the migration relies on, including its habit of granting everything by default.
+const supabase = `
+  create role anon nologin; create role authenticated nologin;
+  create schema auth; grant usage on schema auth to anon, authenticated;
+  create table auth.users (id uuid primary key);
+  create function auth.uid() returns uuid language sql stable
+    as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+  grant usage on schema public to anon, authenticated;
+  alter default privileges in schema public grant all on tables to anon, authenticated;
+  alter default privileges in schema public grant execute on functions to anon, authenticated;
+  insert into auth.users values ('${A}'), ('${B}');`
+
+before(async () => {
+  db = await PGlite.create()
+  await db.exec(supabase)
+  const folder = new URL('../supabase/migrations/', import.meta.url)
+  for (const file of (await readdir(folder)).sort()) await db.exec(await readFile(new URL(file, folder), 'utf8'))
+})
+beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences'))
+
+/** Runs one statement as a signed-in person, or as a signed-out visitor when who is null. */
+const as = (who, sql, params = []) =>
+  db.transaction(async (tx) => {
+    await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [who ?? ''])
+    await tx.exec(`set local role ${who ? 'authenticated' : 'anon'}`)
+    return tx.query(sql, params)
+  })
+const save = (who, entry, favourite = null) =>
+  as(who, 'select public.save_meal($1::jsonb, $2)', [JSON.stringify(entry), favourite])
+const count = async (table) => (await db.query(`select count(*)::int as n from public.${table}`)).rows[0].n
+const add = (table) =>
+  table === 'preferences'
+    ? ["insert into public.preferences (details) values ($1::jsonb)", [JSON.stringify({ name: 'Mei' })]]
+    : [`insert into public.${table} (id, details) values ('meal-1', $1::jsonb)`, [JSON.stringify(meal())]]
+
+for (const table of ['entries', 'favourites', 'preferences']) {
+  test(`${table}: a person can add, read, change and delete their own`, async () => {
+    await as(A, ...add(table))
+    const changed = JSON.stringify(meal({ name: 'Laksa' }))
+    assert.equal((await as(A, `update public.${table} set details = $1::jsonb`, [changed])).affectedRows, 1)
+    assert.equal((await as(A, `select details->>'name' as name from public.${table}`)).rows[0].name, 'Laksa')
+    assert.equal((await as(A, `delete from public.${table}`)).affectedRows, 1)
+    assert.equal(await count(table), 0)
+  })
+
+  test(`${table}: someone else can't read, change, delete or add as them`, async () => {
+    await as(A, ...add(table))
+    assert.equal((await as(B, `select * from public.${table}`)).rows.length, 0)
+    assert.equal((await as(B, `update public.${table} set details = details`)).affectedRows, 0)
+    assert.equal((await as(B, `delete from public.${table}`)).affectedRows, 0)
+    const [sql, params] = add(table)
+    const forged = sql.replace('(details)', '(user_id, details)').replace('(id, details)', '(user_id, id, details)').replace('values (', `values ('${A}', `).replace("'meal-1'", "'meal-2'")
+    await assert.rejects(as(B, forged, params), /row-level security/)
+    await as(B, ...add(table))
+    await assert.rejects(as(B, `update public.${table} set user_id = '${A}'`), /permission denied|row-level security/)
+    assert.equal(await count(table), 2)
+  })
+
+  test(`${table}: a signed-out visitor gets nothing`, async () => {
+    for (const sql of [`select * from public.${table}`, `delete from public.${table}`, `update public.${table} set details = details`])
+      await assert.rejects(as(null, sql), /permission denied/)
+    await assert.rejects(as(null, ...add(table)), /permission denied/)
+  })
+}
+
+test('save_meal is closed to signed-out visitors', async () => {
+  await assert.rejects(save(null, meal()), /permission denied for function/)
+})
+
+test('saving the same meal twice keeps one row with the newest details', async () => {
+  await save(A, meal())
+  await save(A, meal({ name: 'Sliced fish soup' }), 'sliced fish soup')
+  const { rows } = await as(A, 'select day, details from public.entries')
+  assert.deepEqual(rows, [{ day: '2028-01-28', details: meal({ name: 'Sliced fish soup' }) }])
+  const favourite = (await as(A, 'select id, details from public.favourites')).rows
+  assert.deepEqual(favourite, [{ id: 'sliced fish soup', details: meal({ id: 'sliced fish soup', name: 'Sliced fish soup' }) }])
+})
+
+test('two people can use the same meal ID without touching each other', async () => {
+  await save(A, meal())
+  await save(B, meal({ name: 'Mee pok' }))
+  assert.equal((await as(A, 'select details from public.entries')).rows[0].details.name, 'Fish soup')
+})
+
+test('a meal and its favourite are saved together or not at all', async () => {
+  await assert.rejects(save(A, meal(), 'x'.repeat(201)))
+  assert.equal(await count('entries'), 0)
+  assert.equal(await count('favourites'), 0)
+})
+
+test('broken meals are refused', async () => {
+  const { date, ...undated } = meal()
+  const broken = [meal({ note: 'x'.repeat(8192) }), undated, meal({ date: '28 Jan 2028' }), meal({ date: null }), [meal()], meal({ id: '' }), meal({ id: null })]
+  for (const entry of broken) await assert.rejects(save(A, entry), JSON.stringify(entry).slice(0, 80))
+  await assert.rejects(as(A, "insert into public.entries (id, details) values ('other', $1::jsonb)", [JSON.stringify(meal())]))
+  assert.equal(await count('entries'), 0)
+})
