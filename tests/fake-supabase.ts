@@ -13,6 +13,8 @@ const json = (body: unknown, status = 200) =>
 export class FakeSupabase {
   people = new Map<string, Person>()
   passwords = new Map<string, { id: string; password: string }>()
+  /** A helper's ID, and the ID of the person whose diary it works on. */
+  links = new Map<string, string>()
   requests: { method: string; path: string; body: unknown }[] = []
   mode: 'online' | 'offline' | 'hanging' = 'online'
   /** Answer a request yourself, or return undefined to let it through. */
@@ -81,11 +83,22 @@ export class FakeSupabase {
     }
 
     const token = request.headers.get('Authorization')?.split('.')[1] ?? ''
-    const owner = token && JSON.parse(Buffer.from(token, 'base64url').toString()).sub
-    const person = this.people.get(owner)
-    if (!person) return json({ code: '42501', message: 'permission denied' }, 401)
+    const caller = token && JSON.parse(Buffer.from(token, 'base64url').toString()).sub
+    if (!this.people.has(caller)) return json({ code: '42501', message: 'permission denied' }, 401)
 
     const name = url.pathname.replace('/rest/v1/', '')
+    const linked = this.links.get(caller)
+    if (name === 'diary_helpers') return json(linked ? [{ owner_id: linked }] : [])
+    // As the row rules have it: your own rows, and what a helper may do with its owner's.
+    const helps =
+      name === 'entries' || request.method === 'GET' || (name === 'bao_lines' && request.method !== 'DELETE')
+    const reach = [caller, ...(linked && helps ? [linked] : [])]
+    const owner = [body].flat()[0]?.user_id ?? caller
+    if ([body].flat().some((r) => (r?.user_id ?? caller) !== owner) || !reach.includes(owner))
+      return json({ code: '42501', message: 'new row violates row-level security policy' }, 403)
+    const person = this.people.get(owner)!
+    const wanted = url.searchParams.get('user_id')?.replace('eq.', '')
+    const within = reach.filter((id) => !wanted || id === wanted).map((id) => this.people.get(id)!)
     const refused = () => json({ code: '23514', message: 'violates check constraint' }, 400)
     const put = (table: Table, row: Row) => {
       person[table] = [...person[table].filter((r) => r.id !== row.id), row]
@@ -108,18 +121,18 @@ export class FakeSupabase {
     const wantsRows = request.headers.get('Prefer')?.includes('return=representation')
     if (request.method === 'GET') {
       const limit = Math.min(1000, Number(url.searchParams.get('limit') ?? 1000)) // Supabase's own cap
-      const rows = person[table].filter(chosen)
+      const rows = within.flatMap((p) => p[table].filter(chosen))
       if (url.searchParams.get('order') === 'id.asc') rows.sort(byId)
       return json(rows.slice(0, limit))
     }
     if (request.method === 'DELETE') {
-      const gone = person[table].filter(chosen)
-      person[table] = person[table].filter((r) => !gone.includes(r))
+      const gone = within.flatMap((p) => p[table].filter(chosen))
+      for (const p of within) p[table] = p[table].filter((r) => !gone.includes(r))
       return wantsRows ? json(gone) : json(null, 204)
     }
     if (request.method === 'PATCH') {
       if (this.refuses({ id: '', details: body.details })) return refused()
-      const changed = person[table].filter(chosen)
+      const changed = within.flatMap((p) => p[table].filter(chosen))
       for (const row of changed) row.details = body.details
       return json(changed)
     }
@@ -128,8 +141,6 @@ export class FakeSupabase {
       return json([{ day: body.day, line: body.line }], 201)
     }
     const rows: Row[] = [body].flat().map((r: Row) => ({ id: r.id ?? 'profile', details: r.details }))
-    if ([body].flat().some((r) => r.user_id && r.user_id !== owner))
-      return json({ code: '42501', message: 'new row violates row-level security policy' }, 403)
     if (rows.some(this.refuses)) return refused()
     const ignore = request.headers.get('Prefer')?.includes('ignore-duplicates')
     const written = rows.filter((row) => !ignore || !person[table].some((r) => r.id === row.id))

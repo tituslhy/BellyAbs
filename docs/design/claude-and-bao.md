@@ -68,9 +68,10 @@ The free plan has three limits to know about:
 | `favourites` | saved favourite | First milestone |
 | `preferences` | person | First milestone |
 | `bao_lines` | line Claude leaves for Bao | Connector |
+| `diary_helpers` | login that may work on someone else's diary | Connector |
 
-- **Each login sees only its own rows.** The database enforces this, whatever the app asks for. Signed-out visitors get nothing.
-- **New sign-ups are closed.** Titus creates the one login, including its password, in the Supabase dashboard.
+- **Each login sees only its own rows**, plus the diary it is linked to if it is a helper. The database enforces this, whatever the app asks for. Signed-out visitors get nothing.
+- **New sign-ups are closed.** Titus creates both logins, a personal one and the connector's, in the Supabase dashboard.
 - **IDs stay as they are.** BellyAbs entry IDs are plain text, unlike Dad Band's, so existing meals keep theirs when they move.
 
 ## The app (proposed, except view only)
@@ -119,7 +120,7 @@ The connector is a remote MCP server running as a Supabase function. MCP is the 
 - **A secret key opens the connector.** Claude sends it as `Authorization: Bearer …`. [Claude's custom connectors support this](https://claude.com/docs/connectors/building/authentication) on every plan.
 - **It fails closed.** A missing or wrong key gets nothing. So does a connector with no key set up.
 - **The function checks the key itself.** Supabase's built-in token check has to be off for this function because the key isn't a Supabase login.
-- **The key works for one person's diary.** The function signs in as that login, with its email and password held as Supabase secrets, so the same row rules apply. It never reads Supabase's all-access key, which skips them.
+- **The key works for one person's diary.** The function has its own login, which the database links to that one diary, so it never holds Titus's password. Removing the link cuts it off at once. It never reads Supabase's all-access key, which skips them.
 - **Logs never contain the key or meal text.**
 - **The key can be replaced** without changing the app login.
 

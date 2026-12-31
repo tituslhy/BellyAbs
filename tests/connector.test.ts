@@ -8,10 +8,11 @@ import { FakeSupabase } from './fake-supabase'
 const KEY = 'example-connector-key-that-is-long-enough'
 const ADDRESS = 'https://bellyabs.test/functions/v1/diary'
 const OWNER = '00000000-0000-0000-0000-00000000000a'
+const HELPER = '00000000-0000-0000-0000-00000000000c'
 const settings: Record<string, string> = {
   BELLYABS_CONNECTOR_KEY: KEY,
-  BELLYABS_OWNER_EMAIL: 'mei@example.com',
-  BELLYABS_OWNER_PASSWORD: 'example-password',
+  BELLYABS_CONNECTOR_EMAIL: 'claude@example.com',
+  BELLYABS_CONNECTOR_PASSWORD: 'example-password',
   SUPABASE_URL: 'https://bellyabs.test',
   SUPABASE_PUBLISHABLE_KEYS: JSON.stringify({ default: 'fake-publishable-key' }),
 }
@@ -21,16 +22,27 @@ const soup = { request_id: 'request-0001', name: 'Sliced fish soup', kind: 'food
 
 let server: FakeSupabase
 let person: ReturnType<FakeSupabase['addPerson']>
+let helper: typeof person
 let logged: string[]
 
 beforeEach(() => {
   server = new FakeSupabase()
-  person = server.addPerson(OWNER, 'mei@example.com', 'example-password')
+  person = server.addPerson(OWNER, 'mei@example.com', 'meis-own-password')
+  helper = server.addPerson(HELPER, 'claude@example.com', 'example-password')
+  server.links.set(HELPER, OWNER)
+  // Every call must leave the helper's own rows out, even one that looks like the meal in these tests.
+  const decoy = { ...saved({ id: 'a', name: 'Sliced fish soup', cents: 99_900, kcal: 9_999 }) }
+  helper.entries.push({ id: decoy.id, details: decoy })
+  helper.favourites.push({ id: 'decoy', details: decoy })
   logged = []
   for (const method of ['log', 'info', 'warn', 'error', 'debug'] as const)
     mock.method(console, method, (...args: unknown[]) => void logged.push(args.map(String).join(' ')))
 })
-afterEach(() => mock.restoreAll())
+afterEach(() => {
+  mock.restoreAll()
+  assert.deepEqual([helper.entries.length, helper.favourites.length, helper.bao_lines.length], [1, 1, 0])
+  assert.equal(helper.entries[0].details.cents, 99_900)
+})
 
 const connector = (env = settings, now = () => NOW) => createConnector((name) => env[name], server.fetch, now)
 const saved = (more: Partial<Entry>): Entry => ({ ...blankEntry('2028-01-28'), time: '12:30', ...more })
@@ -126,10 +138,10 @@ test('a client that speaks an older version of MCP is served too', async () => {
 // The login
 
 test('missing settings are named, and nothing is sent', async () => {
-  const { call } = await open(connector({ ...settings, BELLYABS_OWNER_PASSWORD: '' }))
+  const { call } = await open(connector({ ...settings, BELLYABS_CONNECTOR_PASSWORD: '' }))
   const reply = await call('list_favourites')
   assert.ok(reply.failed)
-  assert.match(reply.text, /BELLYABS_OWNER_PASSWORD/)
+  assert.match(reply.text, /BELLYABS_CONNECTOR_PASSWORD/)
   assert.equal(server.requests.length, 0)
 })
 
@@ -140,12 +152,12 @@ test('the connector never reads the all-access key or the database address', asy
   assert.deepEqual(asked.filter((name) => !(name in settings)), [])
 })
 
-test('calls share one sign-in, as the one person', async () => {
+test('calls share one sign-in, with the connector’s own login', async () => {
   const { call } = await open()
   await Promise.all([call('list_favourites'), call('list_favourites')])
   await call('list_favourites')
   assert.equal(signIns(), 1)
-  assert.deepEqual(server.requests[0].body && (server.requests[0].body as any).email, 'mei@example.com')
+  assert.deepEqual(server.requests[0].body && (server.requests[0].body as any).email, 'claude@example.com')
 })
 
 test('an ended login is renewed once', async () => {
@@ -160,11 +172,30 @@ test('an ended login is renewed once', async () => {
   assert.equal(signIns(), 3)
 })
 
+test('without a link nothing is read or saved, and removing it works at once', async () => {
+  const calls = [
+    ['log_meal', { ...soup, request_id: 'request-0002', time: '20:00' }], ['find_meals', {}], ['update_meal', { id: 'a', note: 'x' }],
+    ['delete_meal', { id: 'a' }], ['get_totals', { from: '2028-01-28', to: '2028-01-28' }], ['list_favourites', {}], ['set_bao_line', { text: 'Hi' }],
+  ] as const
+  const { call } = await open()
+  assert.equal((await call('log_meal', soup)).body.status, 'saved')
+  server.links.clear()
+  const before = structuredClone(person)
+  server.requests = []
+  for (const [name, args] of calls) {
+    const reply = await call(name, args)
+    assert.ok(reply.failed, name)
+    assert.match(reply.text, /linked/, name)
+  }
+  assert.deepEqual(person, before)
+  assert.ok(server.requests.every((r) => r.path.startsWith('/rest/v1/diary_helpers')))
+})
+
 test('a wrong password is reported and not tried again in the same call', async () => {
-  const { call } = await open(connector({ ...settings, BELLYABS_OWNER_PASSWORD: 'wrong-password' }))
+  const { call } = await open(connector({ ...settings, BELLYABS_CONNECTOR_PASSWORD: 'wrong-password' }))
   const reply = await call('list_favourites')
   assert.ok(reply.failed)
-  assert.match(reply.text, /BELLYABS_OWNER_PASSWORD/)
+  assert.match(reply.text, /BELLYABS_CONNECTOR_PASSWORD/)
   assert.equal(signIns(), 1)
 })
 

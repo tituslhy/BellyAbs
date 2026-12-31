@@ -182,18 +182,22 @@ function explain(error) {
   const { problem, detail } = error instanceof DiaryError ? error : new DiaryError("error");
   return {
     settings: `The connector isn’t fully set up. Missing: ${detail}. These are secrets of the Supabase function.`,
-    login: "The connector couldn’t sign in to the diary. Check BELLYABS_OWNER_EMAIL and BELLYABS_OWNER_PASSWORD in the Supabase function’s secrets.",
+    login: "The connector couldn’t sign in to the diary. Check BELLYABS_CONNECTOR_EMAIL and BELLYABS_CONNECTOR_PASSWORD in the Supabase function’s secrets.",
+    unlinked: "The connector’s login isn’t linked to a diary, so nothing was read or saved. The BellyAbs README says how to link it.",
     offline: "The diary can’t be reached right now. Its free Supabase project may be paused, and can be woken from the Supabase dashboard. It’s safe to try log_meal again with the same request_id.",
     refused: "The diary refused this. Nothing was changed. Check the values.",
     error: "Something went wrong. Check the diary before trying again."
   }[problem];
 }
-function registerTools(server, login, now) {
+async function openDiary(login) {
+  const links = await login((db) => db.from("diary_helpers").select("owner_id"));
+  const owner = links?.[0]?.owner_id;
+  if (!owner) throw new DiaryError("unlinked");
   async function between(from, to) {
     const found = [];
     for (let last = ""; ; ) {
       const rows = await login((db) => {
-        const page = db.from("entries").select("id,details").gte("day", from).lte("day", to).order("id").limit(PAGE);
+        const page = db.from("entries").select("id,details").eq("user_id", owner).gte("day", from).lte("day", to).order("id").limit(PAGE);
         return last ? page.gt("id", last) : page;
       });
       found.push(...rows.map((row) => row.details));
@@ -201,11 +205,20 @@ function registerTools(server, login, now) {
       last = rows[rows.length - 1].id;
     }
   }
-  const find = async (meal) => (await login((db) => db.from("entries").select("id,details").eq("id", meal)))?.[0]?.details;
-  const dayTotals = (day) => between(day, day).then(totals, () => null);
+  return {
+    owner,
+    between,
+    find: async (meal) => (await login(
+      (db) => db.from("entries").select("id,details").eq("user_id", owner).eq("id", meal)
+    ))?.[0]?.details,
+    /** The change itself is done by now, so a problem here must not look like a failure. */
+    dayTotals: (day) => between(day, day).then(totals, () => null)
+  };
+}
+function registerTools(server, login, now) {
   const answer = (tool, work) => async (args) => {
     try {
-      return { content: [{ type: "text", text: JSON.stringify(await work(args)) }] };
+      return { content: [{ type: "text", text: JSON.stringify(await work(args, await openDiary(login))) }] };
     } catch (error) {
       if (!(error instanceof Mistake))
         console.error(`${tool}: ${error instanceof DiaryError ? `${error.problem} ${error.detail}`.trim() : "error"}`);
@@ -230,7 +243,7 @@ function registerTools(server, login, now) {
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
     },
-    answer("log_meal", async ({ request_id, allow_duplicate, date: day, time: at, ...given }) => {
+    answer("log_meal", async ({ request_id, allow_duplicate, date: day, time: at, ...given }, { owner, find, between, dayTotals }) => {
       const today = singapore(now());
       if (day && day !== today.date && !at) throw new Mistake("Give a time as well, because the date isn’t today.");
       const meal = await idFor(request_id);
@@ -268,7 +281,7 @@ function registerTools(server, login, now) {
         if (twin) return reply("possible_duplicate", twin);
       }
       const rows = await login(
-        (db) => db.from("entries").upsert({ id: meal, details: entry }, { onConflict: "user_id,id", ignoreDuplicates: true }).select("id,details")
+        (db) => db.from("entries").upsert({ user_id: owner, id: meal, details: entry }, { onConflict: "user_id,id", ignoreDuplicates: true }).select("id,details")
       );
       if (rows?.length) return reply("saved", rows[0].details);
       return reply("already_saved", await find(meal) ?? entry);
@@ -286,7 +299,7 @@ function registerTools(server, login, now) {
       }),
       annotations: { readOnlyHint: true, openWorldHint: false }
     },
-    answer("find_meals", async ({ from, to, name }) => {
+    answer("find_meals", async ({ from, to, name }, { between }) => {
       const last = to ?? singapore(now()).date;
       const first = from ?? shiftDate(last, -30);
       if (first > last) throw new Mistake("from must not be after to.");
@@ -302,13 +315,13 @@ function registerTools(server, login, now) {
       inputSchema: z.strictObject({ id, ...z.object({ ...fields, date, time }).partial().shape }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
     },
-    answer("update_meal", async ({ id: meal, ...given }) => {
+    answer("update_meal", async ({ id: meal, ...given }, { owner, find, dayTotals }) => {
       const changes = toEntry(given);
       if (!Object.keys(changes).length) throw new Mistake("Give at least one field to change.");
       const before = await find(meal);
       if (!before) throw noMeal();
       const rows = await login(
-        (db) => db.from("entries").update({ details: { ...before, ...changes }, updated_at: now().toISOString() }).eq("id", meal).select("id,details")
+        (db) => db.from("entries").update({ details: { ...before, ...changes }, updated_at: now().toISOString() }).eq("user_id", owner).eq("id", meal).select("id,details")
       );
       if (!rows?.length) throw noMeal();
       const after = rows[0].details;
@@ -323,8 +336,10 @@ function registerTools(server, login, now) {
       inputSchema: z.strictObject({ id }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
     },
-    answer("delete_meal", async ({ id: meal }) => {
-      const rows = await login((db) => db.from("entries").delete().eq("id", meal).select("id,details"));
+    answer("delete_meal", async ({ id: meal }, { owner, dayTotals }) => {
+      const rows = await login(
+        (db) => db.from("entries").delete().eq("user_id", owner).eq("id", meal).select("id,details")
+      );
       if (!rows?.length) throw noMeal();
       return { deleted: toMeal(rows[0].details), day_totals: await dayTotals(rows[0].details.date) };
     })
@@ -337,7 +352,7 @@ function registerTools(server, login, now) {
       inputSchema: z.strictObject({ from: date, to: date }),
       annotations: { readOnlyHint: true, openWorldHint: false }
     },
-    answer("get_totals", async ({ from, to }) => {
+    answer("get_totals", async ({ from, to }, { between }) => {
       if (from > to) throw new Mistake("from must not be after to.");
       const entries = await between(from, to);
       return { from, to, meals: entries.length, totals: totals(entries) };
@@ -351,10 +366,12 @@ function registerTools(server, login, now) {
       inputSchema: z.strictObject({}),
       annotations: { readOnlyHint: true, openWorldHint: false }
     },
-    answer("list_favourites", async () => {
-      const rows = await login((db) => db.from("favourites").select("id,details").order("id"));
+    answer("list_favourites", async (_, { owner }) => {
+      const rows = await login(
+        (db) => db.from("favourites").select("id,details").eq("user_id", owner).order("id")
+      );
       const favourites = rows.map(({ details }) => {
-        const { id: _, date: __, time: ___, ...usual } = toMeal(details);
+        const { id: _2, date: __, time: ___, ...usual } = toMeal(details);
         return usual;
       });
       return { favourites };
@@ -371,10 +388,10 @@ function registerTools(server, login, now) {
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
     },
-    answer("set_bao_line", async ({ text, date: given }) => {
+    answer("set_bao_line", async ({ text, date: given }, { owner }) => {
       const day = given ?? singapore(now()).date;
       await login(
-        (db) => db.from("bao_lines").upsert({ day, line: text, updated_at: now().toISOString() }, { onConflict: "user_id,day" }).select("day,line")
+        (db) => db.from("bao_lines").upsert({ user_id: owner, day, line: text, updated_at: now().toISOString() }, { onConflict: "user_id,day" }).select("day,line")
       );
       return { date: day, text };
     })
@@ -397,8 +414,8 @@ function openLogin(env, send) {
   const settings = {
     SUPABASE_URL: env("SUPABASE_URL")?.trim(),
     SUPABASE_PUBLISHABLE_KEYS: publicKey,
-    BELLYABS_OWNER_EMAIL: env("BELLYABS_OWNER_EMAIL")?.trim(),
-    BELLYABS_OWNER_PASSWORD: env("BELLYABS_OWNER_PASSWORD")
+    BELLYABS_CONNECTOR_EMAIL: env("BELLYABS_CONNECTOR_EMAIL")?.trim(),
+    BELLYABS_CONNECTOR_PASSWORD: env("BELLYABS_CONNECTOR_PASSWORD")
   };
   const missing = Object.entries(settings).flatMap(([name, value]) => value ? [] : [name]);
   if (missing.length)
@@ -409,8 +426,8 @@ function openLogin(env, send) {
     {
       url: settings.SUPABASE_URL,
       publicKey,
-      email: settings.BELLYABS_OWNER_EMAIL,
-      password: settings.BELLYABS_OWNER_PASSWORD
+      email: settings.BELLYABS_CONNECTOR_EMAIL,
+      password: settings.BELLYABS_CONNECTOR_PASSWORD
     },
     send
   );

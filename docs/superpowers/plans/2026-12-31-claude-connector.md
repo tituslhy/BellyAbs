@@ -12,7 +12,9 @@
 
 ## Decisions
 
-- **The function signs in as the person.** It uses the public key and the one login's email and password, held as function secrets. Every database call then goes through the same row rules as the app. Supabase's secret key and database address are never read. A signing key would also work, but whoever holds one can make an all-access login, so it is ruled out. OAuth would need a hosted consent page, which BellyAbs doesn't have.
+- **The function has its own login.** It uses the public key and that login's email and password, held as function secrets. A row in `diary_helpers`, which only the database's owner can write, links it to one diary. The row rules let a linked helper read, add, change and delete meals, read favourites and preferences, and add or change Bao's lines. Titus's own password is never stored, and removing the link or the login cuts Claude off without touching Titus's login.
+- **Ruled out:** Supabase's secret key and database address are never read, because they skip the row rules. Whoever holds a signing key can make an all-access login. OAuth would need a hosted consent page, which BellyAbs doesn't have.
+- **`save_meal` stays as it is.** The connector adds meals straight to `entries` and names the owner, which the row rules check.
 - **Titus's connector key** is a separate random value. Claude sends it as `Authorization: Bearer …`. Changing it doesn't affect the app login.
 - **Meal IDs come from the request.** The ID is a hash of `request_id`, so a repeat finds the same row and nothing about the meal ends up in a web address.
 - **Photos wait** for a later milestone.
@@ -54,9 +56,9 @@
 **Files:** create `connector/diary-login.ts`, `connector/server.ts`, `tests/connector.test.ts`; modify `tests/fake-supabase.ts`, `tsconfig.json`.
 
 **Interfaces — produces:**
-- `createLogin(settings: { url: string; publicKey: string; email: string; password: string }, send: typeof fetch): <T>(work: (db: SupabaseClient) => PromiseLike<Reply<T>>) => Promise<T>` runs a database call as the person. It signs in when needed, shares one sign-in between simultaneous calls, and tries once more after a 401. It throws `DiaryError` with a `code` of `offline`, `login` or `refused`.
+- `createLogin(settings: { url: string; publicKey: string; email: string; password: string }, send: typeof fetch): <T>(work: (db: SupabaseClient) => PromiseLike<Reply<T>>) => Promise<T>` runs a database call with the connector's own login. It signs in when needed, shares one sign-in between simultaneous calls, and tries once more after a 401. It throws `DiaryError` with a `problem`, such as `offline`, `login`, `unlinked` or `refused`.
 - `createConnector(env: (name: string) => string | undefined, send?: typeof fetch, now?: () => Date): (request: Request) => Promise<Response>`.
-- Settings read: `BELLYABS_CONNECTOR_KEY` (at least 32 characters), `BELLYABS_OWNER_EMAIL`, `BELLYABS_OWNER_PASSWORD`, and Supabase's own `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEYS` (its `default`).
+- Settings read: `BELLYABS_CONNECTOR_KEY` (at least 32 characters), `BELLYABS_CONNECTOR_EMAIL`, `BELLYABS_CONNECTOR_PASSWORD`, and Supabase's own `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEYS` (its `default`).
 
 - [x] Write failing tests, using the official MCP client with a custom `fetch`: no key, a wrong key, a key in the address, an unset key and a short key each give 401, with no Supabase request and the body unread; the right key lists the seven tools; missing login settings give a clear tool error; two calls share one sign-in; an ended login is renewed once; a wrong password isn't retried; the all-access key and database address are never read.
 - [x] Implement. Compare SHA-256 digests of the keys without stopping early.

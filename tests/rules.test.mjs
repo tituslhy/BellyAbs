@@ -5,6 +5,7 @@ import { PGlite } from '@electric-sql/pglite'
 
 const A = '00000000-0000-0000-0000-00000000000a'
 const B = '00000000-0000-0000-0000-00000000000b'
+const H = '00000000-0000-0000-0000-00000000000c'
 const meal = (more = {}) => ({ id: 'meal-1', name: 'Fish soup', date: '2028-01-28', time: '12:30', ...more })
 let db
 
@@ -18,7 +19,7 @@ const supabase = `
   grant usage on schema public to anon, authenticated;
   alter default privileges in schema public grant all on tables to anon, authenticated;
   alter default privileges in schema public grant execute on functions to anon, authenticated;
-  insert into auth.users values ('${A}'), ('${B}');`
+  insert into auth.users values ('${A}'), ('${B}'), ('${H}');`
 
 before(async () => {
   db = await PGlite.create()
@@ -26,7 +27,7 @@ before(async () => {
   const folder = new URL('../supabase/migrations/', import.meta.url)
   for (const file of (await readdir(folder)).sort()) await db.exec(await readFile(new URL(file, folder), 'utf8'))
 })
-beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences, public.bao_lines'))
+beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences, public.bao_lines, public.diary_helpers'))
 
 /** Runs one statement as a signed-in person, or as a signed-out visitor when who is null. */
 const as = (who, sql, params = []) =>
@@ -147,4 +148,104 @@ test('bao_lines: one line a day, of 1 to 160 characters', async () => {
   await assert.rejects(leave(A, '', '2028-01-29'), /check constraint/)
   await assert.rejects(leave(A, 'x'.repeat(161), '2028-01-29'), /check constraint/)
   await assert.rejects(leave(A, 'x', '29 Jan 2028'), /check constraint/)
+})
+
+// The connector's own login, linked to A's diary
+const link = (helper = H, owner = A) => db.query('insert into public.diary_helpers values ($1, $2)', [helper, owner])
+const addFor = (who, owner, entry = meal()) =>
+  as(who, 'insert into public.entries (user_id, id, details) values ($1, $2, $3::jsonb)', [owner, entry.id, JSON.stringify(entry)])
+const fillDiary = async (who) => {
+  for (const table of ['entries', 'favourites', 'preferences']) await as(who, ...add(table))
+  await leave(who, 'Soup day!')
+}
+const tables = ['entries', 'favourites', 'preferences', 'bao_lines']
+
+test('a linked helper can read, add, change and delete the owner’s meals', async () => {
+  await link()
+  await addFor(H, A)
+  assert.equal((await as(A, 'select id from public.entries')).rows.length, 1)
+  assert.equal((await as(H, 'update public.entries set details = $1::jsonb where user_id = $2', [JSON.stringify(meal({ name: 'Laksa' })), A])).affectedRows, 1)
+  assert.equal((await as(H, "select details->>'name' as name from public.entries")).rows[0].name, 'Laksa')
+  assert.equal((await as(H, 'delete from public.entries where user_id = $1', [A])).affectedRows, 1)
+})
+
+test('a linked helper can leave and replace the owner’s lines for Bao, but not delete them', async () => {
+  await link()
+  const line = (text) =>
+    as(H, `insert into public.bao_lines (user_id, day, line) values ($1, '2028-01-28', $2)
+      on conflict (user_id, day) do update set line = excluded.line returning line`, [A, text])
+  await line('Soup day!')
+  assert.deepEqual((await line('Kopi first.')).rows, [{ line: 'Kopi first.' }])
+  assert.deepEqual((await as(A, 'select line from public.bao_lines')).rows, [{ line: 'Kopi first.' }])
+  assert.equal((await as(H, 'delete from public.bao_lines')).affectedRows, 0)
+})
+
+test('a linked helper can read the owner’s favourites and preferences, but not change them', async () => {
+  await link()
+  await fillDiary(A)
+  for (const table of ['favourites', 'preferences']) {
+    assert.equal((await as(H, `select * from public.${table}`)).rows.length, 1)
+    assert.equal((await as(H, `update public.${table} set details = details`)).affectedRows, 0)
+    assert.equal((await as(H, `delete from public.${table}`)).affectedRows, 0)
+  }
+  await assert.rejects(
+    as(H, "insert into public.favourites (user_id, id, details) values ($1, 'x', $2::jsonb)", [A, JSON.stringify(meal({ id: 'x' }))]),
+    /row-level security/,
+  )
+  await db.exec('truncate public.preferences')
+  await assert.rejects(as(H, "insert into public.preferences (user_id, details) values ($1, '{}')", [A]), /row-level security/)
+})
+
+test('a helper reaches only the diary it is linked to', async () => {
+  await link()
+  await fillDiary(B)
+  for (const table of tables) assert.equal((await as(H, `select * from public.${table}`)).rows.length, 0, table)
+  await assert.rejects(addFor(H, B, meal({ id: 'forged' })), /row-level security/)
+  await addFor(H, A)
+  await assert.rejects(as(H, 'update public.entries set user_id = $1', [B]), /row-level security|duplicate key/)
+  // The link works one way only.
+  await as(H, ...add('preferences'))
+  assert.equal((await as(A, 'select * from public.preferences')).rows.length, 0)
+})
+
+test('without a link, or once it is removed, a login gets nothing', async () => {
+  await fillDiary(A)
+  const nothing = async () => {
+    for (const table of tables) {
+      assert.equal((await as(H, `select * from public.${table}`)).rows.length, 0, table)
+      assert.equal((await as(H, `delete from public.${table}`)).affectedRows, 0, table)
+    }
+    await assert.rejects(addFor(H, A, meal({ id: 'forged' })), /row-level security/)
+    await assert.rejects(
+      as(H, "insert into public.bao_lines (user_id, day, line) values ($1, '2028-01-29', 'x')", [A]),
+      /row-level security/,
+    )
+  }
+  await nothing()
+  await link()
+  assert.equal((await as(H, 'select * from public.entries')).rows.length, 1)
+  await db.exec('delete from public.diary_helpers')
+  await nothing()
+})
+
+test('deleting the helper’s login removes its link and leaves the diary alone', async () => {
+  const gone = '00000000-0000-0000-0000-00000000000d'
+  await db.query('insert into auth.users values ($1)', [gone])
+  await link(gone)
+  await as(A, ...add('entries'))
+  await db.query('delete from auth.users where id = $1', [gone])
+  assert.equal(await count('diary_helpers'), 0)
+  assert.equal(await count('entries'), 1)
+})
+
+test('only the database’s owner can change links, and only the helper sees its own', async () => {
+  await link()
+  assert.deepEqual((await as(H, 'select owner_id from public.diary_helpers')).rows, [{ owner_id: A }])
+  for (const who of [A, B]) assert.equal((await as(who, 'select * from public.diary_helpers')).rows.length, 0)
+  for (const who of [A, B, H, null])
+    for (const sql of [`insert into public.diary_helpers values ('${B}', '${A}')`, `update public.diary_helpers set owner_id = '${B}'`, 'delete from public.diary_helpers'])
+      await assert.rejects(as(who, sql), /permission denied/)
+  await assert.rejects(as(null, 'select * from public.diary_helpers'), /permission denied/)
+  await assert.rejects(link(), /duplicate key/)
+  await assert.rejects(link(B, B), /check constraint/)
 })

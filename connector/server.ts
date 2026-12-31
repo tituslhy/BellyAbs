@@ -24,8 +24,8 @@ function openLogin(env: (name: string) => string | undefined, send: typeof fetch
   const settings = {
     SUPABASE_URL: env('SUPABASE_URL')?.trim(),
     SUPABASE_PUBLISHABLE_KEYS: publicKey,
-    BELLYABS_OWNER_EMAIL: env('BELLYABS_OWNER_EMAIL')?.trim(),
-    BELLYABS_OWNER_PASSWORD: env('BELLYABS_OWNER_PASSWORD'),
+    BELLYABS_CONNECTOR_EMAIL: env('BELLYABS_CONNECTOR_EMAIL')?.trim(),
+    BELLYABS_CONNECTOR_PASSWORD: env('BELLYABS_CONNECTOR_PASSWORD'),
   }
   const missing = Object.entries(settings).flatMap(([name, value]) => (value ? [] : [name]))
   if (missing.length)
@@ -36,8 +36,8 @@ function openLogin(env: (name: string) => string | undefined, send: typeof fetch
     {
       url: settings.SUPABASE_URL!,
       publicKey,
-      email: settings.BELLYABS_OWNER_EMAIL!,
-      password: settings.BELLYABS_OWNER_PASSWORD!,
+      email: settings.BELLYABS_CONNECTOR_EMAIL!,
+      password: settings.BELLYABS_CONNECTOR_PASSWORD!,
     },
     send,
   )

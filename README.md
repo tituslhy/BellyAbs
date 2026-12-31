@@ -18,6 +18,8 @@ You need Node.js 22, npm and a free [Supabase](https://supabase.com) project of 
 
 5. Run `npm run dev` and sign in to [BellyAbs on this computer](http://127.0.0.1:4173/).
 
+If this computer already runs an older BellyAbs, finish steps 1 to 4 first. `npm run dev` and `npm run build` replace that version, and the new one opens only after you sign in.
+
 `npm run dev` builds once and serves the app on this computer only. Run `npm run build` after edits. Close all BellyAbs tabs and reopen one to activate a downloaded update. Only the build reads `.env.local`. The preview server doesn't.
 
 Try a Quick add tile, enter the full price, choose a portion and save. Tap a meal to edit or delete it. You can also enter your own foods with the plus button. Save frequent orders as favourites. Tap Bao for quick questions about your logs. Set a birthday under You to get a birthday greeting.
@@ -37,25 +39,37 @@ The connector lets the Claude app log, find, correct and delete meals, add up sp
 
 It runs as a Supabase function called `diary`. The source is in `connector/`, and `npm run build:connector` bundles it into the file that Supabase runs. It hasn't been tried on a real Supabase project or in the Claude phone app yet.
 
+It has its own login, so it never needs your password. A link in the database lets that login work on your diary and nobody else's.
+
 1. Apply every file in `supabase/migrations`, in order.
-2. Deploy `supabase/functions/diary/index.js` as the function `diary`, with **Verify JWT** off. The connector checks its own key, which Supabase's check would turn away.
-3. Make a long random key and keep it in a password manager.
+2. In the Supabase dashboard, open **Authentication > Users** and add a second user for Claude. Give it a long generated password. Use an email address that you own, such as your own with `+claude` before the `@`, because whoever receives its email can reset its password.
+3. Open the **SQL Editor** and link the two logins, with your own two addresses:
+
+   ```sql
+   insert into public.diary_helpers (helper_id, owner_id)
+   select helper.id, owner.id from auth.users helper, auth.users owner
+   where helper.email = 'you+claude@example.com' and owner.email = 'you@example.com';
+   ```
+
+   It should say that one row was added. If it added none, check both addresses.
+4. Make a long random key and keep it in a password manager.
 
    ```bash
    openssl rand -hex 32
    ```
 
-4. In the Supabase dashboard, open **Edge Functions > Secrets** and add these three. Never put them in a file here.
+5. Open **Edge Functions > Secrets** and add these three. Never put them in a file here.
 
    | Secret | Value |
    | --- | --- |
-   | `BELLYABS_CONNECTOR_KEY` | The key from step 3. At least 32 characters. |
-   | `BELLYABS_OWNER_EMAIL` | The email you sign in to BellyAbs with |
-   | `BELLYABS_OWNER_PASSWORD` | That login's password |
+   | `BELLYABS_CONNECTOR_KEY` | The key from step 4. At least 32 characters. |
+   | `BELLYABS_CONNECTOR_EMAIL` | The email of Claude's login |
+   | `BELLYABS_CONNECTOR_PASSWORD` | The password of Claude's login |
 
-5. In Claude, add a custom connector with the address `https://<project-ref>.supabase.co/functions/v1/diary`. For sign-in, choose **API key**, paste the key, and send it as **Authorization: Bearer**. If you see **Request headers** instead, add `authorization` with the value `Bearer`, a space, then the key.
+6. Deploy `supabase/functions/diary/index.js` as the function `diary`, with **Verify JWT** off. The connector checks its own key, which Supabase's check would turn away.
+7. In Claude, add a custom connector with the address `https://<project-ref>.supabase.co/functions/v1/diary`. For sign-in, choose **API key**, paste the key, and send it as **Authorization: Bearer**. If you see **Request headers** instead, add `authorization` with the value `Bearer`, a space, then the key.
 
-The connector signs in as you, so it can reach only your diary. To lock it, change `BELLYABS_CONNECTOR_KEY`. If you change your BellyAbs password, update `BELLYABS_OWNER_PASSWORD` too.
+**To cut Claude off**, run `delete from public.diary_helpers;` in the SQL Editor, or delete Claude's login. Either works at once and leaves your own login and meals alone. To replace a key that may have leaked, change `BELLYABS_CONNECTOR_KEY`, then update it in Claude.
 
 ### Estimate from text
 

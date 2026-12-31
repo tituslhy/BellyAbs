@@ -1,7 +1,7 @@
-// Works on the diary as its one owner, so the database's own row rules apply.
+// Signs in with the connector's own login. The database's row rules let it reach the one diary it is linked to.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
-export type Problem = 'settings' | 'login' | 'offline' | 'refused' | 'error'
+export type Problem = 'settings' | 'login' | 'unlinked' | 'offline' | 'refused' | 'error'
 export class DiaryError extends Error {
   override name = 'DiaryError'
   /** `detail` is a setting's name or a database code, never anything the person wrote. */
