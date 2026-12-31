@@ -1,5 +1,5 @@
 // A small stand-in for Supabase that answers the real client's requests from memory.
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { steadyFetch } from '../src/cloud'
 
@@ -20,6 +20,7 @@ export class FakeSupabase {
   links = new Map<string, string>()
   /** The fingerprint of a helper's key, and the helper's ID. */
   keys = new Map<string, string>()
+  nudgeLines: { id: string; user_id: string; meal: string; line: string }[] = []
   requests: { method: string; path: string; body: unknown }[] = []
   mode: 'online' | 'offline' | 'hanging' = 'online'
   /** Answer a request yourself, or return undefined to let it through. */
@@ -109,6 +110,21 @@ export class FakeSupabase {
       if (!linked) return json({ code: '23503', message: 'violates foreign key constraint' }, 409)
       for (const [fingerprint, id] of this.keys) if (id === caller) this.keys.delete(fingerprint)
       this.keys.set(body.fingerprint, caller)
+      return json(null, 201)
+    }
+    if (name === 'nudge_lines') {
+      if (caller || !linked || [body ?? []].flat().some((r) => r.user_id !== linked)) return denied()
+      const [person, meal] = ['user_id', 'meal'].map((column) => url.searchParams.get(column)?.replace('eq.', ''))
+      const mine = this.nudgeLines.filter((r) => r.user_id === linked && r.user_id === person && r.meal === meal)
+      if (request.method === 'GET') return json(mine.map(({ id, line }) => ({ id, line })))
+      if (request.method === 'DELETE') {
+        const ids = url.searchParams.get('id')!
+        this.nudgeLines = this.nudgeLines.filter((r) => !(mine.includes(r) && ids.includes(r.id)))
+        return json(null, 204)
+      }
+      for (const row of body)
+        if (!this.nudgeLines.some((r) => r.user_id === row.user_id && r.meal === row.meal && r.line === row.line))
+          this.nudgeLines.push({ id: randomUUID(), ...row })
       return json(null, 201)
     }
     // As the row rules have it: your own rows, and what a helper may do with its owner's.

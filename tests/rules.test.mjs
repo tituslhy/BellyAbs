@@ -44,7 +44,7 @@ before(async () => {
     await db.exec(sql.replace(/^create extension .*;$/gm, ''))
   }
 })
-beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences, public.bao_lines, public.diary_helpers, public.diary_keys, public.reminders, public.push_key, net.calls'))
+beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences, public.bao_lines, public.diary_helpers, public.diary_keys, public.reminders, public.push_key, public.nudge_lines, net.calls'))
 
 /** Runs one statement as a signed-in person, or as a signed-out visitor when who is null, perhaps with a key. */
 const as = (who, sql, params = [], key) =>
@@ -438,6 +438,40 @@ test('reminders: each person sees and changes only their own, and never when it 
   await getsNothing(['select * from public.reminders', 'select * from public.push_key', 'delete from public.reminders'])
   for (const run of ['due_reminders()', 'claim_reminders()', 'ring_reminders()'])
     for (const who of [A, null]) await assert.rejects(as(who, `select private.${run}`), /permission denied/)
+})
+
+test('nudge_lines: only a key that opens the diary reads, adds and removes them', async () => {
+  await link()
+  const key = 'k'.repeat(64)
+  await as(H, 'insert into public.diary_keys (fingerprint) values ($1)', [createHash('sha256').update(key).digest('hex')])
+  const addLine = (owner, line, given = key) =>
+    as(null, "insert into public.nudge_lines (user_id, meal, line) values ($1, 'lunch', $2) on conflict (user_id, meal, line) do nothing", [owner, line], given)
+  await addLine(A, 'Soup?')
+  await addLine(A, 'Soup?')
+  await db.query("insert into public.nudge_lines (user_id, meal, line) values ($1, 'lunch', 'Not yours')", [B])
+  assert.deepEqual((await as(null, 'select line from public.nudge_lines', [], key)).rows, [{ line: 'Soup?' }])
+  await assert.rejects(addLine(B, 'Forged'), /row-level security/)
+  await assert.rejects(addLine(A, 'Forged', 'wrong'), /row-level security/)
+  for (const line of ['', 'x'.repeat(161)]) await assert.rejects(addLine(A, line), /check constraint/)
+  await getsNothing(['select * from public.nudge_lines', 'delete from public.nudge_lines'])
+  for (const who of [A, H]) await assert.rejects(as(who, 'select * from public.nudge_lines'), /permission denied/)
+  assert.equal((await as(null, 'delete from public.nudge_lines', [], key)).affectedRows, 1)
+  assert.equal(await count('nudge_lines'), 1)
+})
+
+test('reminders: the meal’s own lines take turns, a day each, with what the phone needs to open them', async () => {
+  const seal = { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) }
+  await remind(A, seal)
+  const claimed = async (day) =>
+    (await db.query('select p256dh, auth, line from private.claim_reminders($1)', [`2028-01-${day}T15:00:00+08:00`])).rows
+  assert.deepEqual(await claimed('20'), [{ ...seal, line: null }])
+  for (const [who, forMeal, line] of [[A, 'lunch', 'One'], [A, 'lunch', 'Two'], [A, 'dinner', 'Later'], [B, 'lunch', 'Not yours']])
+    await db.query('insert into public.nudge_lines (user_id, meal, line) values ($1, $2, $3)', [who, forMeal, line])
+  const days = []
+  for (const day of ['21', '22', '23']) days.push((await claimed(day))[0].line)
+  assert.deepEqual([...new Set(days)].sort(), ['One', 'Two'])
+  assert.ok(days[0] === days[2] && days[0] !== days[1])
+  for (const more of [{ p256dh: 'short' }, { auth: 'not base64 at all!!!!!' }]) await assert.rejects(remind(A, more), /check constraint/)
 })
 
 test('reminders: only real push services and sensible times are accepted', async () => {

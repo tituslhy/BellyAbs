@@ -21,6 +21,8 @@ export type Login = {
   ask: <T>(work: (db: SupabaseClient) => PromiseLike<Reply<T>>) => Promise<T>
   /** Signs in, and has the database remember the key's fingerprint. */
   register: () => Promise<void>
+  /** Sends words to the person's phone, and says how that went. */
+  nudge: (words: string) => Promise<string>
 }
 
 const TIMEOUT = 8000
@@ -90,6 +92,15 @@ export function createLogin({ url, publicKey, email, password, key }: Settings, 
 
   return {
     ask: async (work) => check(await work(await keyed)),
+    async nudge(words) {
+      const headers = { 'Content-Type': 'application/json', 'x-bellyabs-key': await diaryKey }
+      const reply = await inTime(`${url}/functions/v1/reminders`, { method: 'POST', headers, body: JSON.stringify({ text: words }) }).catch(
+        (error) => { throw new DiaryError('offline', `nudge ${reason(0, String(error))}`) },
+      )
+      if (reply.status === 401) throw new DiaryError('unlinked')
+      if (!reply.ok) throw new DiaryError(temporary(reply.status) ? 'offline' : 'error', `nudge ${reply.status}`)
+      return (await reply.json()).result
+    },
     async register() {
       let answered = ''
       const { data, error } = await createClient(url, publicKey, {

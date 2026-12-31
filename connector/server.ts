@@ -30,7 +30,7 @@ function openLogin(env: (name: string) => string | undefined, send: typeof fetch
   const missing = Object.entries(settings).flatMap(([name, value]) => (value ? [] : [name]))
   if (missing.length) {
     const stop = () => Promise.reject(new DiaryError('settings', missing.join(', ')))
-    return { ask: stop, register: stop }
+    return { ask: stop, register: stop, nudge: stop }
   }
   return createLogin(
     {
