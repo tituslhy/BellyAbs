@@ -290,3 +290,7 @@
 }
 .ef-estimate p {font-size:13px;margin:5px 0 0;font-weight:700}
 .ef-serving {overflow-wrap:anywhere}
+
+.entry-form .ef-footer button:disabled {
+  cursor: default;
+}

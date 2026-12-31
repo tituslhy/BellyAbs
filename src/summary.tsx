@@ -100,13 +100,17 @@ export function quickMeals(day: string): Entry[] {
   ]
 }
 
-export function QuickAdd({ items, open }: { items: Entry[]; open: (item: Entry) => void }) {
+export function QuickAdd({ items, open, disabled }: {
+  items: Entry[]
+  open: (item: Entry) => void
+  disabled: boolean
+}) {
   return (
     <section className="quick">
       <h3>Quick add</h3>
       <div className="shortcut-list">
         {items.map((entry) => (
-          <button key={entry.id} onClick={() => open(entry)}>
+          <button key={entry.id} disabled={disabled} onClick={() => open(entry)}>
             <FoodArt index={picture(entry)} />
             <span>{entry.name}</span>
             <Plus size={16} strokeWidth={3} />

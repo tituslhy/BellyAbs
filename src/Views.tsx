@@ -138,14 +138,18 @@ export function Trends({
 
 type SettingsProps = {
   diary: Diary
+  viewOnly: boolean
+  signOut: () => void
   save: (prefs: Preferences) => Promise<void>
   remove: (id: string) => Promise<void>
 }
-export function Settings({ diary, save, remove }: SettingsProps) {
-  const [name, setName] = useState(diary.preferences.name)
-  const [month, setMonth] = useState(diary.preferences.birthday.slice(0, 2))
-  const [day, setDay] = useState(diary.preferences.birthday.slice(3))
-  const [quiet, setQuiet] = useState(diary.preferences.quiet)
+export function Settings({ diary, viewOnly, signOut, save, remove }: SettingsProps) {
+  const [confirming, setConfirming] = useState(false)
+  const { entries, favourites, preferences } = diary
+  const [name, setName] = useState(preferences.name)
+  const [month, setMonth] = useState(preferences.birthday.slice(0, 2))
+  const [day, setDay] = useState(preferences.birthday.slice(3))
+  const [quiet, setQuiet] = useState(preferences.quiet)
   const [message, setMessage] = useState('')
   const days = month ? new Date(2000, Number(month), 0).getDate() : 31
   const padded = (n: number) => String(n).padStart(2, '0')
@@ -156,6 +160,7 @@ export function Settings({ diary, save, remove }: SettingsProps) {
         onChange={() => setMessage('')}
         onSubmit={async (e) => {
           e.preventDefault()
+          if (viewOnly) return
           try {
             await save({ name: name.trim(), birthday: month ? month + '-' + day : '', quiet })
             setMessage('Preferences saved.')
@@ -167,6 +172,7 @@ export function Settings({ diary, save, remove }: SettingsProps) {
         <label>
           What should Bao call you?
           <input
+            disabled={viewOnly}
             placeholder="First name (optional)"
             maxLength={24}
             value={name}
@@ -179,6 +185,7 @@ export function Settings({ diary, save, remove }: SettingsProps) {
         </div>
         <div className="birthday">
           <select
+            disabled={viewOnly}
             aria-label="Birthday month"
             value={month}
             onChange={(e) => {
@@ -195,7 +202,7 @@ export function Settings({ diary, save, remove }: SettingsProps) {
           </select>
           <select
             required={!!month}
-            disabled={!month}
+            disabled={viewOnly || !month}
             aria-label="Birthday day"
             value={day}
             onChange={(e) => setDay(e.target.value)}
@@ -209,20 +216,26 @@ export function Settings({ diary, save, remove }: SettingsProps) {
           </select>
         </div>
         <label className="quiet">
-          <input type="checkbox" checked={quiet} onChange={(e) => setQuiet(e.target.checked)} /> Keep Bao
-          quiet
+          <input
+            type="checkbox"
+            disabled={viewOnly}
+            checked={quiet}
+            onChange={(e) => setQuiet(e.target.checked)}
+          />
+          Keep Bao quiet
         </label>
-        <button className="primary">Save preferences</button>
+        <button className="primary" disabled={viewOnly}>Save preferences</button>
         {message && <div role="status">{message}</div>}
       </form>
       <h3>
         <Heart size={18} /> Favourites
       </h3>
-      {diary.favourites.length === 0 && <p>Tick “Save as favourite” on a meal to add it here.</p>}
-      {diary.favourites.map((f) => (
+      {favourites.length === 0 && <p>Tick “Save as favourite” on a meal to add it here.</p>}
+      {favourites.map((f) => (
         <div className="fav" key={f.id}>
           <b>{f.name}</b>
           <button
+            disabled={viewOnly}
             aria-label={'Remove ' + f.name + ' from favourites'}
             onClick={() => remove(f.id).catch(() => setMessage('Couldn’t remove favourite.'))}
           >
@@ -231,14 +244,25 @@ export function Settings({ diary, save, remove }: SettingsProps) {
         </div>
       ))}
       <h3>Your data</h3>
-      <p>Saved in this browser on this device. Clearing site data deletes your diary.</p>
+      <p>Your diary is saved online behind your login. Download a copy now and then.</p>
       <a
         className="inline"
         download="bellyabs-diary.json"
-        href={'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(diary))}
+        href={'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify({ entries, favourites, preferences }))}
       >
         Download diary (JSON)
       </a>
+      <div className="sign-out">
+        {confirming ? (
+          <>
+            <p role="status">Sign out and clear the saved copy on this device?</p>
+            <button onClick={() => setConfirming(false)}>Cancel</button>
+            <button className="primary" onClick={signOut}>Confirm sign out</button>
+          </>
+        ) : (
+          <button className="inline" onClick={() => setConfirming(true)}>Sign out</button>
+        )}
+      </div>
     </section>
   )
 }

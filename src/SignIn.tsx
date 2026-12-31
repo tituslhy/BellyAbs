@@ -1,0 +1,54 @@
+import { useState, type FormEvent } from 'react'
+import type { SignInResult } from './cloud'
+import { signIn } from './store'
+
+const messages: Record<Exclude<SignInResult, 'ok'>, string> = {
+  wrong: 'That email or password didn’t match. Please try again.',
+  offline: 'No connection. Try signing in again when you’re back online.',
+  wait: 'Too many tries. Wait a little, then try again.',
+  error: 'Something went wrong. Please try signing in again.',
+}
+
+export function SignIn({ onSuccess }: { onSuccess: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const data = new FormData(event.currentTarget)
+    setBusy(true)
+    setError('')
+    try {
+      const result = await signIn(String(data.get('email')), String(data.get('password')))
+      if (result === 'ok') onSuccess()
+      else setError(messages[result])
+    } catch {
+      setError(messages.error)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <main className="welcome">
+      <section className="panel">
+        <img src="/bao.webp" alt="Bao" />
+        <h1 className="brand">BellyAbs</h1>
+        <p>Welcome back! Sign in to your food diary.</p>
+        <form onSubmit={submit}>
+          <label>
+            Email
+            <input name="email" type="email" autoComplete="username" autoCapitalize="none" required />
+          </label>
+          <label>
+            Password
+            <input name="password" type="password" autoComplete="current-password" required />
+          </label>
+          {error && <p role="alert">{error}</p>}
+          <button className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        </form>
+      </section>
+    </main>
+  )
+}

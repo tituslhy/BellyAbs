@@ -819,3 +819,131 @@ dialog::backdrop {
     font-size: 11px;
   }
 }
+
+.welcome {
+  min-height: 100svh;
+  display: grid;
+  grid-template-columns: minmax(0, 420px);
+  align-content: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+.welcome .panel {
+  text-align: center;
+  padding: 0 clamp(20px, 7vw, 36px) 30px;
+  margin-top: 76px;
+  box-shadow: 0 12px 42px #601b7414;
+}
+.welcome img {
+  display: block;
+  width: 158px;
+  margin: -76px auto 4px;
+  filter: drop-shadow(0 8px 8px #48104424);
+}
+.welcome .brand {
+  font-size: 38px;
+}
+.welcome form,
+.welcome label {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+  font-weight: 800;
+}
+.welcome form {
+  margin-top: 24px;
+  gap: 18px;
+}
+.welcome input {
+  width: 100%;
+  background: #fcf9fe;
+  border: 1px solid #a58aaa;
+  border-radius: 15px;
+  padding: 12px 14px;
+}
+.welcome [role='alert'] {
+  color: #942442;
+  margin: 0;
+}
+.welcome .primary {
+  min-height: 48px;
+  font-size: 17px;
+}
+.welcome .primary:disabled {
+  opacity: 1;
+  background: var(--muted);
+  cursor: wait;
+}
+.diary-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 14px 18px;
+  border-radius: 22px;
+  background: #fffcff;
+  border: 1px solid #dcc5e8;
+  font-size: 15px;
+  margin-top: 12px;
+}
+.diary-status > div {
+  flex: 1 1 20rem;
+}
+.diary-status time {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.diary-status button {
+  padding: 10px 18px;
+  min-height: 44px;
+  background: var(--soft);
+  color: var(--purple);
+  border-radius: 24px;
+}
+dialog .diary-status {
+  margin: 0 14px 16px;
+}
+.sign-out {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.sign-out p {
+  width: 100%;
+}
+.sign-out button {
+  min-height: 44px;
+}
+.settings :disabled,
+.entry-form fieldset:disabled :is(input, textarea, button[aria-pressed]) {
+  opacity: 1;
+  cursor: default;
+  -webkit-text-fill-color: currentColor;
+}
+.settings :disabled {
+  color: var(--muted);
+}
+.settings .primary:disabled {
+  background: var(--soft);
+  box-shadow: none;
+}
+nav .add:disabled,
+.log .shortcut-list button:disabled {
+  opacity: 1;
+  color: var(--muted);
+  background: #f5f0f6;
+  box-shadow: none;
+}
+.shortcut-list button:disabled .food-art {
+  filter: grayscale(75%);
+}
+.section-heading .inline:disabled {
+  color: var(--muted);
+  box-shadow: none;
+}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Check, ChevronDown, Coffee, Heart, Soup, Sparkles, Trash2 } from 'lucide-react'
+import { OfflineError } from './cloud'
 import type { Entry } from './diary'
 import { localMatch, parseDescription, searchMeal } from './estimate'
 import { quickMeals, Source } from './summary'
@@ -9,6 +10,8 @@ type Props = {
   initial: Entry
   editing: boolean
   favourites: Entry[]
+  viewOnly: boolean
+  onSignIn?: () => void
   onSave: (entry: Entry, favourite: boolean) => Promise<void>
   onDelete: () => Promise<void>
 }
@@ -50,7 +53,7 @@ function amount(value: string) {
   return value === '' ? null : Number(value)
 }
 
-export function EntryForm({ initial, editing, favourites, onSave, onDelete }: Props) {
+export function EntryForm({ initial, editing, favourites, viewOnly, onSignIn, onSave, onDelete }: Props) {
   const [draft, setDraft] = useState(() => draftFor(initial))
   const [favourite, setFavourite] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -60,9 +63,13 @@ export function EntryForm({ initial, editing, favourites, onSave, onDelete }: Pr
   const [checkRename, setCheckRename] = useState(false)
   const [lookup,setLookup]=useState<'ready'|'offer'|'searching'|'done'>('ready')
   const [notice,setNotice]=useState('')
+  const disabled = viewOnly || !!onSignIn || busy || lookup === 'searching'
   const overrides=useRef(new Set<string>())
   const pending=useRef<AbortController|null>(null)
   useEffect(()=>()=>pending.current?.abort(),[])
+  useEffect(() => {
+    if (!viewOnly) setError('')
+  }, [viewOnly])
 
   async function estimate() {
     const {name,cents}=parseDescription(draft.name)
@@ -114,7 +121,7 @@ export function EntryForm({ initial, editing, favourites, onSave, onDelete }: Pr
   }
 
   async function persist(action: 'save' | 'delete') {
-    if (busy) return
+    if (disabled) return
     setBusy(true)
     setError('')
     try {
@@ -141,10 +148,13 @@ export function EntryForm({ initial, editing, favourites, onSave, onDelete }: Pr
           favourite,
         )
       }
-    } catch {
-      setError(
-        `Couldn’t ${action} this entry on this device. Your changes are still here. Please try again.`,
-      )
+    } catch (reason) {
+      if (reason instanceof OfflineError) {
+        const retry = action === 'save' ? 'It’s safe to save again.' : 'It’s safe to try deleting again.'
+        setError(`Can’t reach your online diary. Your changes are still here. ${retry}`)
+      } else {
+        setError(`Couldn’t ${action} this entry online. Your changes are still here. Please try again.`)
+      }
     } finally {
       setBusy(false)
     }
@@ -152,7 +162,7 @@ export function EntryForm({ initial, editing, favourites, onSave, onDelete }: Pr
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (confirming || checkRename || lookup==='searching') return
+    if (disabled || confirming || checkRename) return
     if (recipeName && draft.name.trim() !== recipeName && nutrients.some(([key]) => draft[key] !== '')) {
       setCheckRename(true)
       return
@@ -204,7 +214,7 @@ export function EntryForm({ initial, editing, favourites, onSave, onDelete }: Pr
       }}
       autoComplete="off"
     >
-      <fieldset disabled={busy||lookup==='searching'}>
+      <fieldset disabled={disabled}>
         <label>
           Name
           <input
@@ -365,16 +375,21 @@ export function EntryForm({ initial, editing, favourites, onSave, onDelete }: Pr
       </fieldset>
 
       <div className="ef-footer" key={checkRename ? 'rename' : confirming ? 'delete' : 'save'}>
-        {error && <p role="alert">{error}</p>}
-        {checkRename ? (
+        {error && !onSignIn && <p role="alert">{error}</p>}
+        {onSignIn ? (
+          <>
+            <p role="alert">Your login has ended. Copy any details you need. Signing in will clear this draft.</p>
+            <button type="button" className="ef-save" onClick={onSignIn}>Sign in</button>
+          </>
+        ) : checkRename ? (
           <>
             <p role="status">Keep the nutrition values from {recipeName}?</p>
-            <button type="button" disabled={busy} onClick={clearNutrition}>
+            <button type="button" disabled={disabled} onClick={clearNutrition}>
               Clear values
             </button>
             <button
               type="button"
-              disabled={busy}
+              disabled={disabled}
               className="ef-save"
               onClick={() => void persist('save')}
             >
@@ -384,13 +399,13 @@ export function EntryForm({ initial, editing, favourites, onSave, onDelete }: Pr
         ) : confirming ? (
           <>
             <p role="status">Delete this entry from your diary?</p>
-            <button type="button" disabled={busy} onClick={() => setConfirming(false)}>
+            <button type="button" disabled={disabled} onClick={() => setConfirming(false)}>
               Cancel
             </button>
             <button
               type="button"
               className="ef-danger"
-              disabled={busy}
+              disabled={disabled}
               onClick={() => void persist('delete')}
             >
               Confirm delete
@@ -402,14 +417,14 @@ export function EntryForm({ initial, editing, favourites, onSave, onDelete }: Pr
               <button
                 type="button"
                 aria-label="Delete entry"
-                disabled={busy}
+                disabled={disabled}
                 className="ef-trash"
                 onClick={() => setConfirming(true)}
               >
                 <Trash2 size={20} aria-hidden="true" />
               </button>
             )}
-            <button className="ef-save" type="submit" disabled={busy||lookup==='searching'}>
+            <button className="ef-save" type="submit" disabled={disabled}>
               <Check size={21} aria-hidden="true" /> {busy ? 'Saving…' : 'Save entry'}
             </button>
           </>
