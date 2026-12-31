@@ -46,11 +46,22 @@ async function stranger(reply: Response): Promise<string> {
 
 /** Sending these twice is harmless, unlike a change whose answer got lost. */
 const repeatable = (input: Parameters<typeof fetch>[0], init?: RequestInit) =>
-  (init?.method ?? 'GET') === 'GET' || /\/auth\/v1\/token|\/rest\/v1\/diary_keys/.test(String(input))
+  (init?.method ?? 'GET') === 'GET' ||
+  /\/auth\/v1\/token|\/rest\/v1\/diary_keys/.test(input instanceof Request ? input.url : input.toString())
 
 const hash = async (text: string) => {
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+function check<T>({ data, error, status }: Reply<T>): T {
+  if (!error) return data
+  // The database always gives a code. Without one, something in front of it answered.
+  if (temporary(status) || !error.code) throw new DiaryError('offline', `diary ${reason(status, error.message)}`)
+  const code = /^\w{1,10}$/.test(error.code ?? '') ? error.code! : ''
+  if (code === '42501' || code === '23503') throw new DiaryError('unlinked')
+  if (status === 401) throw new DiaryError('login')
+  throw new DiaryError(/^2[23]/.test(code) ? 'refused' : 'error', code)
 }
 
 export function createLogin({ url, publicKey, email, password, key }: Settings, send: typeof fetch): Login {
@@ -77,16 +88,6 @@ export function createLogin({ url, publicKey, email, password, key }: Settings, 
     }),
   )
 
-  function check<T>({ data, error, status }: Reply<T>): T {
-    if (!error) return data
-    // The database always gives a code. Without one, something in front of it answered.
-    if (temporary(status) || !error.code) throw new DiaryError('offline', `diary ${reason(status, error.message)}`)
-    const code = /^\w{1,10}$/.test(error.code ?? '') ? error.code! : ''
-    if (code === '42501' || code === '23503') throw new DiaryError('unlinked')
-    if (status === 401) throw new DiaryError('login')
-    throw new DiaryError(/^2[23]/.test(code) ? 'refused' : 'error', code)
-  }
-
   return {
     ask: async (work) => check(await work(await keyed)),
     async register() {
@@ -101,10 +102,11 @@ export function createLogin({ url, publicKey, email, password, key }: Settings, 
           },
         },
       }).auth.signInWithPassword({ email, password })
-      if (error)
-        throw temporary(error.status)
-          ? new DiaryError('offline', `sign-in ${error.status ? reason(error.status) : answered || reason(0, error.message)}`)
-          : new DiaryError('login')
+      if (error) {
+        if (!temporary(error.status)) throw new DiaryError('login')
+        const why = (!error.status && answered) || reason(error.status, error.message)
+        throw new DiaryError('offline', `sign-in ${why}`)
+      }
       const token = data.session.access_token
       const db = createClient(url, publicKey, {
         accessToken: async () => token,

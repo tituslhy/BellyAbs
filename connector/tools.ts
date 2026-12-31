@@ -15,13 +15,22 @@ class Mistake extends Error {}
 const date = z.iso.date().refine((day) => day >= '0001', 'Use a real year').describe('YYYY-MM-DD, in Singapore')
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM, 24-hour').describe('HH:MM, 24-hour, in Singapore')
 const id = z.string().min(1).max(200).describe('The meal’s ID, from another tool’s reply')
-const amount = (what: string) => z.number().min(0).max(100_000).nullable().describe(`${what} Null if unknown.`)
+
+/** A chat that was opened before a field existed sends its numbers as text. Other text is still refused. */
+const fromText = (value: unknown) => {
+  if (typeof value !== 'string') return value
+  const text = value.trim()
+  if (text === 'null') return null
+  return /^\d+(\.\d+)?$/.test(text) ? Number(text) : value
+}
+const amount = (what: string) =>
+  z.preprocess(fromText, z.number().min(0).max(100_000).nullable()).describe(`${what} Null if unknown.`)
 
 // No defaults here: a correction uses the same fields, and must leave the ones it doesn't name alone.
 const fields = {
   name: z.string().trim().min(1).max(200),
   kind: z.enum(['food', 'drink']),
-  portion: z.number().min(0.01).max(1).describe('How much of a full serving the person had. 0.5 is half.'),
+  portion: z.preprocess(fromText, z.number().min(0.01).max(1)).describe('How much of a full serving the person had. 0.5 is half.'),
   paid_sgd: amount('What the person paid, in Singapore dollars. Never scaled by portion. 0 is a treat.'),
   kcal: amount('Calories in a full serving.'),
   protein: amount('Grams in a full serving.'),

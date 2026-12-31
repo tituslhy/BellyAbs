@@ -32,11 +32,19 @@ async function stranger(reply) {
   const words = [reply.status, reply.headers.get("cf-mitigated") ?? "", type, title.replace(/[^a-z ]/gi, " ")];
   return words.join(" ").replace(/\s+/g, " ").trim();
 }
-var repeatable = (input, init) => (init?.method ?? "GET") === "GET" || /\/auth\/v1\/token|\/rest\/v1\/diary_keys/.test(String(input));
+var repeatable = (input, init) => (init?.method ?? "GET") === "GET" || /\/auth\/v1\/token|\/rest\/v1\/diary_keys/.test(input instanceof Request ? input.url : input.toString());
 var hash = async (text) => {
   const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
+function check({ data, error, status }) {
+  if (!error) return data;
+  if (temporary(status) || !error.code) throw new DiaryError("offline", `diary ${reason(status, error.message)}`);
+  const code = /^\w{1,10}$/.test(error.code ?? "") ? error.code : "";
+  if (code === "42501" || code === "23503") throw new DiaryError("unlinked");
+  if (status === 401) throw new DiaryError("login");
+  throw new DiaryError(/^2[23]/.test(code) ? "refused" : "error", code);
+}
 function createLogin({ url, publicKey, email, password, key }, send) {
   const inTime = async (input, init) => {
     const late = AbortSignal.timeout(TIMEOUT);
@@ -59,14 +67,6 @@ function createLogin({ url, publicKey, email, password, key }, send) {
       global: { fetch: inTime, headers: { "x-bellyabs-key": value } }
     })
   );
-  function check({ data, error, status }) {
-    if (!error) return data;
-    if (temporary(status) || !error.code) throw new DiaryError("offline", `diary ${reason(status, error.message)}`);
-    const code = /^\w{1,10}$/.test(error.code ?? "") ? error.code : "";
-    if (code === "42501" || code === "23503") throw new DiaryError("unlinked");
-    if (status === 401) throw new DiaryError("login");
-    throw new DiaryError(/^2[23]/.test(code) ? "refused" : "error", code);
-  }
   return {
     ask: async (work) => check(await work(await keyed)),
     async register() {
@@ -81,8 +81,11 @@ function createLogin({ url, publicKey, email, password, key }, send) {
           }
         }
       }).auth.signInWithPassword({ email, password });
-      if (error)
-        throw temporary(error.status) ? new DiaryError("offline", `sign-in ${error.status ? reason(error.status) : answered || reason(0, error.message)}`) : new DiaryError("login");
+      if (error) {
+        if (!temporary(error.status)) throw new DiaryError("login");
+        const why = !error.status && answered || reason(error.status, error.message);
+        throw new DiaryError("offline", `sign-in ${why}`);
+      }
       const token = data.session.access_token;
       const db = createClient(url, publicKey, {
         accessToken: async () => token,
@@ -150,11 +153,17 @@ var Mistake = class extends Error {
 var date = z.iso.date().refine((day) => day >= "0001", "Use a real year").describe("YYYY-MM-DD, in Singapore");
 var time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM, 24-hour").describe("HH:MM, 24-hour, in Singapore");
 var id = z.string().min(1).max(200).describe("The meal’s ID, from another tool’s reply");
-var amount = (what) => z.number().min(0).max(1e5).nullable().describe(`${what} Null if unknown.`);
+var fromText = (value) => {
+  if (typeof value !== "string") return value;
+  const text = value.trim();
+  if (text === "null") return null;
+  return /^\d+(\.\d+)?$/.test(text) ? Number(text) : value;
+};
+var amount = (what) => z.preprocess(fromText, z.number().min(0).max(1e5).nullable()).describe(`${what} Null if unknown.`);
 var fields = {
   name: z.string().trim().min(1).max(200),
   kind: z.enum(["food", "drink"]),
-  portion: z.number().min(0.01).max(1).describe("How much of a full serving the person had. 0.5 is half."),
+  portion: z.preprocess(fromText, z.number().min(0.01).max(1)).describe("How much of a full serving the person had. 0.5 is half."),
   paid_sgd: amount("What the person paid, in Singapore dollars. Never scaled by portion. 0 is a treat."),
   kcal: amount("Calories in a full serving."),
   protein: amount("Grams in a full serving."),
@@ -488,9 +497,7 @@ function openLogin(env, send, key) {
   };
   const missing = Object.entries(settings).flatMap(([name, value]) => value ? [] : [name]);
   if (missing.length) {
-    const stop = async () => {
-      throw new DiaryError("settings", missing.join(", "));
-    };
+    const stop = () => Promise.reject(new DiaryError("settings", missing.join(", ")));
     return { ask: stop, register: stop };
   }
   return createLogin(

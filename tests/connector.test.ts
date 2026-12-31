@@ -451,6 +451,30 @@ test('a saved meal is reported as saved even if the totals fail', async () => {
   assert.equal(body.day_totals, null)
 })
 
+test('a number sent as text counts as a number, and unknown stays unknown', async () => {
+  const { call, client } = await open()
+  const text = { ...soup, portion: '0.5', paid_sgd: '6.35', kcal: ' 400 ', saturated_fat: '8', cholesterol: 'null', fat: null }
+  const { meal } = (await call('log_meal', text)).body
+  assert.deepEqual(
+    [meal.portion, meal.paid_sgd, meal.kcal, meal.saturated_fat, meal.cholesterol, meal.fat, meal.sugar],
+    [0.5, 6.35, 400, 8, null, null, null],
+  )
+  const changed = (await call('update_meal', { id: meal.id, cholesterol: '185', saturated_fat: 'null' })).body.meal
+  assert.deepEqual([changed.cholesterol, changed.saturated_fat, changed.kcal, changed.fat], [185, null, 400, null])
+  for (const value of ['', ' ', '8 g', 'about 8', '1e3', '0x10', '-1', '100001', true, []])
+    assert.ok((await call('update_meal', { id: meal.id, kcal: value })).failed, JSON.stringify(value))
+  assert.equal(person.entries[0].details.kcal, 400)
+  // Claude is still told to send numbers.
+  const { tools } = await client.listTools()
+  for (const name of ['log_meal', 'update_meal']) {
+    const { properties, required = [] } = tools.find((t) => t.name === name)!.inputSchema as any
+    assert.match(JSON.stringify(properties.kcal), /"number".*"null"/)
+    assert.equal(properties.portion.type, 'number')
+    assert.ok(properties.kcal.description && properties.portion.description)
+    assert.ok(!required.includes('kcal') && !required.includes('portion'))
+  }
+})
+
 test('impossible values are refused before anything is sent', async () => {
   const { call } = await open()
   const broken = [
