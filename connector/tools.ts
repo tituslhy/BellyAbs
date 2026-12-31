@@ -114,7 +114,7 @@ function explain(error: unknown, tool: string, started: Moment): string {
     unlinked:
       'The connector’s login isn’t linked to a diary, so nothing was read or saved. The BellyAbs README says how to link it.',
     offline:
-      'The diary can’t be reached right now. Wait a few minutes. If it keeps happening, its free Supabase project may be paused, and can be woken from the Supabase dashboard.' +
+      'The diary can’t be reached right now. Tell the person, and offer to try again in a few minutes. There’s no need to investigate. If it lasts for hours, its free Supabase project may be paused, and they can wake it from the Supabase dashboard.' +
       retry(tool, started),
     refused: 'The diary refused this. Nothing was changed. Check the values.',
     error: 'Something went wrong. Check the diary before trying again.',

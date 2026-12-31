@@ -212,6 +212,36 @@ test('a diary that cannot be reached says so, and recovers', async () => {
   assert.equal((await call('log_meal', soup)).body.status, 'saved')
 })
 
+test('a dropped sign-in or read is tried again by itself, and a change never is', async () => {
+  keep(saved({ id: 'a' }))
+  const dropped = new Set<string>()
+  server.intercept = (method, path) => {
+    const step = `${method} ${path.split('?')[0]}`
+    if (dropped.has(step)) return undefined
+    dropped.add(step)
+    return new TypeError('error sending request')
+  }
+  const { call } = await open()
+  assert.equal((await call('get_totals')).body.meals, 1)
+  assert.equal(signIns(), 2)
+  assert.match((await call('delete_meal', { id: 'a' })).text, /may or may not have gone through/)
+  assert.equal(server.requests.filter((r) => r.method === 'DELETE').length, 1)
+  assert.equal(person.entries.length, 1)
+})
+
+test('the log says why the diary could not be reached, without the address', async () => {
+  const { call } = await open()
+  server.intercept = () => new TypeError('error sending request for url (https://bellyabs.test/x?limit=5&id=eq.private): dns error')
+  const reply = await call('get_totals')
+  assert.equal(signIns(), 3)
+  assert.match(reply.text, /no need to investigate/i)
+  server.intercept = () => new Response('', { status: 503 })
+  await call('get_totals')
+  server.intercept = (_, path) => (path.startsWith('/rest/') ? new TypeError('connection reset by peer') : undefined)
+  await call('get_totals')
+  assert.deepEqual(logged, ['get_totals: offline sign-in dns', 'get_totals: offline sign-in 503', 'get_totals: offline diary reset'])
+})
+
 // Logging
 
 test('a meal is saved in the form the app uses', async () => {
