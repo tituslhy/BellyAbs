@@ -1,0 +1,524 @@
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { chromium } from 'playwright-core'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { FakeSupabase } from './fake-supabase.ts'
+
+const output = await mkdtemp(join(tmpdir(), 'bellyabs-ui-'))
+console.log('Screenshots in', output)
+const build = join(output, 'app')
+const endpoint = 'https://bellyabs.test'
+execFileSync(process.execPath, ['scripts/build.mjs', '--out', build], {
+  env: {
+    ...process.env,
+    BELLYABS_SUPABASE_URL: endpoint,
+    BELLYABS_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_example',
+  },
+})
+const server = spawn(process.execPath, ['scripts/serve.mjs', '--port', '0', '--dir', build], {
+  stdio: ['ignore', 'pipe', 'inherit'],
+})
+let browser
+try {
+  const [line] = await Promise.race([
+    once(server.stdout, 'data'),
+    once(server, 'exit').then(() => { throw new Error('Local server stopped before startup') }),
+  ])
+  const url = String(line).trim().split(' ').at(-1)
+  browser = await chromium.launch({ channel: 'chrome', headless: true })
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    timezoneId: 'Asia/Singapore',
+  })
+  const fake = new FakeSupabase()
+  const email = 'sam@example.test'
+  const password = 'fictional-password'
+  fake.addPerson('sam', email, password)
+  fake.addPerson('lee', 'lee@example.test', password)
+  const now = new Date('2026-12-31T04:00:00Z')
+  // Match the browser clock even when this runs years before or after the fixture date.
+  const session = fake.session.bind(fake)
+  fake.session = (id) => ({
+    ...session(id, Math.floor((now.getTime() - Date.now()) / 1000) + 3600),
+    expires_in: 3600,
+  })
+  let offline = false
+  let hold // while set, saves wait for it
+  const setOffline = async (value) => {
+    offline = value
+    await context.setOffline(value)
+  }
+  await context.route('**/*', async (route) => {
+    const request = route.request()
+    const target = new URL(request.url())
+    if (target.origin === new URL(url).origin) return route.continue()
+    if (offline || target.origin !== endpoint) return route.abort()
+    const headers = {
+      'access-control-allow-origin': new URL(url).origin,
+      'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
+      'access-control-allow-headers': request.headers()['access-control-request-headers'] || '*',
+    }
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    if (hold && request.method() === 'POST') await hold
+    const response = await fake.fetch(request.url(), {
+      method: request.method(),
+      headers: await request.allHeaders(),
+      body: request.postDataBuffer(),
+    })
+    await route.fulfill({
+      status: response.status, headers: { ...headers, ...Object.fromEntries(response.headers) },
+      body: await response.text(),
+    })
+  })
+  const page = await context.newPage()
+  page.setDefaultTimeout(4000)
+  const errors = []
+  page.on('pageerror', (error) => errors.push(String(error)))
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const input = (name) => page.getByLabel(name, { exact: true })
+  const visible = (text) => page.getByText(text, { exact: true }).first().waitFor()
+  const snap = async (name) => {
+    await page.evaluate(() => document.fonts.ready)
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
+    await page.screenshot({ path: join(output, name + '.png'), fullPage: !name.startsWith('picker'), animations: 'disabled' })
+  }
+  const widths = [320, 390, 1280]
+  const layouts = async (prefix) => {
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 844 })
+      await snap(prefix + '-' + width)
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+  }
+  const signedOut = async () => {
+    await button('Sign in').waitFor()
+    assert.equal(await page.locator('nav, .meals, .quick, .settings, dialog').count(), 0)
+    assert.equal(await page.getByText('Test iced latte').count(), 0)
+  }
+  const focus = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  const copy = page.getByText('Can’t reach your online diary. You can look back, and log again once you’re connected.', {exact: true})
+  const shown = async (picture) => {
+    await page.locator(picture).waitFor()
+    await page.waitForFunction((css) => document.querySelector(css)?.naturalWidth > 0, picture)
+  }
+  const disabled = async (...controls) => {
+    for (const control of controls) assert.ok(await control.isDisabled(), String(control))
+  }
+  await page.clock.setFixedTime(now)
+  await page.goto(url)
+  await signedOut()
+  assert.equal(await input('Email').getAttribute('autocomplete'), 'username')
+  assert.equal(await input('Password').getAttribute('autocomplete'), 'current-password')
+  await layouts('sign-in')
+  await input('Email').fill(email)
+  await page.keyboard.press('Tab')
+  await page.keyboard.type('incorrect')
+  await page.keyboard.press('Enter')
+  await page.getByRole('alert').filter({hasText: /email or password/i}).waitFor()
+  assert.equal(await input('Email').inputValue(), email)
+  await input('Password').fill(password)
+  for (const [status, message] of [[429, /too many tries/i], [400, /something went wrong/i]]) {
+    fake.intercept = () => Response.json({ msg: 'Try again' }, { status })
+    await button('Sign in').click()
+    await page.getByRole('alert').filter({ hasText: message }).waitFor()
+  }
+  fake.intercept = () => undefined
+  await setOffline(true)
+  await button('Sign in').click()
+  await page.getByRole('alert').filter({ hasText: /can’t reach your online diary/i }).waitFor()
+  await setOffline(false)
+  fake.intercept = method => method === 'GET' ? Response.json({ message: 'Error' }, { status: 400 }) : undefined
+  await button('Sign in').click()
+  await button('Retry').waitFor()
+  assert.equal(await page.locator('nav').count(), 0)
+  fake.intercept = () => undefined
+  await button('Retry').click()
+  await visible('Quick add')
+  await snap('empty')
+  await button('Journal').click()
+  await visible('Your meals will appear here as you log them.')
+  await shown('.journal-empty img[src="/bao-company.webp"]')
+  await layouts('journal-empty')
+  await button('Today').click()
+  await button('Add entry').click()
+  await input('Name').fill('KFC Doom 2 piece meal, $13.95')
+  await button('Estimate from text').click()
+  assert.equal(await input('Energy').inputValue(),'970')
+  assert.equal(await input('Amount paid').inputValue(),'13.95')
+  await input('Energy').fill('950')
+  await input('Amount paid').fill('14.50')
+  await button('Save entry').click()
+  await visible('S$14.50')
+  await page.reload()
+  await visible('S$14.50')
+  await page.getByText('KFC Doom Chicken 2 pcs Meal',{exact:true}).click()
+  assert.equal(await input('Energy').inputValue(),'950')
+  await button('Delete entry').click()
+  await button('Confirm delete').click()
+  await page.getByRole('dialog').waitFor({state:'detached'})
+  await button('Add entry').click()
+  await input('Name').fill('KFC Doom Burger Meal $9.95')
+  await input('Amount paid').fill('0')
+  await input('Energy').fill('900')
+  await button('Estimate from text').click()
+  assert.equal(await input('Amount paid').inputValue(),'0')
+  assert.equal(await input('Energy').inputValue(),'900')
+  await button('Close').click()
+  await page.route('**/api/estimate', async route=>{
+    assert.deepEqual(route.request().postDataJSON(),{description:'Fictional lunch'})
+    await route.fulfill({json:{name:'Lunch',kind:'food',kcal:400,cents:1234,source:'AI estimate'}})
+  })
+  await button('Add entry').click()
+  await input('Name').fill('Fictional lunch $5')
+  await button('Estimate from text').click()
+  await button('Ask Bao online').click()
+  await visible('AI estimate')
+  assert.equal(await input('Amount paid').inputValue(),'5.00')
+  await button('Close').click()
+  await button('Add entry').click()
+  await input('Name').fill('Test iced latte')
+  await button('Drink').click()
+  await input('Amount paid').fill('8.50')
+  await input('Energy').fill('380')
+  await input('Caffeine').fill('150')
+  await button('Half').click()
+  await input('Save as favourite').check()
+  await snap('form')
+  await button('Save entry').click()
+  await visible('S$8.50')
+  await visible('75 mg')
+  await page.reload()
+  await visible('Test iced latte')
+  await page.getByText('Test iced latte', { exact: true }).last().click()
+  await button('All').click()
+  await button('Save entry').click()
+  await visible('150 mg')
+  await button('Add entry').click()
+  await page.getByRole('dialog').getByText('Test iced latte', { exact: true }).click()
+  assert.equal(await input('Portion (%)').inputValue(), '50')
+  await input('Name').fill('A gift')
+  await input('Amount paid').fill('0')
+  await button('Save entry').click()
+  await button('Keep and save').click()
+  await visible('S$0.00')
+  await button('You').click()
+  const downloaded = page.waitForEvent('download')
+  await page.getByRole('link', { name: /Download diary/ }).click()
+  const file = await downloaded
+  const backup = join(output, file.suggestedFilename())
+  await file.saveAs(backup)
+  await button('Journal').click()
+  await page.getByText('A gift', { exact: true }).click()
+  await button('Delete entry').click()
+  await button('Confirm delete').click()
+  await page.getByText('A gift', { exact: true }).waitFor({ state: 'detached' })
+  await button('You').click()
+  const choose = button('Restore from a file')
+  const selectFile = async (data) => {
+    const picking = page.waitForEvent('filechooser')
+    await choose.press('Enter')
+    await (await picking).setFiles(data)
+  }
+  const before = structuredClone(fake.people.get('sam'))
+  const writes = () => fake.requests.filter(r => r.method !== 'GET').length
+  const initialWrites = writes()
+  await selectFile({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{') })
+  await page.getByRole('alert').filter({ hasText: /file/i }).waitFor()
+  assert.equal(await button('Restore').count(), 0)
+  assert.deepEqual(fake.people.get('sam'), before)
+  await selectFile(backup)
+  await page.getByText(/This file has 2 meals and 1 favourite.*Nothing is replaced/).waitFor()
+  await layouts('restore')
+  await button('Cancel').press('Enter')
+  await button('Restore').waitFor({ state: 'detached' })
+  assert.equal(writes(), initialWrites)
+  await selectFile(backup)
+  fake.intercept = method => method === 'POST' ? new Response(null, { status: 503 }) : undefined
+  await button('Restore').press('Enter')
+  await page.getByRole('alert').filter({ hasText: /Restoring again is safe/ }).waitFor()
+  fake.intercept = () => undefined
+  await button('Restore').press('Enter')
+  await visible('Added 1 meal and 0 favourites.')
+  await button('Journal').click()
+  await visible('A gift')
+  await visible('S$0.00')
+  await shown('.journal .section-heading img[src="/bao-company.webp"]')
+  await layouts('journal')
+  await page.getByText('A gift', { exact: true }).last().click()
+  await button('Delete entry').click()
+  await button('Confirm delete').click()
+  await page.getByText('A gift', { exact: true }).waitFor({ state: 'detached' })
+  await button('Journal').click()
+  await visible('Test iced latte')
+  await button('Trends').click()
+  await visible('S$8.50')
+  await button('You').click()
+  const today = await page.evaluate(() => new Date().toLocaleDateString('sv-SE'))
+  await input('Birthday month').selectOption(today.slice(5, 7))
+  await input('Birthday day').selectOption(today.slice(8))
+  await button('Save preferences').click()
+  await button('Today').click()
+  await page
+    .getByText(/Happy birthday/)
+    .first()
+    .waitFor()
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true))
+  await setOffline(true)
+  await page.reload()
+  await visible('Test iced latte')
+  await copy.waitFor()
+  await page.getByText(/Saved copy from .*2026.*12:00/).waitFor()
+  // Bao dresses for the time in Singapore, and every outfit is kept for offline use.
+  for (const [hour, name] of [[4, 'bao'], [6, 'bao-afternoon'], [10, 'bao-dinner'], [14, 'bao-night'], [21, 'bao-morning'], [4, 'bao']]) {
+    await page.clock.setFixedTime(new Date(now).setUTCHours(hour))
+    await focus()
+    await shown(`.bao img[src="/${name}.webp"]`)
+  }
+  await disabled(button('Add entry'), button('Add'), button('Chicken rice'))
+  await layouts('copy')
+  await page.locator('.meals').getByText('Test iced latte').click()
+  await disabled(input('Name'), button('Delete entry'), button('Save entry'))
+  await page.locator('dialog summary').click()
+  await disabled(input('Notes'))
+  await button('Close').click()
+  await button('Ask Bao').click()
+  await button('What did I spend on drinks this week?').click()
+  await visible('S$8.50 in logged drink prices.')
+  await page.keyboard.press('Escape')
+  await button('Journal').click()
+  await visible('Test iced latte')
+  await button('Trends').click()
+  await visible('S$8.50')
+  await button('You').click()
+  await disabled(input('Birthday month'), input('Birthday day'), input('Keep Bao quiet'),
+    button('Save preferences'), button('Remove Test iced latte from favourites'), choose)
+  const href = await page.getByRole('link', { name: /Download diary/ }).getAttribute('href')
+  const download = JSON.parse(decodeURIComponent(href.split(',')[1]))
+  assert.equal(download.entries[0].name, 'Test iced latte')
+  assert.ok(!('copySavedAt' in download))
+  await button('Today').click()
+  await page.getByRole('button', { name: /^Select day,/ }).click()
+  await button('Next month').click()
+  await visible('January 2027')
+  await page.keyboard.press('Escape')
+  await setOffline(false)
+  await copy.waitFor({state:'detached'})
+  assert.ok(await button('Add entry').isEnabled())
+  await page.getByText('Chicken rice', { exact: true }).first().click()
+  await input('Name').fill('Different meal')
+  await button('Save entry').click()
+  await button('Clear values').click()
+  assert.equal(await input('Energy').inputValue(), '')
+  await button('Close').click()
+  await page.getByText('Chicken rice', { exact: true }).first().click()
+  await input('Amount paid').fill('6.80')
+  // Nothing closes the form while a save is on its way, so a failed one is always seen.
+  let release
+  hold = new Promise((resolve) => { release = resolve })
+  fake.intercept = (method) => method === 'POST' ? new Response(null, { status: 503 }) : undefined
+  await button('Save entry').click()
+  await page.getByText('Saving…').waitFor()
+  await disabled(button('Close'))
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await page.mouse.click(5, 5)
+  release()
+  hold = undefined
+  await page.getByRole('alert').filter({ hasText: /your changes are still here/i }).waitFor()
+  assert.equal(await input('Amount paid').inputValue(), '6.80')
+  fake.intercept = () => undefined
+  // The write succeeds, then the connection drops before the next read.
+  fake.intercept = (method) => method === 'GET' ? new Response(null, {status:503}) : undefined
+  await button('Save entry').click()
+  await visible('S$15.30')
+  await copy.waitFor()
+  assert.equal(await page.locator('dialog').count(), 0)
+  fake.intercept = () => undefined
+  await button('Try again').click()
+  await copy.waitFor({state:'detached'})
+  await page.reload()
+  await visible('S$15.30')
+  const openCalendar = () => page.getByRole('button', { name: /^Select day,/ }).click()
+  const picker = page.getByRole('dialog', { name: 'Choose a diary date' })
+  await openCalendar()
+  await snap('calendar')
+  await picker.getByRole('button', { name: /31 December 2026, birthday, meals logged/ }).waitFor()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: /^Select day, .*1 January 2027/ }).waitFor()
+  await openCalendar()
+  await button('January 2027').click()
+  await button('Next year').click()
+  await button('Feb').click()
+  await picker.getByRole('button', { name: /29 February 2028/ }).click()
+  await openCalendar()
+  await button('Next month').click()
+  await visible('March 2028')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: /^Select day, .*29 February 2028/ }).waitFor()
+  await openCalendar()
+  await picker.getByRole('button', { name: 'Today', exact: true }).click()
+  await visible('S$15.30')
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 844 })
+    await snap('today-' + width)
+    await openCalendar()
+    await snap('picker-' + width)
+    assert.ok(await picker.evaluate((el) => el.scrollWidth <= el.clientWidth))
+    await button('Close calendar').click()
+  }
+  await button('Ask Bao').click()
+  await page.getByRole('dialog').waitFor()
+  await page.keyboard.press('Escape')
+  await button('Trends').click()
+  await shown('.trends img[src="/bao-dashboard.webp"]')
+  await layouts('trends')
+  await snap('week')
+  await page.setViewportSize({ width: 320, height: 700 })
+  await button('Add entry').click()
+  await input('Name').fill('Pear tea')
+  await button('Drink').click()
+  await input('Amount paid').fill('3.20')
+  await input('Date').fill('2026-12-30')
+  await input('Time').fill('16:05')
+  await input('Portion (%)').fill('65')
+  await page.locator('dialog summary').click()
+  for (const [i, name] of ['Energy','Caffeine','Protein','Carbs','Fat','Fibre','Sugar','Sodium'].entries())
+    await input(name).fill(String(i + 1))
+  await input('Source').fill('Test label')
+  await input('Notes').fill('Less ice')
+  await input('Save as favourite').check()
+  const fields = () => page.locator('.entry-form input, .entry-form textarea, button[aria-pressed]').evaluateAll(
+    nodes => nodes.map(node => [node.value, node.checked, node.getAttribute('aria-pressed')]))
+  const draft = await fields()
+  fake.intercept = (method) => method === 'GET' ? Response.json({message:'Unavailable'}, {status:400}) : undefined
+  await focus()
+  await button('Retry').waitFor()
+  assert.deepEqual(await fields(), draft)
+  fake.intercept = () => undefined
+  await button('Retry').click()
+  await button('Retry').waitFor({ state: 'detached' })
+  await setOffline(true)
+  await button('Save entry').click()
+  await page.locator('dialog [role="alert"]').filter({hasText:/safe to save again/i}).waitFor()
+  assert.deepEqual(await fields(), draft)
+  await focus()
+  await page.locator('dialog').getByRole('button', {name:'Try again'}).waitFor()
+  await disabled(button('Save entry'))
+  assert.deepEqual(await fields(), draft)
+  await snap('offline-draft')
+  await setOffline(false)
+  await button('Try again').waitFor({state:'detached'})
+  assert.deepEqual(await fields(), draft)
+  await button('Save entry').click()
+  await visible('Pear tea')
+  await button('You').click()
+  await button('Sign out').click()
+  await button('Cancel').click()
+  await button('Sign out').click()
+  await button('Confirm sign out').click()
+  await signedOut()
+  await focus()
+  await page.reload()
+  await signedOut()
+  await input('Email').fill('lee@example.test')
+  await input('Password').fill(password)
+  await button('Sign in').click()
+  await visible('Quick add')
+  assert.equal(await page.locator('.meals button').count(), 0)
+  assert.equal(await page.getByText('Test iced latte').count(), 0)
+  // Even if an old refresh returns after a refused save, keep only the warned draft.
+  await button('Add entry').click()
+  await input('Name').fill('Plum tea')
+  const held = Promise.withResolvers()
+  const started = page.waitForRequest(request => request.method() === 'GET' && request.url().includes('/entries'))
+  fake.intercept = (method, path) => {
+    if (path.includes('save_meal')) return Response.json({ message: 'Expired' }, { status: 401 })
+    if (method === 'GET' && path.includes('/entries')) return held.promise
+  }
+  await focus()
+  await started
+  await button('Save entry').click()
+  await page.getByRole('alert').filter({ hasText: /login has ended.*clear this draft/i }).waitFor()
+  assert.equal(await input('Name').inputValue(), 'Plum tea')
+  const late = page.waitForResponse(response => response.url().includes('/entries'))
+  held.resolve(Response.json([]))
+  await (await late).finished()
+  await focus()
+  await button('Sign in').click()
+  await signedOut()
+
+  // A browser that still holds the diary from before it went online.
+  fake.addPerson('mei', 'mei@example.test', password)
+  await page.evaluate(() => new Promise((resolve, reject) => {
+    const open = indexedDB.open('bellyabs', 1)
+    open.onerror = () => reject(open.error)
+    open.onupgradeneeded = () => {
+      open.result.createObjectStore('entries', { keyPath: 'id' })
+      open.result.createObjectStore('favourites', { keyPath: 'id' })
+      open.result.createObjectStore('preferences')
+    }
+    open.onsuccess = () => {
+      const tx = open.result.transaction(['entries', 'favourites'], 'readwrite')
+      const meal = (id, name) => ({ id, name, kind: 'food', date: '2026-12-31', time: '09:00', portion: 1, cents: 450,
+        kcal: null, protein: null, carbs: null, fat: null, caffeine: null, fibre: null, sugar: null, sodium: null, source: '', note: '' })
+      for (const [id, name] of [['old-1', 'Old prata'], ['old-2', 'Old congee'], ['old-3', 'Refused pie']])
+        tx.objectStore('entries').put(meal(id, name))
+      tx.objectStore('favourites').put(meal('old prata', 'Old prata'))
+      tx.oncomplete = () => { open.result.close(); resolve() }
+    }
+  }))
+  fake.intercept = (method, path) => method === 'POST' && path.includes('/entries') ? new Response(null, {status:503}) : undefined
+  await input('Email').fill('mei@example.test')
+  await input('Password').fill(password)
+  await button('Sign in').click()
+  await visible('The meals saved in this browser haven’t moved online yet. They’re safe here.')
+  await visible('Quick add')
+  assert.ok(await button('Add entry').isEnabled())
+  fake.intercept = () => undefined
+  await button('Move them now').click()
+  await visible('Moved 2 meals and 1 favourite from this browser.')
+  await visible('Couldn’t move Refused pie. It’s still in this browser, and you can log it again.')
+  await visible('Old congee')
+  await layouts('moved')
+  await button('Got it').click()
+  await page.getByText(/Moved 2 meals/).waitFor({ state: 'detached' })
+  await page.getByText('Old congee', { exact: true }).click()
+  await button('Delete entry').click()
+  await button('Confirm delete').click()
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await page.reload()
+  await visible('Quick add')
+  await page.locator('.meals').getByText('Old prata').waitFor()
+  assert.equal(await page.getByText(/Moved|Old congee/).count(), 0)
+  // The project is paused and the login has run out: the copy still opens, and nobody is signed out.
+  await page.evaluate(() => {
+    const login = JSON.parse(localStorage.getItem('bellyabs.session'))
+    login.expires_at = Math.floor(Date.now() / 1000) - 10
+    localStorage.setItem('bellyabs.session', JSON.stringify(login))
+  })
+  fake.intercept = () => Response.json({ message: 'paused' }, { status: 540 })
+  await page.reload()
+  await copy.waitFor({ timeout: 15000 })
+  await page.locator('.meals').getByText('Old prata').waitFor()
+  await disabled(button('Add entry'))
+  fake.intercept = () => undefined
+  await page.reload()
+  await visible('Quick add')
+  assert.ok(await button('Add entry').isEnabled())
+  await button('You').click()
+  await selectFile(backup)
+  fake.intercept = method => method === 'POST' ? Response.json({ message: 'Expired' }, { status: 401 }) : undefined
+  await button('Restore').click()
+  await signedOut()
+  await page.getByRole('alert').filter({ hasText: /login has ended/i }).waitFor()
+  assert.deepEqual(errors, [])
+  console.log('Diary, favourites, birthday, offline and layout checks passed.')
+} finally {
+  await browser?.close()
+  server.kill()
+  await rm(build, {recursive:true, force:true})
+}

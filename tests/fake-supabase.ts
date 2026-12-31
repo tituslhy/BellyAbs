@@ -1,0 +1,174 @@
+// A small stand-in for Supabase that answers the real client's requests from memory.
+import { createClient } from '@supabase/supabase-js'
+import { steadyFetch } from '../src/cloud'
+
+type Row = { id: string; details: Record<string, unknown>; updated_at?: string }
+type Person = { entries: Row[]; favourites: Row[]; preferences: Row[]; bao_lines: Row[] } // a line's ID is its day
+type Table = keyof Person
+
+const byId = (a: Row, b: Row) => (a.id < b.id ? -1 : 1)
+// Use PostgREST-style timestamps with sub-millisecond precision.
+const seededAt = '2028-01-27T23:30:00.000123+00:00'
+const json = (body: unknown, status = 200) =>
+  new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+export class FakeSupabase {
+  people = new Map<string, Person>()
+  passwords = new Map<string, { id: string; password: string }>()
+  /** A helper's ID, and the ID of the person whose diary it works on. */
+  links = new Map<string, string>()
+  requests: { method: string; path: string; body: unknown }[] = []
+  mode: 'online' | 'offline' | 'hanging' = 'online'
+  /** Answer a request yourself, or return undefined to let it through. */
+  intercept: (
+    method: string, path: string, count: number,
+  ) => Response | Error | undefined | Promise<Response | Error | undefined> = () => undefined
+  /** Meals the database refuses, by name. */
+  refuses = (row: Row) => String(row.details.name).startsWith('Refused')
+  private entryWrites = 0
+
+  private nextEntryTimestamp() {
+    return new Date(Date.parse(seededAt) + ++this.entryWrites).toISOString().replace('Z', '123+00:00')
+  }
+
+  addPerson(id: string, email: string, password: string) {
+    this.passwords.set(email, { id, password })
+    this.people.set(id, { entries: [], favourites: [], preferences: [], bao_lines: [] })
+    return this.people.get(id)!
+  }
+
+  session(id: string, seconds = 3600) {
+    const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url')
+    const expires_at = Math.floor(Date.now() / 1000) + seconds
+    return {
+      access_token: `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: id, exp: expires_at })}.${part('fake')}`,
+      refresh_token: 'refresh-' + id,
+      token_type: 'bearer',
+      expires_in: seconds,
+      expires_at,
+      user: { id, aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2028-01-01T00:00:00Z' },
+    }
+  }
+
+  client(storage = memoryStorage()) {
+    return createClient('https://bellyabs.test', 'fake-publishable-key', {
+      auth: { storage, storageKey: 'bellyabs.session', autoRefreshToken: false, detectSessionInUrl: false },
+      db: { retry: false },
+      global: { fetch: steadyFetch((input, init) => this.fetch(input, init)) },
+    })
+  }
+
+  fetch = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
+    const request = new Request(input, init)
+    const url = new URL(request.url)
+    const text = await request.text()
+    const body = text ? JSON.parse(text) : undefined
+    this.requests.push({ method: request.method, path: url.pathname + url.search, body })
+    if (this.mode === 'offline') throw new TypeError('Failed to fetch')
+    if (this.mode === 'hanging')
+      return new Promise((_, reject) => {
+        const wait = setTimeout(() => reject(new TypeError('Failed to fetch')), 2000) // keeps the test process awake
+        init.signal?.addEventListener('abort', () => {
+          clearTimeout(wait)
+          reject(init.signal!.reason)
+        })
+      })
+    const answer = await this.intercept(request.method, url.pathname + url.search, this.requests.length)
+    if (answer instanceof Error) throw answer
+    return answer ?? this.answer(request, url, body)
+  }
+
+  answer(request: Request, url: URL, body: any): Response {
+    if (url.pathname === '/auth/v1/logout') return json(null, 204)
+    if (url.pathname === '/auth/v1/token') {
+      if (url.searchParams.get('grant_type') === 'refresh_token') {
+        const id = String(body.refresh_token).replace('refresh-', '')
+        if (this.people.has(id)) return json(this.session(id))
+        return json({ error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' }, 400)
+      }
+      const person = this.passwords.get(body.email)
+      if (person?.password === body.password) return json(this.session(person!.id))
+      return json({ error_code: 'invalid_credentials', msg: 'Invalid login credentials' }, 400)
+    }
+
+    const token = request.headers.get('Authorization')?.split('.')[1] ?? ''
+    const caller = token && JSON.parse(Buffer.from(token, 'base64url').toString()).sub
+    if (!this.people.has(caller)) return json({ code: '42501', message: 'permission denied' }, 401)
+
+    const name = url.pathname.replace('/rest/v1/', '')
+    const linked = this.links.get(caller)
+    if (name === 'diary_helpers') return json(linked ? [{ owner_id: linked }] : [])
+    // As the row rules have it: your own rows, and what a helper may do with its owner's.
+    const helps =
+      name === 'entries' || request.method === 'GET' || (name === 'bao_lines' && request.method !== 'DELETE')
+    const reach = [caller, ...(linked && helps ? [linked] : [])]
+    const owner = [body].flat()[0]?.user_id ?? caller
+    if ([body].flat().some((r) => (r?.user_id ?? caller) !== owner) || !reach.includes(owner))
+      return json({ code: '42501', message: 'new row violates row-level security policy' }, 403)
+    const person = this.people.get(owner)!
+    const wanted = url.searchParams.get('user_id')?.replace('eq.', '')
+    const within = reach.filter((id) => !wanted || id === wanted).map((id) => this.people.get(id)!)
+    const refused = () => json({ code: '23514', message: 'violates check constraint' }, 400)
+    const put = (table: Table, row: Row) => {
+      if (table === 'entries') row.updated_at = this.nextEntryTimestamp()
+      person[table] = [...person[table].filter((r) => r.id !== row.id), row]
+    }
+    if (name === 'rpc/save_meal') {
+      const { meal, favourite_id } = body
+      if (this.refuses({ id: meal.id, details: meal })) return refused()
+      put('entries', { id: meal.id, details: meal })
+      if (favourite_id) put('favourites', { id: favourite_id, details: { ...meal, id: favourite_id } })
+      return json(null, 204)
+    }
+    const table = name as Table
+    const chosen = (r: Row) =>
+      [...url.searchParams].every(([column, filter]) => {
+        if (column !== 'id' && column !== 'day' && column !== 'updated_at') return true
+        const [, op, wanted] = filter.match(/^(\w+)\.(.*)$/)!
+        if (column === 'updated_at') return op === 'eq' && (r.updated_at ?? seededAt) === wanted
+        const value = column === 'id' ? r.id : String(r.details.date)
+        return { eq: value === wanted, gt: value > wanted, gte: value >= wanted, lte: value <= wanted }[op]
+      })
+    const wantsRows = request.headers.get('Prefer')?.includes('return=representation')
+    if (request.method === 'GET') {
+      const limit = Math.min(1000, Number(url.searchParams.get('limit') ?? 1000)) // Supabase's own cap
+      const rows = within.flatMap((p) => p[table].filter(chosen))
+      if (url.searchParams.get('order') === 'id.asc') rows.sort(byId)
+      const page = rows.slice(0, limit)
+      return json(table === 'entries' ? page.map((row) => ({ ...row, updated_at: row.updated_at ?? seededAt })) : page)
+    }
+    if (request.method === 'DELETE') {
+      const gone = within.flatMap((p) => p[table].filter(chosen))
+      for (const p of within) p[table] = p[table].filter((r) => !gone.includes(r))
+      return wantsRows ? json(gone) : json(null, 204)
+    }
+    if (request.method === 'PATCH') {
+      if (this.refuses({ id: '', details: body.details })) return refused()
+      const changed = within.flatMap((p) => p[table].filter(chosen))
+      for (const row of changed) {
+        row.details = body.details
+        if (table === 'entries') row.updated_at = this.nextEntryTimestamp()
+      }
+      return json(changed)
+    }
+    if (table === 'bao_lines') {
+      put(table, { id: body.day, details: { line: body.line } })
+      return json([{ day: body.day, line: body.line }], 201)
+    }
+    const rows: Row[] = [body].flat().map((r: Row) => ({ id: r.id ?? 'profile', details: r.details }))
+    if (rows.some(this.refuses)) return refused()
+    const ignore = request.headers.get('Prefer')?.includes('ignore-duplicates')
+    const written = rows.filter((row) => !ignore || !person[table].some((r) => r.id === row.id))
+    for (const row of written) put(table, row)
+    return json(written, 201)
+  }
+}
+
+export function memoryStorage() {
+  const items = new Map<string, string>()
+  return {
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, value),
+    removeItem: (key: string) => void items.delete(key),
+  }
+}

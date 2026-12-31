@@ -1,0 +1,296 @@
+.entry-form {
+  --gutter: clamp(14px, 5vw, 24px);
+  padding: 0 var(--gutter);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.entry-form fieldset,
+.entry-form .ef-extra {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.entry-form .ef-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.entry-form label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+
+.entry-form input:not([type='checkbox']),
+.entry-form textarea,
+.entry-form .ef-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 9px 12px;
+  color: var(--ink);
+  background: white;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.entry-form textarea {
+  resize: vertical;
+}
+.entry-form input::placeholder {
+  color: var(--muted);
+  font-weight: 550;
+}
+.entry-form input[type='number'] {
+  appearance: textfield;
+}
+.entry-form input::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.entry-form input::-webkit-date-and-time-value {
+  text-align: left;
+}
+.entry-form :is(input, textarea, summary, button) {
+  scroll-margin-block: 72px 105px;
+}
+
+.entry-form :is(input, textarea):focus,
+.entry-form .ef-input:focus-within,
+.entry-form :is(summary, button):focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 1px;
+}
+
+.entry-form .ef-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.entry-form .ef-input input[type='number'] {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  padding: 0;
+  outline: none;
+}
+
+.entry-form button,
+.entry-form summary,
+.entry-form .ef-favourite {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font: inherit;
+  color: var(--purple);
+  cursor: pointer;
+}
+
+.entry-form button {
+  justify-content: center;
+  padding: 0;
+  border-radius: 14px;
+}
+.entry-form button:active {
+  filter: brightness(0.92);
+}
+.entry-form button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+.entry-form button svg {
+  flex: none;
+}
+
+.entry-form .ef-recipes {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 4px;
+  margin: -9px -4px -4px;
+}
+
+.entry-form .ef-recipes button {
+  flex: none;
+  background: var(--soft);
+  max-width: 90%;
+  min-height: 38px;
+  border-radius: 20px;
+  padding: 0 12px;
+}
+
+.entry-form .ef-recipes span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.entry-form .ef-kind,
+.entry-form .ef-portion {
+  display: flex;
+  gap: 6px;
+}
+.entry-form .ef-kind button {
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+}
+.entry-form .ef-portion {
+  margin-top: 5px;
+}
+.entry-form .ef-portion button {
+  flex: 1;
+  padding-inline: 7px;
+}
+.entry-form .ef-portion .ef-input {
+  width: 76px;
+  gap: 2px;
+  padding-inline: 9px;
+}
+.entry-form .ef-portion input {
+  text-align: center;
+}
+.entry-form button[aria-pressed] {
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.entry-form button[aria-pressed='true'] {
+  color: var(--purple);
+  background: var(--soft);
+  border-color: currentColor;
+  box-shadow: inset 0 0 0 0.5px currentColor;
+}
+
+.entry-form .ef-serving {
+  padding-top: 14px;
+  margin-bottom: -4px;
+  border-top: 1px solid var(--line);
+}
+.entry-form .ef-serving strong {
+  font-size: 16px;
+  font-weight: 850;
+}
+.entry-form .ef-serving p {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+  margin: 3px 0 0;
+}
+
+.entry-form summary {
+  justify-content: space-between;
+  list-style: none;
+}
+.entry-form summary::-webkit-details-marker {
+  display: none;
+}
+.entry-form details[open] summary svg {
+  transform: rotate(180deg);
+}
+.entry-form .ef-extra {
+  padding-top: 6px;
+}
+.entry-form .ef-favourite {
+  margin-top: -9px;
+  gap: 9px;
+  color: var(--ink);
+}
+.entry-form input[type='checkbox'] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--purple);
+}
+
+.entry-form .ef-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+  position: sticky;
+  bottom: 0;
+  margin-inline: calc(-1 * var(--gutter));
+  padding: 12px var(--gutter) max(16px, env(safe-area-inset-bottom));
+  background: #fffcfa;
+  border-top: 1px solid var(--line);
+  font-size: 16px;
+}
+.entry-form .ef-footer p {
+  width: 100%;
+  font-size: 14px;
+  margin: 0;
+}
+.entry-form .ef-footer button {
+  flex: 1;
+  min-height: 49px;
+  border-radius: 18px;
+}
+.entry-form .ef-footer .ef-save {
+  background: var(--purple);
+  color: white;
+}
+.entry-form .ef-footer .ef-trash {
+  flex: 0 0 49px;
+}
+.entry-form .ef-trash,
+.entry-form [role='alert'] {
+  color: #a02744;
+}
+.entry-form .ef-footer .ef-danger {
+  color: white;
+  background: #a02744;
+  flex: 1.6;
+}
+
+@media (max-width: 400px) {
+  .entry-form :is(input[type='date'], input[type='time'], .ef-input) {
+    padding-inline: 7px;
+  }
+  .entry-form .ef-portion {
+    gap: 4px;
+  }
+  .entry-form .ef-portion button {
+    padding-inline: 3px;
+  }
+  .entry-form .ef-portion .ef-input {
+    width: 65px;
+    padding-inline: 6px;
+  }
+}
+.entry-form .ef-estimate {
+  margin-top:-6px;
+  color:var(--purple);
+  overflow-wrap:anywhere;
+}
+.ef-estimate button {
+  padding:9px 13px;
+  display:flex;
+  align-items:center;
+  gap:6px;
+  background:var(--soft);
+  border-radius:18px;
+}
+.ef-estimate p {font-size:13px;margin:5px 0 0;font-weight:700}
+.ef-serving {overflow-wrap:anywhere}
+
+.entry-form .ef-footer button:disabled {
+  cursor: default;
+}

@@ -1,0 +1,494 @@
+import { baoPicture } from './bao'
+import { DiaryCalendar } from './DiaryCalendar'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { BookOpen, ChartNoAxesColumn, House, MessageCircle, Plus, UserRound, X } from 'lucide-react'
+import { blankEntry, localDate, repeatEntry, type Diary, type Entry } from './diary'
+import {
+  moveBrowserDiary,
+  putEntry,
+  putPreferences,
+  readDiary,
+  removeEntry,
+  removeFavourite,
+  restoreDiary,
+  signOut,
+} from './store'
+import { OfflineError, SESSION_KEY, SignInNeeded, type Added } from './cloud'
+import { SignIn } from './SignIn'
+import { EntryForm } from './EntryForm'
+import { Summary, QuickAdd, MealList, Details, dateLabel, quickMeals } from './summary'
+import { Journal, Trends, Settings, AskBao, baoMessage } from './Views'
+
+type Page = 'Today' | 'Journal' | 'Trends' | 'You'
+type Panel = { title: 'Add entry' | 'Edit entry'; entry: Entry } | { title: 'Ask Bao' | 'Daily details' }
+const tabs = [
+  ['Today', House],
+  ['Trends', ChartNoAxesColumn],
+  ['Journal', BookOpen],
+  ['You', UserRound],
+] as const
+
+function Navigation({ page, go, add, viewOnly }: {
+  page: Page
+  go: (p: Page) => void
+  add: () => void
+  viewOnly: boolean
+}) {
+  const links = tabs.map(([label, Icon]) => (
+    <button key={label} aria-current={page === label ? 'page' : undefined} onClick={() => go(label)}>
+      <Icon size={23} strokeWidth={2.3} />
+      {label}
+    </button>
+  ))
+  return (
+    <nav aria-label="Main">
+      {links.slice(0, 2)}
+      <button className="primary add" aria-label="Add entry" disabled={viewOnly} onClick={add}>
+        <Plus size={26} strokeWidth={3} />
+        <span>Log meal</span>
+      </button>
+      {links.slice(2)}
+    </nav>
+  )
+}
+
+function Sheet({
+  panel,
+  close,
+  saving,
+  children,
+}: {
+  panel: Panel
+  close?: () => void
+  saving: boolean // stay open, so a failed save is seen
+  children: React.ReactNode
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const dismiss = saving ? undefined : close
+  useEffect(() => {
+    const dialog = ref.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby="sheet-title"
+      onCancel={(event) => dismiss ? dismiss() : event.preventDefault()}
+      // Browsers close a dialog on a second Escape whatever the page says.
+      onClose={(event) => dismiss ? dismiss() : event.currentTarget.showModal()}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) dismiss?.()
+      }}
+    >
+      <div>
+        <header className="sheet-header">
+          <h2 id="sheet-title">{panel.title}</h2>
+          {close && <button aria-label="Close" disabled={saving} onClick={close}><X /></button>}
+        </header>
+        {children}
+      </div>
+    </dialog>
+  )
+}
+
+type Snapshot = Awaited<ReturnType<typeof readDiary>>
+
+/** Reports the one-time move of meals that were kept in this browser. */
+function MoveNote({ moved, retry, dismiss }: {
+  moved: Added | 'waiting'
+  retry: () => void
+  dismiss: () => void
+}) {
+  if (moved === 'waiting')
+    return (
+      <div className="diary-status" role="status">
+        <div>The meals saved in this browser haven’t moved online yet. They’re safe here.</div>
+        <button onClick={retry}>Move them now</button>
+      </div>
+    )
+  const count = (n: number, one: string) => (n ? [`${n} ${one}${n === 1 ? '' : 's'}`] : [])
+  const what = [...count(moved.entries, 'meal'), ...count(moved.favourites, 'favourite')].join(' and ')
+  return (
+    <div className="diary-status" role="status">
+      <div>
+        {what && <div>{`Moved ${what} from this browser.`}</div>}
+        {moved.skipped.length > 0 && (
+          <div>
+            {`Couldn’t move ${moved.skipped.join(', ')}. `}
+            {moved.skipped.length === 1
+              ? 'It’s still in this browser, and you can log it again.'
+              : 'They’re still in this browser, and you can log them again.'}
+          </div>
+        )}
+      </div>
+      <button onClick={dismiss}>Got it</button>
+    </div>
+  )
+}
+
+function newestFirst(a: Entry, b: Entry) {
+  return (b.date + b.time).localeCompare(a.date + a.time)
+}
+
+export function App() {
+  const [diary, setDiary] = useState<Snapshot>()
+  const [access, setAccess] = useState<'open' | 'signedOut' | 'signingOut' | 'restoreExpired'>('open')
+  const [today, setToday] = useState(() => localDate())
+  const [picture, setPicture] = useState(() => baoPicture(new Date()))
+  const [selected, setSelected] = useState('')
+  const [page, setPage] = useState<Page>('Today')
+  const [panel, setPanel] = useState<Panel>()
+  const [error, setError] = useState('')
+  const [offlineError, setOfflineError] = useState(false)
+  const day = selected || today
+  const viewOnly = !!diary?.copySavedAt
+  const [saving, setSaving] = useState(false)
+  async function holdOpen(write: () => Promise<void>) {
+    setSaving(true)
+    try {
+      await write()
+    } finally {
+      setSaving(false)
+    }
+  }
+  // A new login gets its own sequence. Neither late reads nor late writes can reopen a session.
+  const session = useRef<{ revision: number; move?: Promise<void> } | null>({ revision: 0 })
+  const [moved, setMoved] = useState<Added | 'waiting'>()
+  const endSession = useCallback((reason: 'signingOut' | 'expired' | 'signedOut' | 'restoreExpired') => {
+    session.current = null
+    setDiary(undefined)
+    setMoved(undefined)
+    setError('')
+    setSelected('')
+    setPage('Today')
+    setAccess(reason === 'expired' ? 'signedOut' : reason)
+    // Keep just the open draft until the person has seen the warning.
+    setPanel(current => reason === 'expired' && current && 'entry' in current ? current : undefined)
+  }, [])
+
+  async function leave() {
+    endSession('signingOut')
+    try {
+      await signOut()
+    } catch {
+      setError('Couldn’t finish signing out. Please try again.')
+    } finally {
+      setAccess('signedOut')
+    }
+  }
+
+  const refresh = useCallback(async () => {
+    const active = session.current
+    if (!active) return
+    const revision = ++active.revision
+    // Before the first read, so moved meals show straight away. If it fails, the next refresh tries again.
+    active.move ??= moveBrowserDiary().then(
+      (added) => {
+        if (active !== session.current) return
+        const news = added && (added.entries || added.favourites || added.skipped.length)
+        setMoved(news ? added : undefined)
+      },
+      () => {
+        active.move = undefined
+        if (active === session.current) setMoved('waiting')
+      },
+    )
+    await active.move
+    if (active !== session.current || revision !== active.revision) return
+    try {
+      const result = await readDiary()
+      if (active !== session.current || revision !== active.revision) return
+      result.entries.sort(newestFirst)
+      setDiary(result)
+      setError('')
+    } catch (reason) {
+      if (active !== session.current || revision !== active.revision) return
+      if (reason instanceof SignInNeeded) endSession('expired')
+      else setError(reason instanceof OfflineError
+        ? 'Can’t reach your online diary. Check your connection and try again.'
+        : 'Couldn’t load your diary. Please try again.')
+    }
+  }, [endSession])
+
+  async function restore(file: Diary) {
+    const active = session.current
+    if (!active || viewOnly) throw new SignInNeeded()
+    try {
+      return await restoreDiary(file)
+    } catch (reason) {
+      if (active === session.current && reason instanceof SignInNeeded) endSession('restoreExpired')
+      throw reason
+    } finally {
+      // A lost reply can still mean some meals made it online.
+      if (active === session.current) await refresh()
+    }
+  }
+
+  async function change(
+    write: () => Promise<void>,
+    saved: (current: Snapshot) => Snapshot,
+    done?: () => void,
+  ) {
+    const active = session.current
+    if (!active || viewOnly) return
+    try {
+      await write()
+    } catch (reason) {
+      if (active !== session.current) return
+      if (reason instanceof SignInNeeded) endSession('expired')
+      else throw reason
+      return
+    }
+    if (active !== session.current) return
+    // Show the confirmed change even if the next read fails without a device copy.
+    setDiary(current => current && saved(current))
+    done?.()
+    await refresh()
+  }
+
+  useEffect(() => {
+    const tick = () => {
+      setToday(localDate())
+      setPicture(baoPicture(new Date()))
+    }
+    const update = () => {
+      tick()
+      void refresh()
+    }
+    const signedOutElsewhere = (event: StorageEvent) => {
+      if (event.key === null || (event.key === SESSION_KEY && event.newValue === null))
+        endSession('signedOut')
+    }
+    const warn = () => setOfflineError(true)
+    const timer = setInterval(tick, 30000)
+    update()
+    window.addEventListener('focus', update)
+    window.addEventListener('online', update)
+    window.addEventListener('storage', signedOutElsewhere)
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker
+        .register('/sw.js')
+        .then((registration) => {
+          const worker = registration.installing
+          if (!worker) {
+            if (!registration.active && !registration.waiting) warn()
+            return
+          }
+          const check = () => {
+            if (worker.state === 'redundant' && !registration.active) warn()
+          }
+          worker.addEventListener('statechange', check)
+          check()
+        })
+        .catch(warn)
+    } else warn()
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', update)
+      window.removeEventListener('online', update)
+      window.removeEventListener('storage', signedOutElsewhere)
+    }
+  }, [endSession, refresh])
+  if (access === 'signingOut') return <main className="welcome">Signing out…</main>
+  if ((access === 'signedOut' || access === 'restoreExpired') && !panel && !error) {
+    return (
+      <>
+        {access === 'restoreExpired' && (
+          <div className="container diary-status" role="alert">
+            Your login has ended. Sign in again to restore your file.
+          </div>
+        )}
+        <SignIn onSuccess={() => {
+          session.current = { revision: 0 }
+          setAccess('open')
+          void refresh()
+        }} />
+      </>
+    )
+  }
+
+  const moveNote = moved && (moved !== 'waiting' || (!viewOnly && !error)) && (
+    <MoveNote moved={moved} retry={refresh} dismiss={() => setMoved(undefined)} />
+  )
+  const status = (
+    <>
+      {diary?.copySavedAt && (
+        <div className="diary-status" role="status">
+          <div>
+            <div>Can’t reach your online diary. You can look back, and log again once you’re connected.</div>
+            <time dateTime={diary.copySavedAt}>
+              Saved copy from {new Date(diary.copySavedAt).toLocaleString(undefined, {
+                dateStyle: 'medium', timeStyle: 'short',
+              })}
+            </time>
+          </div>
+          <button onClick={refresh}>Try again</button>
+        </div>
+      )}
+      {error && (
+        <div className="diary-status" role="alert">
+          {error}
+          <button onClick={access === 'signedOut' ? leave : refresh}>Retry</button>
+        </div>
+      )}
+    </>
+  )
+  if (!diary && !panel)
+    return <main className="welcome">{error ? status : 'Opening your diary…'}</main>
+
+  function go(destination: Page, date = '') {
+    setPage(destination)
+    setSelected(date === today ? '' : date)
+    window.scrollTo(0, 0)
+  }
+  const edit = (entry: Entry) => setPanel({ title: 'Edit entry', entry })
+  const add = (entry: Entry = blankEntry(page === 'Today' ? day : today)) =>
+    setPanel({ title: 'Add entry', entry })
+  const close = () => setPanel(current => current === panel ? undefined : current)
+  const entries = diary?.entries ?? []
+  const favourites = diary?.favourites ?? []
+  const items = entries.filter((e) => e.date === day)
+  const shortcuts = [
+    ...favourites,
+    ...quickMeals(day).filter(
+      (e) => !favourites.some((f) => f.name.toLowerCase() === e.name.toLowerCase()),
+    ),
+  ].slice(0, 3)
+  const content = diary && (
+    <>
+      <header className="top">
+        <div className="container">
+          <button className="brand" onClick={() => go('Today')}>
+            BellyAbs
+          </button>
+          <Navigation page={page} go={go} viewOnly={viewOnly} add={() => add()} />
+          {page === 'Today' && (
+            <DiaryCalendar
+              day={day}
+              today={today}
+              entries={entries}
+              birthday={diary.preferences.birthday}
+              select={(date) => go('Today', date)}
+            />
+          )}
+        </div>
+      </header>
+      <div className="container">
+        {offlineError && <div role="alert">Offline access unavailable. Keep this tab open.</div>}
+        {!panel && status}
+        {!panel && moveNote}
+      </div>
+      {page === 'Today' ? (
+        <main className="container home">
+          <div className="hero">
+            <div className="day-title">
+              <h1>{day === today ? 'Today' : dateLabel(day, { day: 'numeric', month: 'long' })}</h1>
+              {day === today ? (
+                <p>
+                  {items.length
+                    ? items.length + ' ' + (items.length === 1 ? 'entry' : 'entries') + ' logged'
+                    : 'Your food diary'}
+                </p>
+              ) : (
+                <button className="inline" onClick={() => go('Today')}>
+                  Back to today
+                </button>
+              )}
+            </div>
+            <button className="bao" aria-label="Ask Bao" onClick={() => setPanel({ title: 'Ask Bao' })}>
+              <img src={picture} alt="" />
+              <i aria-hidden="true">✦</i>
+              <span className="bubble">
+                {baoMessage(items, diary.preferences, day)}
+                <small>
+                  <MessageCircle size={14} /> Ask Bao
+                </small>
+              </span>
+            </button>
+          </div>
+          <div className="columns">
+            <Summary items={items} details={() => setPanel({ title: 'Daily details' })} />
+            <section className="panel log">
+              <div className="section-heading">
+                <h2>{day === today ? 'Today’s meals' : 'Meals'}</h2>
+                <button className="inline" disabled={viewOnly} onClick={() => add()}>
+                  <Plus size={17} strokeWidth={3} /> Add
+                </button>
+              </div>
+              {items.length === 0 && (
+                <p>{viewOnly ? 'No meals logged for this day.' : 'Pick a quick add or log your own meal.'}</p>
+              )}
+              <QuickAdd disabled={viewOnly} items={shortcuts} open={(entry) => add(repeatEntry(entry, day))} />
+              <MealList items={items} edit={edit} />
+            </section>
+          </div>
+        </main>
+      ) : (
+        <main className="container inner">
+          {page === 'Journal' && <Journal entries={entries} edit={edit} />}
+          {page === 'Trends' && (
+            <Trends entries={entries} today={today} visit={(date) => go('Today', date)} />
+          )}
+          {page === 'You' && (
+            <Settings
+              diary={diary}
+              viewOnly={viewOnly}
+              signOut={leave}
+              restore={restore}
+              save={(preferences) => change(
+                () => putPreferences(preferences),
+                current => ({ ...current, preferences }),
+              )}
+              remove={(id) => change(
+                () => removeFavourite(id),
+                current => ({ ...current, favourites: current.favourites.filter(f => f.id !== id) }),
+              )}
+            />
+          )}
+        </main>
+      )}
+    </>
+  )
+
+  return (
+    <>
+      {content}
+      {panel && (
+        <Sheet panel={panel} close={diary ? close : undefined} saving={saving}>
+          {status}
+          {'entry' in panel && (
+            <EntryForm
+              initial={panel.entry}
+              editing={panel.title === 'Edit entry'}
+              favourites={favourites}
+              viewOnly={viewOnly}
+              onSignIn={!diary ? close : undefined}
+              onSave={(entry, favourite) => change(
+                () => holdOpen(() => putEntry(entry, favourite)),
+                current => ({
+                  ...current,
+                  entries: [...current.entries.filter(e => e.id !== entry.id), entry].sort(newestFirst),
+                }),
+                () => {
+                  close()
+                  if (panel.title === 'Add entry' || page === 'Today') go('Today', entry.date)
+                },
+              )}
+              onDelete={() => change(
+                () => holdOpen(() => removeEntry(panel.entry.id)),
+                current => ({
+                  ...current,
+                  entries: current.entries.filter(e => e.id !== panel.entry.id),
+                }),
+                close,
+              )}
+            />
+          )}
+          {panel.title === 'Daily details' && <Details items={items} />}
+          {panel.title === 'Ask Bao' && <AskBao entries={entries} day={day} />}
+        </Sheet>
+      )}
+    </>
+  )
+}

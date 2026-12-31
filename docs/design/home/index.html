@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BellyAbs · Home screen concepts</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #f2f1ed;
+      color: #252821;
+      font: 16px/1.4 system-ui, sans-serif;
+    }
+    main {
+      width: min(94%, 1160px, max(780px, 132svh));
+      margin: auto;
+      padding: 22px 0;
+    }
+    header, section, h2 { display: flex; align-items: baseline; }
+    header { justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+    h1 { font: 600 clamp(26px, 3vw, 36px)/1.1 Georgia, serif; letter-spacing: -.04em; }
+    h1, h2, p { margin: 0; }
+    p { color: #585d54; font-size: 14px; }
+    section { margin-top: 20px; justify-content: space-around; gap: 18px; }
+    a { text-decoration: none; color: inherit; min-width: 0; }
+    h2 { font-size: 16px; font-weight: 600; gap: 8px; margin: 0 0 12px 2px; }
+    span {
+      display: inline-grid;
+      width: 24px;
+      height: 24px;
+      place-items: center;
+      color: white;
+      border-radius: 50%;
+      font-size: 13px;
+    }
+    img {
+      display: block;
+      width: min(100%, max(275px, calc((100svh - 162px) * .4615)));
+      border-radius: 9% / 4.15%;
+      box-shadow: 0 8px 24px #28241212, 0 0 0 1px #2824120a;
+      cursor: zoom-in;
+    }
+    a:hover img, a:focus-visible img { outline: 2px solid #686d60; outline-offset: 3px; }
+    @media (max-width: 700px) {
+      main { width: min(90%, 400px); }
+      section { flex-direction: column; align-items: stretch; gap: 34px; }
+      img { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>BellyAbs home screens</h1>
+      <p>Select a screen to see it full size.</p>
+    </header>
+    <section aria-label="Three home screen concepts">
+      <a href="journal.png">
+        <h2><span style="background:#506134">A</span> Food journal</h2>
+        <img src="journal.png" alt="An illustrated kopi and kaya toast greeting above a warm, paper-textured food diary.">
+      </a>
+      <a href="dashboard.png">
+        <h2><span style="background:#134de5">B</span> Daily dashboard</h2>
+        <img src="dashboard.png" alt="A macro chart and daily totals above a compact dinner suggestion and meal photos.">
+      </a>
+      <a href="companion.png">
+        <h2><span style="background:#732282">C</span> Meet Bao</h2>
+        <img src="companion.png" alt="Bao, a xiao long bao in a lavender gym headband, offers fish soup above a colourful daily nutrition summary.">
+      </a>
+    </section>
+  </main>
+</body>
+</html>

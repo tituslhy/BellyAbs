@@ -1,0 +1,220 @@
+// The only file that talks to Supabase. Every call works on the signed-in person's own diary.
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Diary, Entry, Preferences } from './diary'
+
+export class OfflineError extends Error {
+  override name = 'OfflineError'
+  constructor() {
+    super('Can’t reach your online diary.')
+  }
+}
+export class SignInNeeded extends Error {
+  override name = 'SignInNeeded'
+  constructor() {
+    super('Sign in to open your diary.')
+  }
+}
+export type SignInResult = 'ok' | 'wrong' | 'offline' | 'wait' | 'error'
+export type Added = { entries: number; favourites: number; skipped: string[] } // skipped: names
+export type Cloud = {
+  signIn(email: string, password: string): Promise<SignInResult>
+  signOut(): Promise<void>
+  owner(): Promise<string> // user ID; throws SignInNeeded or OfflineError
+  savedOwner(): string | undefined // who is signed in on this device, without asking the server
+  read(): Promise<Diary>
+  // With an owner, a change is refused unless that person is still the one signed in.
+  saveMeal(entry: Entry, favouriteId?: string, owner?: string): Promise<void>
+  removeEntry(id: string, owner?: string): Promise<void>
+  removeFavourite(id: string, owner?: string): Promise<void>
+  savePreferences(prefs: Preferences, owner?: string): Promise<void>
+  addMissing(diary: Diary, owner: string): Promise<Added>
+}
+
+export const SESSION_KEY = 'bellyabs.session'
+const PAGE = 500
+const BATCH = 100
+
+type Reply<T> = { data: T; error: { message: string; code?: string } | null; status: number }
+type Row = { user_id: string; id?: string; details: Entry | Preferences }
+
+/** The database looked at the data and said no, as opposed to a lost connection or an ended login. */
+class Refused extends Error {}
+
+function unwrapReply<T>({ data, error, status }: Reply<T>): T {
+  if (!error) return data
+  if (!status || status >= 500 || status === 429) throw new OfflineError()
+  if (status === 401) throw new SignInNeeded()
+  if (/^2[23]/.test(error.code ?? '')) throw new Refused(error.message)
+  throw new Error(error.message)
+}
+
+/**
+ * Supabase's client forgets the login unless it knows a failed renewal is temporary, and it doesn't know
+ * the replies of a paused (540) or restricted (402) project. Report those as an ordinary server fault.
+ */
+export function steadyFetch(send: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    const reply = await send(input, init)
+    const url = input instanceof Request ? input.url : String(input)
+    // Only these mean that the login itself was turned down.
+    const renewalFailed = url.includes('grant_type=refresh_token') && !reply.ok && ![400, 401, 403].includes(reply.status)
+    return reply.status > 530 || reply.status === 402 || renewalFailed ? new Response(null, { status: 503 }) : reply
+  }
+}
+
+/** `storage` is where the client keeps the login, under SESSION_KEY. */
+export function createCloud(
+  client: SupabaseClient,
+  storage: Pick<Storage, 'getItem' | 'removeItem'>,
+  timeoutMs = 8000,
+): Cloud {
+  let signedOut = false
+  // Login calls can't be cancelled, so stop waiting for them instead.
+  const inTime = <T>(work: Promise<T>): Promise<T> => {
+    let timer: ReturnType<typeof setTimeout>
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new OfflineError()), timeoutMs)
+    })
+    return Promise.race([work, late]).finally(() => clearTimeout(timer))
+  }
+  const signal = () => AbortSignal.timeout(timeoutMs)
+
+  async function owner(): Promise<string> {
+    if (signedOut) throw new SignInNeeded()
+    const { data, error } = await inTime(client.auth.getSession())
+    if (error?.name === 'AuthRetryableFetchError') throw new OfflineError()
+    if (!data.session) throw new SignInNeeded()
+    return data.session.user.id
+  }
+
+  /** Renewing a login takes time, and another tab may have changed the account meanwhile. */
+  async function check(expected?: string): Promise<string> {
+    const now = await owner()
+    if (expected && expected !== now) throw new SignInNeeded()
+    return now
+  }
+
+  // The connector's login may also see the diary it helps with, so every query names the person signed in.
+  async function all(table: 'entries' | 'favourites', person: string): Promise<Entry[]> {
+    const found: Entry[] = []
+    // By ID, so a meal deleted between pages can't hide another one.
+    for (let last: string | undefined; ; ) {
+      let query = client.from(table).select('id,details').eq('user_id', person).order('id').limit(PAGE)
+      if (last !== undefined) query = query.gt('id', last)
+      const rows = unwrapReply(await query.abortSignal(signal())) as { id: string; details: Entry }[]
+      found.push(...rows.map((row) => row.details))
+      if (rows.length < PAGE) return found
+      last = rows[rows.length - 1].id
+    }
+  }
+
+  /** Adds rows that aren't online yet. Returns how many were new, and which the database refused. */
+  async function add(table: 'entries' | 'favourites' | 'preferences', rows: Row[]) {
+    const onConflict = table === 'preferences' ? 'user_id' : 'user_id,id'
+    const send = async (batch: Row[]) =>
+      unwrapReply(
+        await client.from(table).upsert(batch, { onConflict, ignoreDuplicates: true }).select('user_id').abortSignal(signal()),
+      )!.length
+    let added = 0
+    const skipped: string[] = []
+    for (let i = 0; i < rows.length; i += BATCH) {
+      const batch = rows.slice(i, i + BATCH)
+      try {
+        added += await send(batch)
+      } catch (error) {
+        if (!(error instanceof Refused)) throw error
+        for (const row of batch) {
+          try {
+            added += await send([row])
+          } catch (reason) {
+            if (!(reason instanceof Refused)) throw reason
+            skipped.push(table === 'preferences' ? 'Preferences' : row.details.name)
+          }
+        }
+      }
+    }
+    return { added, skipped }
+  }
+
+  async function remove(table: 'entries' | 'favourites', id: string, person?: string) {
+    const owner = await check(person)
+    unwrapReply(await client.from(table).delete().eq('user_id', owner).eq('id', id).abortSignal(signal()))
+  }
+
+  return {
+    async signIn(email, password) {
+      try {
+        const { error } = await inTime(
+          client.auth.signInWithPassword({ email: email.trim().toLowerCase(), password }),
+        )
+        if (!error) {
+          signedOut = false
+          return 'ok'
+        }
+        if (error.name === 'AuthRetryableFetchError') return 'offline'
+        if (error.code === 'invalid_credentials') return 'wrong'
+        return error.status === 429 ? 'wait' : 'error'
+      } catch (error) {
+        return error instanceof OfflineError ? 'offline' : 'error'
+      }
+    },
+    async signOut() {
+      signedOut = true
+      // Telling the server may fail offline. The client may also be stuck renewing an old login, so
+      // forget it here whatever happens. Its own sign-out still runs once it is free.
+      await inTime(client.auth.signOut({ scope: 'local' })).catch(() => {})
+      storage.removeItem(SESSION_KEY)
+    },
+    owner,
+    savedOwner() {
+      if (signedOut) return undefined
+      try {
+        return JSON.parse(storage.getItem(SESSION_KEY) ?? 'null')?.user?.id
+      } catch {
+        return undefined
+      }
+    },
+    async read() {
+      const person = await owner()
+      const [entries, favourites, preferences] = await Promise.all([
+        all('entries', person),
+        all('favourites', person),
+        client
+          .from('preferences')
+          .select('details')
+          .eq('user_id', person)
+          .limit(1)
+          .abortSignal(signal())
+          .then((reply) => unwrapReply(reply) as { details: Preferences }[]),
+      ])
+      return { entries, favourites, preferences: preferences[0]?.details ?? { name: '', birthday: '', quiet: false } }
+    },
+    async saveMeal(entry, favouriteId, person) {
+      await check(person)
+      unwrapReply(
+        await client.rpc('save_meal', { meal: entry, favourite_id: favouriteId ?? null }).abortSignal(signal()),
+      )
+    },
+    removeEntry: (id, person) => remove('entries', id, person),
+    removeFavourite: (id, person) => remove('favourites', id, person),
+    async savePreferences(prefs, person) {
+      await check(person)
+      const row = { details: prefs, updated_at: new Date().toISOString() }
+      unwrapReply(await client.from('preferences').upsert(row, { onConflict: 'user_id' }).abortSignal(signal()))
+    },
+    async addMissing({ entries, favourites, preferences }, user_id) {
+      await check(user_id)
+      const rows = (list: Entry[]) => list.map((details) => ({ user_id, id: details.id, details }))
+      const meals = await add('entries', rows(entries))
+      const saved = await add('favourites', rows(favourites))
+      // Blank ones would stop a later restore from bringing back a birthday.
+      const filled = preferences.name || preferences.birthday || preferences.quiet
+      const person = await add('preferences', filled ? [{ user_id, details: preferences }] : [])
+      return {
+        entries: meals.added,
+        favourites: saved.added,
+        skipped: [...meals.skipped, ...saved.skipped, ...person.skipped],
+      }
+    },
+  }
+}

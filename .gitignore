@@ -1,0 +1,7 @@
+.codex/langsmith.json
+.claude/settings.local.json
+.env
+.env.*
+node_modules/
+dist/
+.superpowers/
