@@ -232,6 +232,20 @@ test('switching accounts while a meal is saving leaves the new person’s copy a
   assert.deepEqual(await readCopy(), theirs)
 })
 
+test('a tab still showing one diary cannot change another person’s after a switch elsewhere', async () => {
+  await putEntry(drink, true)
+  await readDiary()
+  storage.setItem('bellyabs.session', JSON.stringify(server.session('person-b')))
+  const other = structuredClone(server.people.get('person-b'))
+  await assert.rejects(putEntry(drink, true), SignInNeeded)
+  await assert.rejects(removeEntry(drink.id), SignInNeeded)
+  await assert.rejects(removeFavourite('caramel ice blend'), SignInNeeded)
+  await assert.rejects(putPreferences(preferences), SignInNeeded)
+  assert.deepEqual(server.people.get('person-b'), other)
+  assert.deepEqual((await readDiary()).entries, []) // a fresh read shows the new person's own diary
+  await putEntry(drink, false)
+})
+
 test('someone else signing in never sees the previous diary', async () => {
   await putEntry(drink, false)
   await readDiary()
