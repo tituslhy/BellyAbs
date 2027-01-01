@@ -22,7 +22,7 @@ export function Journal({ entries, feelings, today, editMeal, editFeeling }: {
   const matches = entries.filter((e) => found(e.name, e.note))
   // Each bout is listed once, on the day it began.
   const felt = (feelings ?? []).filter((f) => found(f.name, f.note, f.medicine, typeNames[f.type]))
-  const days = [...new Set([...matches, ...felt].map((e) => e.date))].sort().reverse()
+  const days = [...new Set([...matches, ...felt].map((e) => e.date))].sort((a, b) => b.localeCompare(a))
   const empty = !entries.length && !feelings?.length
   const bao = <img src="/bao-company.webp" alt="" />
   return (
