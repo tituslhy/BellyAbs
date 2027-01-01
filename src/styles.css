@@ -550,6 +550,76 @@ select,
 .journal-empty {
   text-align: center;
 }
+.journal-filters {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 14px 0 0;
+}
+.journal-filters button {
+  flex: 1 0 auto;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 20px;
+  background: var(--soft);
+  font-weight: 850;
+  font-size: 14px;
+}
+.journal-filters button[aria-pressed='true'] {
+  color: white;
+  background: var(--purple);
+}
+.journal-note {
+  font-size: 13px;
+  color: var(--muted);
+}
+/* A day can mix buttons and workouts, so the line goes between whatever the rows are. */
+.journal .meals > * + * {
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.journal-workout {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+}
+summary.journal-workout {
+  cursor: pointer;
+  list-style: none;
+}
+summary.journal-workout::-webkit-details-marker {
+  display: none;
+}
+details[open] summary.journal-workout > svg {
+  transform: rotate(180deg);
+}
+.journal-moves {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--soft);
+  font-size: 13.5px;
+}
+.journal-moves p {
+  margin: 0 0 8px;
+  color: var(--muted);
+}
+.journal-moves dl {
+  margin: 0;
+}
+.journal-moves dl div + div {
+  margin-top: 8px;
+}
+.journal-moves dt {
+  font-weight: 900;
+}
+.journal-moves dd {
+  margin: 1px 0 0;
+}
 .journal-empty img {
   width: min(56%, 220px);
 }

@@ -7,7 +7,7 @@ import { baoNow } from './friends'
 import { Home, LogChoices, WeekTotals } from './HomeView'
 import { MoneyPage, MonthPage } from './MoneyView'
 import { BillForm, ExpenseForm, type BillDraft, type ExpenseDraft } from './MoneyForms'
-import type { Spend } from './money'
+import type { Expense, Spend } from './money'
 import { Clinic } from './ClinicView'
 import { doctorPicture } from './clinic'
 import {
@@ -39,7 +39,8 @@ import { FeelingForm, type FeelingDraft } from './FeelingForm'
 import { DayList, Ongoing } from './FeelingList'
 import { covers, ongoing } from './feelings'
 import { Summary, QuickAdd, Details, dateLabel, quickMeals } from './summary'
-import { Journal, Trends, Settings, AskBao } from './Views'
+import { Journal } from './JournalView'
+import { Trends, Settings, AskBao } from './Views'
 
 type Page = 'Home' | 'Today' | 'Clinic' | 'Money' | 'Month' | 'Journal' | 'Trends' | 'You' // Today is Bao’s page, Clinic the doctor’s
 type Panel =
@@ -347,7 +348,7 @@ export function App() {
   // The browser's own bar matches the page: warm on Home, white at the clinic, purple with Bao.
   const money = page === 'Money' || page === 'Month'
   const warm = access === 'open' && (page === 'Home' || money)
-  const training = useTraining(access === 'open' && page === 'Home' && !!diary, today, viewOnly)
+  const training = useTraining(access === 'open' && (page === 'Home' || page === 'Journal') && !!diary, today, viewOnly)
   const barColour = warm ? '#ffebc6' : access === 'open' && page === 'Clinic' ? '#ffffff' : '#f3e5ff'
   useEffect(() => {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', barColour)
@@ -425,6 +426,7 @@ export function App() {
   const cards = diary?.money?.cards ?? []
   const addExpense = () =>
     setPanel({ title: 'Add expense', expense: { id: newRecord(today).id, name: '', date: today, cents: null, note: '' } })
+  const editExpense = (expense: Expense) => setPanel({ title: 'Edit expense', expense })
   /** A row on Har Kow's pages opens where it was logged. */
   function openSpend({ source, id }: Spend) {
     const meal = source === 'meal' && diary?.entries.find((e) => e.id === id)
@@ -432,7 +434,7 @@ export function App() {
     const expense = source === 'expense' && diary?.money?.expenses.find((e) => e.id === id)
     if (meal) edit(meal)
     if (feeling) editFeeling(feeling)
-    if (expense) setPanel({ title: 'Edit expense', expense })
+    if (expense) editExpense(expense)
   }
   const openMonth = (chosen: string) => {
     setMonth(chosen)
@@ -589,7 +591,19 @@ export function App() {
         </main>
       ) : (
         <main className="container inner">
-          {page === 'Journal' && <Journal entries={entries} feelings={diary.feelings} today={today} editMeal={edit} editFeeling={editFeeling} />}
+          {page === 'Journal' && (
+            <Journal
+              entries={entries}
+              feelings={diary.feelings}
+              expenses={diary.money?.expenses}
+              cards={cards}
+              training={training}
+              today={today}
+              editMeal={edit}
+              editFeeling={editFeeling}
+              editExpense={editExpense}
+            />
+          )}
           {page === 'Trends' && <Trends entries={entries} today={today} visit={(date) => go('Today', date)} />}
           {page === 'Clinic' && (
             <Clinic diary={diary} viewOnly={viewOnly} edit={editFeeling} save={saveFeeling} today={today}>

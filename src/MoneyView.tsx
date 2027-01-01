@@ -2,9 +2,10 @@
 // from the diary each time, so there is nothing to keep in step.
 import { useState, type ReactNode } from 'react'
 import {
-  BookOpen, CalendarCheck, CalendarDays, ChartColumn, ChevronLeft, ChevronRight, HeartPulse, House, MessageCircle,
-  MoveDown, MoveUp, Pencil, Plus, Repeat, ShoppingBag, ShoppingBasket, Soup, Ticket, TrainFront, Users, Wallet,
+  BookOpen, CalendarCheck, CalendarDays, ChartColumn, ChevronLeft, ChevronRight, MessageCircle, MoveDown, MoveUp,
+  Pencil, Plus, Repeat, Wallet,
 } from 'lucide-react'
+import { icons } from './category-icons'
 import type { Diary } from './diary'
 import { kowLine, monthLine, monthName } from './kow'
 import {
@@ -16,17 +17,6 @@ import { dateLabel } from './summary'
 import './money.css'
 
 const KOW = '/har-kow.webp'
-
-const icons: Record<CategoryId, typeof Soup> = {
-  food: Soup,
-  home: House,
-  family: Users,
-  transport: TrainFront,
-  groceries: ShoppingBasket,
-  shopping: ShoppingBag,
-  medical: HeartPulse,
-  fun: Ticket,
-}
 
 const tags = {
   diary: [BookOpen, 'From diary'],

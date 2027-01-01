@@ -4,7 +4,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { blankEntry, type Feeling } from '../src/diary'
 import { DayList, feelingDetails, Ongoing } from '../src/FeelingList'
-import { Journal } from '../src/Views'
+import { Journal } from '../src/JournalView'
 
 const today = '2028-07-14'
 const cough: Feeling = {
@@ -35,7 +35,7 @@ test('a day shows meals and feelings together, and a bill only when there is one
 
 test('Journal opens with feelings alone, and lists each bout once', () => {
   const journal = (feelings?: Feeling[]) => text(renderToStaticMarkup(createElement(Journal, {
-    entries: [], feelings, today, editMeal: () => {}, editFeeling: () => {},
+    entries: [], feelings, expenses: [], training: 'loading', today, editMeal: () => {}, editFeeling: () => {}, editExpense: () => {},
   })))
   assert.match(journal(), /couldn’t be loaded/)
   assert.doesNotMatch(journal([]), /couldn’t be loaded/)

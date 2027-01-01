@@ -57,6 +57,14 @@ For example, a cough from 30 December to 2 January is one bout. The new year sho
 
 Clinic reports counts without inferring causes. Mention a weekday only when at least half of ten or more bouts of the same type started on it. Exclude check-ups. For head, tummy and skin entries, show meals and drinks from the preceding 24 hours, or that day and the day before if the time is unknown. Label them “Suspects, not proof”. Dr. Siew Mai never diagnoses or advises on medicine. A daily line left for her takes precedence over her own, and **Keep Bao quiet** silences her too.
 
+### Look back in the Journal
+
+The Journal shows what kind of day it was, newest first: meals and drinks, physical check-ins, workouts and other spending. **All, Food, Body, Training** and **Money** filter the list, and search works within the filter.
+
+- A workout is one line, such as “Gym, 15 min, knee good”. Tap it for the moves. Workouts are read live from Dad Band under the same rules as on Home, so they are never saved. If only the last 30 days could be read, the page says so.
+- Money lists only what isn’t already there as a meal or a medical bill, including regular bills. Nothing is listed twice. Tap a row to change it.
+- A part that can’t be read says so and is never shown as empty.
+
 ### Keep the money straight
 
 Har Kow’s page shows this month so far, last week’s three biggest (with the rest and the total), recent spending, regular bills and a way to add by hand. A month page shows where the money went and how it was paid, and moves between months. The approved look is in [the money pictures](design/harkow/). Take only the design from them. Their numbers are made up.

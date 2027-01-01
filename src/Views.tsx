@@ -1,72 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Heart, Search, Trash2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Heart, Trash2 } from 'lucide-react'
 import { parseBackup } from './backup'
 import { OfflineError, type Added } from './cloud'
 import { autosave, type SaveState } from './autosave'
 import { shiftDate, summarise, type Diary, type Entry, type Feeling, type Preferences } from './diary'
-import { DayList } from './FeelingList'
-import { midSentence, toAskAbout, typeNames } from './feelings'
+import { midSentence, toAskAbout } from './feelings'
 import { ReminderSettings } from './ReminderSettings'
 import { Cards } from './MoneyForms'
 import type { Card } from './money'
 import { dateLabel, displayTime, metrics, money, totalText, type Metric } from './summary'
-
-export function Journal({ entries, feelings, today, editMeal, editFeeling }: {
-  entries: Entry[]
-  feelings?: Feeling[]
-  today: string
-  editMeal: (entry: Entry) => void
-  editFeeling: (feeling: Feeling) => void
-}) {
-  const [search, setSearch] = useState('')
-  const found = (...text: string[]) => text.join(' ').toLowerCase().includes(search.trim().toLowerCase())
-  const matches = entries.filter((e) => found(e.name, e.note))
-  // Each bout is listed once, on the day it began.
-  const felt = (feelings ?? []).filter((f) => found(f.name, f.note, f.medicine, typeNames[f.type]))
-  const days = [...new Set([...matches, ...felt].map((e) => e.date))].sort((a, b) => b.localeCompare(a))
-  const empty = !entries.length && !feelings?.length
-  const bao = <img src="/bao-company.webp" alt="" />
-  return (
-    <section className="panel journal">
-      <div className="section-heading">
-        <h1>Journal</h1>
-        {!empty && bao}
-      </div>
-      {!feelings && <p>Your feelings couldn’t be loaded, so only meals are here.</p>}
-      <label className="search">
-        <Search size={19} />
-        <input
-          type="search"
-          placeholder="Find a meal, drink or feeling"
-          aria-label="Search diary"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-      </label>
-      {empty ? (
-        <div className="journal-empty">
-          {bao}
-          <p>Your meals will appear here as you log them.</p>
-        </div>
-      ) : (
-        !days.length && <p>No matches. Try another name.</p>
-      )}
-      {days.map((d) => (
-        <section className="group" key={d}>
-          <h3>{dateLabel(d, { day: 'numeric', month: 'short', year: 'numeric', weekday: 'short' })}</h3>
-          <DayList
-            meals={matches.filter((e) => e.date === d)}
-            feelings={felt.filter((f) => f.date === d)}
-            day={d}
-            today={today}
-            editMeal={editMeal}
-            editFeeling={editFeeling}
-          />
-        </section>
-      ))}
-    </section>
-  )
-}
 
 export function weekDays(day: string) {
   const weekday = new Date(day + 'T12:00:00').getDay()

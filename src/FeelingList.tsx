@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { OfflineError } from './cloud'
 import type { Entry, Feeling } from './diary'
@@ -40,14 +40,15 @@ function FeelingRow({ feeling, day, today, edit }: {
   )
 }
 
-/** A day's meals and feelings together, newest first. */
-export function DayList({ meals, feelings, day, today, editMeal, editFeeling }: {
+/** A day's meals and feelings together, newest first. Whatever has no time of day follows them. */
+export function DayList({ meals, feelings, day, today, editMeal, editFeeling, children }: {
   meals: Entry[]
   feelings: Feeling[]
   day: string
   today: string
   editMeal: (meal: Entry) => void
   editFeeling: (feeling: Feeling) => void
+  children?: ReactNode
 }) {
   return (
     <div className="meals">
@@ -55,6 +56,7 @@ export function DayList({ meals, feelings, day, today, editMeal, editFeeling }: 
         meal ? <MealRow key={meal.id} entry={meal} edit={editMeal} />
         : feeling && <FeelingRow key={'feeling ' + feeling.id} feeling={feeling} day={day} today={today} edit={editFeeling} />,
       )}
+      {children}
     </div>
   )
 }
