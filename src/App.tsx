@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, ChartNoAxesColumn, House, MessageCircle, Plus, UserRound, X } from 'lucide-react'
 import { baoNow } from './friends'
 import { Home, LogChoices, MoneySoon, WeekTotals } from './HomeView'
+import { Clinic } from './ClinicView'
 import { blankEntry, blankFeeling, localDate, repeatEntry, withFeelings, type Diary, type Entry, type Feeling } from './diary'
 import {
   moveBrowserDiary,
@@ -27,7 +28,7 @@ import { covers, ongoing } from './feelings'
 import { Summary, QuickAdd, Details, dateLabel, quickMeals } from './summary'
 import { Journal, Trends, Settings, AskBao } from './Views'
 
-type Page = 'Home' | 'Today' | 'Journal' | 'Trends' | 'You' // Today is Bao’s food page
+type Page = 'Home' | 'Today' | 'Clinic' | 'Journal' | 'Trends' | 'You' // Today is Bao’s page, Clinic the doctor’s
 type Panel =
   | { title: 'Add entry'; entry: Entry; feeling?: FeelingDraft; felt?: boolean } // with both, the person picks one
   | { title: 'Edit entry'; entry: Entry }
@@ -172,7 +173,6 @@ export function App() {
   const [now, setNow] = useState(() => new Date())
   const [selected, setSelected] = useState('')
   const [page, setPage] = useState<Page>('Home')
-  const [clinicFirst, setClinicFirst] = useState(false)
   const [panel, setPanel] = useState<Panel>()
   const [error, setError] = useState('')
   const [offlineError, setOfflineError] = useState(false)
@@ -322,11 +322,12 @@ export function App() {
       versions.current?.stop()
     }
   }, [endSession, refresh])
-  // The browser's own bar is warm on Home and purple elsewhere.
+  // The browser's own bar matches the page: warm on Home, white at the clinic, purple with Bao.
   const warm = access === 'open' && page === 'Home'
+  const barColour = warm ? '#ffebc6' : access === 'open' && page === 'Clinic' ? '#ffffff' : '#f3e5ff'
   useEffect(() => {
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', warm ? '#ffebc6' : '#f3e5ff')
-  }, [warm])
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', barColour)
+  }, [barColour])
   const versionNote = newVersion && (
     <div className="diary-status" role="status">
       <div>A new version of BellyAbs is ready.</div>
@@ -383,7 +384,6 @@ export function App() {
 
   function go(destination: Page, date = '') {
     setPage(destination)
-    setClinicFirst(false)
     setSelected(date === today ? '' : date)
     window.scrollTo(0, 0)
   }
@@ -429,10 +429,7 @@ export function App() {
       nav={<Navigation page={page} go={go} viewOnly={viewOnly} add={() => setPanel({ title: 'What happened?' })} />}
       goHome={() => go('Home')}
       openFood={() => go('Today')}
-      openBody={() => {
-        go('Trends')
-        setClinicFirst(true)
-      }}
+      openBody={() => go('Clinic')}
       openMoney={() => setPanel({ title: 'Money' })}
       openWeek={() => setPanel({ title: 'Your week' })}
     />
@@ -513,8 +510,11 @@ export function App() {
       ) : (
         <main className="container inner">
           {page === 'Journal' && <Journal entries={entries} feelings={diary.feelings} today={today} editMeal={edit} editFeeling={editFeeling} />}
-          {page === 'Trends' && (
-            <Trends clinicFirst={clinicFirst} diary={diary} viewOnly={viewOnly} edit={editFeeling} save={saveFeeling} today={today} visit={(date) => go('Today', date)} />
+          {page === 'Trends' && <Trends entries={entries} today={today} visit={(date) => go('Today', date)} />}
+          {page === 'Clinic' && (
+            <Clinic diary={diary} viewOnly={viewOnly} edit={editFeeling} save={saveFeeling} today={today}>
+              <h1>Clinic</h1>
+            </Clinic>
           )}
           {page === 'You' && (
             <Settings
