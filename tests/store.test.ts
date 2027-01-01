@@ -34,7 +34,7 @@ const drink: Entry = {
 }
 const preferences = { name: 'Mina', birthday: '07-14', quiet: true }
 const blank = { entries: [], favourites: [], preferences: { name: '', birthday: '', quiet: false } }
-const empty = { ...blank, lines: {}, feelings: [], doctorLines: {} }
+const empty = { ...blank, lines: {}, feelings: [], doctorLines: {}, money: { expenses: [], bills: [], cards: [] } }
 const headache: Feeling = {
   id: 'head-1', name: 'Headache', type: 'head', level: 'meh', date: '2028-07-14', time: '15:00', last_day: '2028-07-14',
   over: false, medicine: '', doctor: null, mc_days: null, note: '',

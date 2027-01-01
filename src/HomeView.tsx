@@ -6,6 +6,8 @@ import { baoPicture } from './bao'
 import { doctorMessage, doctorPicture } from './clinic'
 import type { Diary } from './diary'
 import { baoNow } from './friends'
+import { kowLine } from './kow'
+import { dollars as sgd, monthOf, monthStart, tally } from './money'
 import { bodyNow, foodToday, sickLine, week, type Body } from './home'
 import { dateLabel, displayTime, money, totalText } from './summary'
 
@@ -30,7 +32,7 @@ function Friends({ diary, today, now }: { diary: Diary; today: string; now: Date
   const friends = [
     { name: 'Bao', ...bao },
     { name: 'Dr. Siew Mai', picture: doctorPicture(diary, today), line: doctorMessage(diary, today) ?? 'I’m here if you need me.' },
-    { name: 'Har Kow, CPA', picture: KOW, line: 'I open soon. Keep your receipts. All of them.' },
+    { name: 'Har Kow, CPA', picture: KOW, line: kowLine(diary, today) },
   ]
   // The poorly picture already has the doctor in it, so it takes both places and she isn't drawn twice.
   const together = bao.picture === '/bao-unwell.webp'
@@ -143,6 +145,24 @@ function bodyCard(body: Body): { metric?: ReactNode; detail: string } {
       </>
     ),
     detail: `Last ${body.name} ${body.when}`,
+  }
+}
+
+/** This month, as Har Kow's page adds it up. Records that couldn't be read are never shown as nothing. */
+function moneyCard(diary: Diary, today: string): { metric?: ReactNode; detail: string } {
+  if (!diary.money) return { detail: 'Your money records couldn’t be loaded' }
+  const { total, unpriced, byCategory: { food, medical } } = tally(diary, monthStart(monthOf(today)), today)
+  // A meal with no price, or bills that couldn't be read, make the total a minimum.
+  const least = unpriced > 0 || !diary.feelings
+  if (!total) return { detail: least ? 'Nothing with a price this month yet' : 'Nothing recorded this month yet' }
+  return {
+    metric: (
+      <>
+        {least && <small>at least </small>}
+        {sgd(total)} <small>this month</small>
+      </>
+    ),
+    detail: `Food ${sgd(food)}` + (medical ? ` · Medical ${sgd(medical)}` : '') + (diary.feelings ? '' : ' · Bills not loaded'),
   }
 }
 
@@ -288,14 +308,7 @@ export function Home({ diary, today, now, notices, nav, goHome, openFood, openBo
             open={openFood}
           />
           <Door tone="body" icon={<HeartPulse size={26} />} title="Body" {...body} open={openBody} />
-          <Door
-            tone="money"
-            icon={<Wallet size={26} />}
-            title="Money"
-            metric={<span className="hub-soon">Opening soon</span>}
-            detail="Will use the food spending Bao already has"
-            open={openMoney}
-          />
+          <Door tone="money" icon={<Wallet size={26} />} title="Money" {...moneyCard(diary, today)} open={openMoney} />
         </section>
         <section className="hub-week" aria-labelledby="hub-week-title">
           <div className="hub-week-heading">
@@ -372,21 +385,6 @@ export function LogChoices({ now, doctor, ate, felt, spent }: {
           <ChevronRight size={18} />
         </button>
       ))}
-    </div>
-  )
-}
-
-export function MoneySoon() {
-  return (
-    <div className="hub-soon-page">
-      <img src={KOW} alt="" />
-      <h3>Opening soon</h3>
-      <p>Har Kow, CPA isn’t open yet. What he could do on day one:</p>
-      <ul>
-        <li>Show this month’s spending</li>
-        <li>Pull food spending from Bao, so lunch is never counted twice</li>
-        <li>Log everything else from the + button</li>
-      </ul>
     </div>
   )
 }

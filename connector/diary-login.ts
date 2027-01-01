@@ -2,7 +2,7 @@
 // It signs in only to register its key, because Supabase's front door sometimes turns sign-ins from its own servers away.
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
-export type Problem = 'settings' | 'login' | 'unlinked' | 'offline' | 'refused' | 'error'
+export type Problem = 'settings' | 'login' | 'unlinked' | 'offline' | 'refused' | 'missing' | 'error'
 export class DiaryError extends Error {
   override name = 'DiaryError'
   /** `detail` is a setting's name, a database code or what `reason` or `stranger` says, never anything the person wrote. */
@@ -62,6 +62,8 @@ function check<T>({ data, error, status }: Reply<T>): T {
   if (temporary(status) || !error.code) throw new DiaryError('offline', `diary ${reason(status, error.message)}`)
   const code = /^\w{1,10}$/.test(error.code ?? '') ? error.code! : ''
   if (code === '42501' || code === '23503') throw new DiaryError('unlinked')
+  // A table or function that a database update would add.
+  if (code === 'PGRST205' || code === 'PGRST202' || code === '42P01') throw new DiaryError('missing', code)
   if (status === 401) throw new DiaryError('login')
   throw new DiaryError(/^2[23]/.test(code) ? 'refused' : 'error', code)
 }

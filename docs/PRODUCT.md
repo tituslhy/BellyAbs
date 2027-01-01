@@ -10,13 +10,13 @@ Alongside that, the goal is to make patterns visible and offer a gentle nudge wh
 
 There are two ways into one diary. The Claude app is the main one, because Claude can reason about a meal and send the right details. BellyAbs is the second, where the person can still log, edit and add photos.
 
-Spending on food matters as much as the food itself. Food spending covers meals and drinks. Medical bills belong to physical check-ins and have a separate total in Clinic. Groceries stay out of the diary.
+Spending on food matters as much as the food itself. Food spending covers meals and drinks, and Bao’s pages count only that. Medical bills belong to physical check-ins and have a separate total in Clinic. Har Kow, CPA keeps the whole picture: food, medical bills and everything else, including groceries. Groceries are money, never meals.
 
 ## What the first release should do
 
 ### Open on Home
 
-The app opens on a warm home page with three friends in a steamer: Bao for food, Dr. Siew Mai for the body and Har Kow, CPA for money. Three cards lead to Bao’s page, the doctor’s page and, for now, an “Opening soon” note for money. Below them, one week shows food, sick days and food spending together. Bao’s page has two sides, Today and Trends. The bottom bar holds Home, Log, Journal and You. Bao and the doctor look and speak as they do on their own pages. Dr. Siew Mai’s pose follows how the person is, as her lines do. Har Kow tracks nothing yet. See [the design brief](design/home/brief.md).
+The app opens on a warm home page with three friends in a steamer: Bao for food, Dr. Siew Mai for the body and Har Kow, CPA for money. Three cards lead to Bao’s page, the doctor’s page and Har Kow’s page. Below them, one week shows food, sick days and food spending together. Bao’s page has two sides, Today and Trends. The bottom bar holds Home, Log, Journal and You. Bao and the doctor look and speak as they do on their own pages. Dr. Siew Mai’s pose follows how the person is, as her lines do. See [the design brief](design/home/brief.md).
 
 ### Log a meal once
 
@@ -35,7 +35,7 @@ Record what the person consumed and what they paid independently. Use Singapore 
 
 ### Record how the body feels
 
-Bao’s food page and Journal bring meals, drinks and physical check-ins together. The log button offers **Ate something** and **Feeling something**. On Home it asks what happened and also offers money, which isn’t open yet. A check-in can be a headache, a cold, a small ache or a routine check-up. It can include severity, timing, medicine taken, a doctor’s visit, medical leave, notes and an out-of-pocket bill. Count a zero bill as known and leave an unknown bill blank. Feelings never count as meals or silence meal reminders.
+Bao’s food page and Journal bring meals, drinks and physical check-ins together. The log button offers **Ate something** and **Feeling something**. On Home it asks what happened and also offers **I spent something**, which opens Har Kow’s page. A check-in can be a headache, a cold, a small ache or a routine check-up. It can include severity, timing, medicine taken, a doctor’s visit, medical leave, notes and an out-of-pocket bill. Count a zero bill as known and leave an unknown bill blank. Feelings never count as meals or silence meal reminders.
 
 Treat one bout as one entry. **Still there** confirms it through today. **Better** keeps the last confirmed date and asks when it ended if that date was more than a day ago. Bao can gently ask once a day for up to a week without an answer. Birthday greetings, quiet and a line left for Bao take priority.
 
@@ -44,6 +44,21 @@ Dr. Siew Mai has her own page, reached from **Body** on Home, with ongoing bouts
 For example, a cough from 30 December to 2 January is one bout. The new year shows 1 and 2 January. A S$24 visit on 2 January counts towards that year’s medical bills. A S$4 lunch that day still adds just S$4 to food spending.
 
 Clinic reports counts without inferring causes. Mention a weekday only when at least half of ten or more bouts of the same type started on it. Exclude check-ups. For head, tummy and skin entries, show meals and drinks from the preceding 24 hours, or that day and the day before if the time is unknown. Label them “Suspects, not proof”. Dr. Siew Mai never diagnoses or advises on medicine. A daily line left for her takes precedence over her own, and **Keep Bao quiet** silences her too.
+
+### Keep the money straight
+
+Har Kow’s page shows this month so far, last week’s three biggest (with the rest and the total), recent spending, regular bills and a way to add by hand. A month page shows where the money went and how it was paid, and moves between months. The approved look is in [the money pictures](design/harkow/). Take only the design from them. Their numbers are made up.
+
+- **Nothing is entered twice.** Food is read from the meals and medical bills from check-ins, as they are now. Changing or deleting one in the app or through Claude changes the money too. Neither is ever stored as a separate expense. A medical bill counts on the day of the visit, or the start if there was none. The money pages don’t say what was wrong.
+- **Categories:** Food & drinks, Home & bills, Family & kids, Transport, Groceries, Shopping, Medical bills and Fun. They are listed in one place, `src/money.ts`. Food and medical bills can’t be picked by hand.
+- **How it was paid:** PayNow, cash, NETS or a credit card, on meals, medical bills, other spending and regular bills. It is optional, and unknown stays unknown. The person can save card nicknames under You, never numbers. Renaming a card keeps what it paid for, and a removed one still names the past. A repeated meal or favourite doesn’t assume it was paid the same way.
+- **Room for rewards later:** any spend can also keep the merchant, the original currency if it wasn’t Singapore dollars and whether it was paid online. Amounts stay what was charged in Singapore dollars. Claude passes these when told and never guesses. The app has no fields for them yet.
+- **Regular bills** are set up once and add themselves each month, on their day or the month’s last. Each month is added once, and a deleted month stays deleted. A new bill starts this month unless its day has passed. Logging by hand what a bill covers, or setting up a bill for what is already logged, gets a warning first. Restoring a file brings a bill back from the current month, so months since the file was made are never written as paid.
+- **Shared bills** that aren’t meals are logged as the person’s share. Meals keep the food rule: record what was actually paid.
+- **Har Kow** is cheeky and never scolding, says only what the books support and keeps to **Keep Bao quiet** and birthdays. He compares months only when the later one is over, something was logged in it and something was logged in the first week of the earlier one. Meals and regular bills don’t count as logging.
+- A meal with no price makes a total a minimum, and the page says so. If the books can’t be read, it says they are unavailable, never S$0.
+
+For example, July has a S$8 lunch, a S$45 clinic visit and S$1,000 rent: the month is S$1,053, of which food is S$8. Correct the lunch to S$9.50 and the month becomes S$1,054.50 with nothing else to change.
 
 ### See the numbers and the patterns
 
@@ -76,11 +91,12 @@ For example, with a birthday of **14 July**, a drink logged that day still contr
 
 ## Boundaries
 
-Keep the diary online behind the person's login, including spending. Without an internet connection, the person can view the diary, and logging waits until they are back online. Make it clear what leaves the device for AI processing and share only the context needed for the request. Include physical check-ins and bills in the private diary download and restore. Leave them out of online meal estimates and notifications. Meal costs come from entries. The app should work independently of bank connections and Apple Health.
+Keep the diary online behind the person's login, including spending. Without an internet connection, the person can view the diary, and logging waits until they are back online. Make it clear what leaves the device for AI processing and share only the context needed for the request. Include physical check-ins, medical bills, expenses, regular bills and card nicknames in the private diary download and restore, and in the offline view. Leave them out of online meal estimates and notifications. Meal costs come from entries. The app should work independently of bank connections and Apple Health.
 
 Mood, sleep, stress and energy check-ins, weight logging and body fat measurements are outside the first release. Fat loss is a personal goal. Meal records alone cannot establish a change in body fat.
 
 ## Open decisions
 
+- Card rewards: estimated cashback and miles for each card, and which card to use next. This comes after the money pages. No rates or rewards are worked out yet.
 - Which nutrition sources cover local portions and caffeine well enough for everyday use?
 - When should Bao speak up, and how much control should the person have over timing? Reminders to log a meal are settled in [the note on Claude and Bao](design/claude-and-bao.md).

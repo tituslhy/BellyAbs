@@ -1,4 +1,19 @@
-export type Entry = {
+import type { Money } from './money'
+
+/** How something was paid for. All optional, and unknown stays unknown. It is kept so rewards can be worked out later. */
+export type Payment = {
+  method?: string | null // PayNow, cash, NETS or a card
+  merchant?: string | null
+  currency?: string | null // the original one, when it wasn't Singapore dollars. Amounts stay what was charged in S$.
+  online?: boolean | null // paid over the internet
+}
+
+/** The record without anything about how it was paid. A usual meal isn't always paid for the same way. */
+export function unpaid<T extends Payment>({ method: _, merchant: __, currency: ___, online: ____, ...record }: T) {
+  return record
+}
+
+export type Entry = Payment & {
   id: string
   name: string
   kind: 'food' | 'drink'
@@ -23,7 +38,7 @@ export type Entry = {
 export const feelingTypes = ['head', 'tummy', 'cold', 'ache', 'skin', 'other', 'checkup'] as const
 
 /** One bout of something physical, from start to finish, so a five-day cough is one of these. */
-export type Feeling = {
+export type Feeling = Payment & {
   id: string
   name: string
   type: (typeof feelingTypes)[number] // a check-up is a visit with nothing wrong
@@ -51,11 +66,16 @@ export type Diary = {
   // Left out when they couldn't be read. That must never look like having none.
   feelings?: Feeling[]
   doctorLines?: Record<string, string> // and for Doctor Siu Mai
+  money?: Money // what Har Kow keeps. Food and medical bills aren't in it.
 }
 
 /** Changes the feelings, unless they couldn't be read. One new one must not look like all there are. */
 export function withFeelings<T extends Diary>(diary: T, change: (list: Feeling[]) => Feeling[]): T {
   return diary.feelings ? { ...diary, feelings: change(diary.feelings) } : diary
+}
+
+export function withMoney<T extends Diary>(diary: T, change: (money: Money) => Partial<Money>): T {
+  return diary.money ? { ...diary, money: { ...diary.money, ...change(diary.money) } } : diary
 }
 
 export function localDate(now = new Date()): string {
@@ -70,7 +90,7 @@ export function shiftDate(day: string, days: number): string {
   return localDate(date)
 }
 
-function newRecord(day: string) {
+export function newRecord(day: string) {
   return {
     id: crypto.getRandomValues(new Uint32Array(4)).join('-'),
     date: day,
@@ -119,7 +139,7 @@ export function blankFeeling(day: string): Omit<Feeling, 'type'> {
 }
 
 export function repeatEntry(entry: Entry, day: string): Entry {
-  return { ...entry, ...newRecord(day) }
+  return { ...unpaid(entry), ...newRecord(day) }
 }
 
 const metrics = [
