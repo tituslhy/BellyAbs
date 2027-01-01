@@ -660,6 +660,9 @@ dialog.warm::backdrop {
   height: 56px;
   object-fit: contain;
 }
+.hub-totals {
+  padding: 4px 22px calc(20px + env(safe-area-inset-bottom));
+}
 .hub-totals table {
   width: 100%;
   border-spacing: 0;
@@ -674,7 +677,13 @@ dialog.warm::backdrop {
 .hub-totals :is(th, td) {
   border-bottom: 1px solid #eddbc2;
   padding: 11px 3px;
+}
+/* Only a long word typed as a feeling may break. Numbers and headings stay whole. */
+.hub-totals td:nth-child(3) {
   overflow-wrap: anywhere;
+}
+.hub-totals tbody th {
+  white-space: nowrap;
 }
 .hub-totals :is(th:first-child) {
   text-align: left;
@@ -706,7 +715,7 @@ dialog.warm::backdrop {
     font-size: 18px;
   }
   .hub-totals {
-    padding-inline: 12px;
+    padding-inline: 14px;
   }
   .hub-totals table {
     font-size: 12px;

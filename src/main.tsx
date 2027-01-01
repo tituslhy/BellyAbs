@@ -23,4 +23,7 @@ useCloud(
     localStorage,
   ),
 )
+// Tells the style sheet whether the last thing used was a tap or a key.
+addEventListener('pointerdown', () => { document.documentElement.dataset.touched = '' }, true)
+addEventListener('keydown', () => { delete document.documentElement.dataset.touched }, true)
 createRoot(document.getElementById('root')!).render(<App />)
