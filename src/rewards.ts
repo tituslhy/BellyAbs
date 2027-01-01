@@ -76,7 +76,7 @@ const whole = (value: unknown, what: string): number => {
 }
 function list<T>(value: unknown, most: number, what: string, read: (item: unknown) => T): T[] {
   if (!Array.isArray(value) || value.length > most) throw new Error(`${what} must be a list of up to ${most}.`)
-  return value.map(read)
+  return value.map((item) => read(item))
 }
 function oneOf<T extends string>(value: unknown, known: readonly T[], what: string): T {
   const found = known.find((item) => item === value)
@@ -477,7 +477,7 @@ export function whichCard(books: Books, rates: CardRates[], today: string, kind:
     }
   }
   // Worth listing only if it beats the best there is anywhere.
-  const top = (of: (o: Option) => number) => Math.max(0, ...anywhere.map(of))
+  const top = (of: (o: Option) => number) => Math.max(0, ...anywhere.map((option) => of(option)))
   const beats = (o: Option) => o.sure.value > top((a) => a.sure.value) || o.reach.value > top((a) => a.reach.value)
   const best = (a: Option, b: Option) => b.sure.value - a.sure.value || b.reach.value - a.reach.value || a.card.name.localeCompare(b.card.name)
   return { kind, cents, anywhere: anywhere.sort(best), shops: shops.filter(beats).sort(best) }
