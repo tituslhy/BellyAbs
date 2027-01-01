@@ -21,8 +21,7 @@ import {
   removeExpense,
   putBill,
   removeBill,
-  addCard,
-  removeCard,
+  putCard,
   readDiary,
   removeEntry,
   removeFavourite,
@@ -599,13 +598,9 @@ export function App() {
                 () => removeFavourite(id),
                 current => ({ ...current, favourites: current.favourites.filter(f => f.id !== id) }),
               )}
-              addCard={(name) => change(
-                () => addCard(name),
-                current => withMoney(current, ({ cards }) => ({ cards: [...cards.filter(c => c !== name), name].sort() })),
-              )}
-              removeCard={(name) => change(
-                () => removeCard(name),
-                current => withMoney(current, ({ cards }) => ({ cards: cards.filter(c => c !== name) })),
+              saveCard={(card) => change(
+                () => putCard(card),
+                current => withMoney(current, ({ cards }) => ({ cards: [...cards.filter(c => c.id !== card.id), card] })),
               )}
             />
           )}

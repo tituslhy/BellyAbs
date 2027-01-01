@@ -5,6 +5,7 @@ import { typeNames } from './feelings'
 import { TypeMark } from './FeelingList'
 import { FormFooter, saveProblem } from './FormFooter'
 import { PaidBy } from './PaidBy'
+import type { Card } from './money'
 import { dateLabel } from './summary'
 
 export type FeelingDraft = Omit<Feeling, 'type'> & { type?: Feeling['type'] }
@@ -12,7 +13,7 @@ type Props = {
   initial: FeelingDraft
   editing: boolean
   today: string
-  cards: string[]
+  cards: Card[]
   viewOnly: boolean
   onSignIn?: () => void
   onSave: (feeling: Feeling) => Promise<void>

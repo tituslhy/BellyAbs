@@ -8,6 +8,7 @@ import { DayList } from './FeelingList'
 import { midSentence, toAskAbout, typeNames } from './feelings'
 import { ReminderSettings } from './ReminderSettings'
 import { Cards } from './MoneyForms'
+import type { Card } from './money'
 import { dateLabel, displayTime, metrics, money, totalText, type Metric } from './summary'
 
 export function Journal({ entries, feelings, today, editMeal, editFeeling }: {
@@ -179,8 +180,7 @@ type SettingsProps = {
   save: (prefs: Preferences) => Promise<void>
   remove: (id: string) => Promise<void>
   restore: (file: Diary) => Promise<Added>
-  addCard: (name: string) => Promise<void>
-  removeCard: (name: string) => Promise<void>
+  saveCard: (card: Card) => Promise<void>
 }
 
 /** Mentions feelings and money only when there are some. */
@@ -305,7 +305,7 @@ const saveNotes: Record<SaveState, string> = {
   failed: 'Couldn’t save your changes.',
 }
 
-export function Settings({ diary, viewOnly, signOut, save, remove, restore, addCard, removeCard }: SettingsProps) {
+export function Settings({ diary, viewOnly, signOut, save, remove, restore, saveCard }: SettingsProps) {
   const [confirming, setConfirming] = useState(false)
   const { favourites, preferences } = diary
   // A restore can fill in preferences while this page is open. Keep any unsaved edits.
@@ -426,7 +426,7 @@ export function Settings({ diary, viewOnly, signOut, save, remove, restore, addC
         )}
       </form>
       <ReminderSettings viewOnly={viewOnly} />
-      <Cards cards={diary.money?.cards} viewOnly={viewOnly} add={addCard} remove={removeCard} />
+      <Cards cards={diary.money?.cards} viewOnly={viewOnly} save={saveCard} />
       <h3>
         <Heart size={18} /> Favourites
       </h3>

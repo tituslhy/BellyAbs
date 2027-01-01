@@ -114,6 +114,9 @@ function createLogin({ url, publicKey, email, password, key }, send) {
 import { z as z2 } from "npm:zod@4.6.7";
 
 // src/diary.ts
+function unpaid({ method: _, merchant: __, currency: ___, online: ____, ...record }) {
+  return record;
+}
 var feelingTypes = ["head", "tummy", "cold", "ache", "skin", "other", "checkup"];
 var visitDay = (feeling) => feeling.type === "checkup" ? feeling.date : feeling.doctor;
 function localDate(now = /* @__PURE__ */ new Date()) {
@@ -157,6 +160,9 @@ function summarise(entries) {
   return totals2;
 }
 
+// connector/money-tools.ts
+import { z } from "npm:zod@4.6.7";
+
 // src/money.ts
 var categories = {
   food: "Food & drinks",
@@ -170,15 +176,17 @@ var categories = {
 };
 var expenseCategories = ["home", "family", "transport", "groceries", "shopping", "fun"];
 var LONGEST_CARD = 40;
-function paidLabel(method) {
+var LONGEST_MERCHANT = 100;
+function paidLabel(method, cards = []) {
   if (method === "paynow") return "PayNow";
-  return method === "card" ? "Credit card" : method.replace(/^card:/, "");
+  return cards.find((card) => "card:" + card.id === method)?.name ?? "Credit card";
 }
 function cardName(text) {
   const name = text.trim().replace(/\s+/g, " ");
   if (!name || name.length > LONGEST_CARD || name.replace(/\D/g, "").length >= 4) return null;
-  return /^(paynow|credit card)$/i.test(name) ? null : name;
+  return /^(pay ?now|(credit )?card)$/i.test(name) ? null : name;
 }
+var sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 var PRICE = new Intl.NumberFormat("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 var WHOLE = new Intl.NumberFormat("en-SG", { maximumFractionDigits: 0 });
 var monthOf = (day) => day.slice(0, 7);
@@ -253,34 +261,49 @@ function monthPicture(books, month, today) {
 }
 
 // connector/money-tools.ts
-import { z } from "npm:zod@4.6.7";
 var MOST_EXPENSES = 100;
 var sgd = (cents) => cents / 100;
-var toExpense = ({ cents, method, ...expense }) => ({
+var paymentShown = ({ method, merchant, currency, online }, cards) => ({
+  ...method && { paid_by: paidLabel(method, cards) },
+  ...merchant && { merchant },
+  ...currency && { currency },
+  ...online != null && { online }
+});
+var toExpense = ({ cents, method, merchant, currency, online, ...expense }, cards) => ({
   ...expense,
   paid_sgd: sgd(cents),
-  paid_by: method ? paidLabel(method) : null
+  ...paymentShown({ method, merchant, currency, online }, cards)
 });
-var toBill = ({ cents, method, added_through, ...bill }) => ({
+var toBill = ({ cents, method, merchant, currency, online, added_through, ...bill }, cards) => ({
   ...bill,
   paid_sgd: sgd(cents),
-  paid_by: method ? paidLabel(method) : null,
+  ...paymentShown({ method, merchant, currency, online }, cards),
   added_through: added_through ?? null
 });
-var cardsOf = async ({ owner, ask }) => (await ask((db) => db.from("cards").select("id").eq("user_id", owner).order("id"))).map((card) => card.id);
+var cardsOf = async ({ owner, ask }) => (await ask((db) => db.from("cards").select("details").eq("user_id", owner).order("id"))).map(
+  (row) => row.details
+);
+var cardsFor = async (diary, records) => records.some((r) => r.method?.startsWith("card:")) ? cardsOf(diary).catch(() => []) : [];
+var inUse = (cards) => cards.filter((card) => !card.removed);
+var named = (cards) => inUse(cards).map((card) => card.name).sort();
 async function methodFor(paidBy, diary) {
   if (paidBy === null || paidBy === "null") return null;
   const text = paidBy.trim().replace(/\s+/g, " ");
   if (/^pay ?now$/i.test(text)) return "paynow";
   if (/^(credit )?card$/i.test(text)) return "card";
   const cards = await cardsOf(diary);
-  const card = cards.find((name) => tidy(name) === tidy(text));
-  if (card) return "card:" + card;
+  const card = inUse(cards).find((c) => sameName(c.name, text));
+  if (card) return "card:" + card.id;
   throw new Mistake(
-    `Nothing was saved. No card is called that. ${cards.length ? `Their cards: ${cards.join(", ")}.` : "No cards are saved yet."} Use PayNow, Credit card or one of their cards, or add it with add_card first.`
+    `Nothing was saved. No card is called that. ${inUse(cards).length ? `Their cards: ${named(cards).join(", ")}.` : "No cards are saved yet."} Use PayNow, Credit card or one of their cards, or add it with add_card first.`
   );
 }
-var paidByField = z.string().trim().min(1).max(LONGEST_CARD).nullable().describe('How it was paid: "PayNow", "Credit card", or a card nickname from list_cards. Only if they say. Null if unknown.');
+var paymentFields = {
+  paid_by: z.string().trim().min(1).max(LONGEST_CARD).nullable().describe('How it was paid: "PayNow", "Credit card", or a card nickname from list_cards. Pass it when they say. Never guess. Null if unknown.'),
+  merchant: z.string().trim().min(1).max(LONGEST_MERCHANT).nullable().describe("The shop or company paid. Pass it when they say it. Never guess. Null if unknown."),
+  currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Use a three-letter code such as USD").transform((code) => code === "SGD" ? null : code).nullable().describe("Only if it was charged in another currency, such as USD. paid_sgd is still what they were charged in Singapore dollars."),
+  online: z.boolean().nullable().describe("True if paid over the internet or in an app, false if in person. Only if they say or it is plain from what they said. Otherwise leave it out.")
+};
 function registerMoneyTools(server, answer, correct) {
   const name = z.string().trim().min(1).max(200);
   const category = z.enum(expenseCategories).describe(
@@ -312,7 +335,7 @@ function registerMoneyTools(server, answer, correct) {
         category,
         paid_sgd: price,
         date: date.optional().describe("YYYY-MM-DD, in Singapore. Today if left out."),
-        paid_by: paidByField.optional(),
+        ...z.object(paymentFields).partial().shape,
         note: note.optional(),
         allow_duplicate: z.boolean().default(false)
       }),
@@ -321,8 +344,9 @@ function registerMoneyTools(server, answer, correct) {
     answer("log_expense", async ({ request_id, allow_duplicate, paid_by, paid_sgd, ...given }, diary) => {
       const { find, between, add, today } = diary;
       const id2 = await idFor(request_id);
+      const shown = async (status, found) => ({ status, expense: toExpense(found, await cardsFor(diary, [found])) });
       const earlier = await find("expenses", id2);
-      if (earlier) return { status: "already_saved", expense: toExpense(earlier.details) };
+      if (earlier) return shown("already_saved", earlier.details);
       const expense = {
         id: id2,
         name: given.name,
@@ -330,6 +354,9 @@ function registerMoneyTools(server, answer, correct) {
         date: given.date ?? today.date,
         cents: cents(paid_sgd),
         method: paid_by === void 0 ? null : await methodFor(paid_by, diary),
+        merchant: given.merchant ?? null,
+        currency: given.currency ?? null,
+        online: given.online ?? null,
         note: given.note ?? ""
       };
       await addDue(diary);
@@ -338,13 +365,13 @@ function registerMoneyTools(server, answer, correct) {
         const twin = (await between("expenses", month + "-01", month + "-31")).find(
           (e) => tidy(e.name) === tidy(expense.name) && (e.id.startsWith("bill-") || e.date === expense.date && e.cents === expense.cents)
         );
-        if (twin) return { status: "possible_duplicate", expense: toExpense(twin) };
+        if (twin) return shown("possible_duplicate", twin);
       }
       const added = await add("expenses", expense);
-      if (added) return { status: "saved", expense: toExpense(added) };
+      if (added) return shown("saved", added);
       const other = await find("expenses", id2);
       if (!other) throw new Mistake("It wasn’t saved. Try again.");
-      return { status: "already_saved", expense: toExpense(other.details) };
+      return shown("already_saved", other.details);
     })
   );
   server.registerTool(
@@ -361,7 +388,8 @@ function registerMoneyTools(server, answer, correct) {
       if (first > last) throw new Mistake("from must not be after to.");
       await addDue(diary);
       const found = (await diary.between("expenses", first, last)).filter((e) => (!part || tidy(e.name).includes(tidy(part))) && (!wanted || e.category === wanted)).sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
-      return { from: first, to: last, expenses: found.slice(0, MOST_EXPENSES).map(toExpense), more: found.length > MOST_EXPENSES };
+      const cards = await cardsFor(diary, found);
+      return { from: first, to: last, expenses: found.slice(0, MOST_EXPENSES).map((e) => toExpense(e, cards)), more: found.length > MOST_EXPENSES };
     })
   );
   server.registerTool(
@@ -371,7 +399,7 @@ function registerMoneyTools(server, answer, correct) {
       description: "Changes only the fields you give. Correcting a month a regular bill added changes that month only.",
       inputSchema: z.strictObject({
         id: expenseId,
-        ...z.object({ name, category, paid_sgd: price, date, paid_by: paidByField, note }).partial().shape
+        ...z.object({ name, category, paid_sgd: price, date, ...paymentFields, note }).partial().shape
       }),
       annotations: { ...writes, destructiveHint: true, idempotentHint: true }
     },
@@ -380,7 +408,8 @@ function registerMoneyTools(server, answer, correct) {
       if (paid_sgd !== void 0) changes.cents = cents(paid_sgd);
       if (paid_by !== void 0) changes.method = await methodFor(paid_by, diary);
       if (!Object.keys(changes).length) throw new Mistake("Give at least one field to change.");
-      return { expense: toExpense(await correct(diary, "expenses", id2, (before) => ({ ...before, ...changes }), noExpense)) };
+      const after = await correct(diary, "expenses", id2, (before) => ({ ...before, ...changes }), noExpense);
+      return { expense: toExpense(after, await cardsFor(diary, [after])) };
     })
   );
   server.registerTool(
@@ -391,10 +420,10 @@ function registerMoneyTools(server, answer, correct) {
       inputSchema: z.strictObject({ id: expenseId }),
       annotations: { ...writes, destructiveHint: true, idempotentHint: true }
     },
-    answer("delete_expense", async ({ id: id2 }, { remove }) => {
-      const gone = await remove("expenses", id2);
+    answer("delete_expense", async ({ id: id2 }, diary) => {
+      const gone = await diary.remove("expenses", id2);
       if (!gone) throw noExpense();
-      return { deleted: toExpense(gone) };
+      return { deleted: toExpense(gone, await cardsFor(diary, [gone])) };
     })
   );
   server.registerTool(
@@ -408,7 +437,7 @@ function registerMoneyTools(server, answer, correct) {
         category,
         paid_sgd: price,
         day,
-        paid_by: paidByField.optional(),
+        ...z.object(paymentFields).partial().shape,
         first_month: z.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/, "Use YYYY-MM").optional(),
         allow_duplicate: z.boolean().default(false)
       }),
@@ -418,10 +447,11 @@ function registerMoneyTools(server, answer, correct) {
       const { owner, ask, today } = diary;
       const id2 = await idFor(request_id);
       const existing = await billsOf(diary);
+      const shown = async (bill2) => toBill(bill2, await cardsFor(diary, [bill2]));
       const earlier = existing.find((bill2) => bill2.id === id2);
-      if (earlier) return { status: "already_saved", bill: toBill(earlier), added: await addDue(diary) };
+      if (earlier) return { status: "already_saved", bill: await shown(earlier), added: await addDue(diary) };
       const twin = existing.find((bill2) => tidy(bill2.name) === tidy(given.name));
-      if (twin && !allow_duplicate) return { status: "possible_duplicate", bill: toBill(twin) };
+      if (twin && !allow_duplicate) return { status: "possible_duplicate", bill: await shown(twin) };
       const from = first_month ?? firstMonth(given.day, today.date);
       if (from < shiftMonth(monthOf(today.date), -24)) throw new Mistake("first_month can’t be more than two years back.");
       const bill = {
@@ -431,14 +461,17 @@ function registerMoneyTools(server, answer, correct) {
         cents: cents(paid_sgd),
         day: given.day,
         from,
-        method: paid_by === void 0 ? null : await methodFor(paid_by, diary)
+        method: paid_by === void 0 ? null : await methodFor(paid_by, diary),
+        merchant: given.merchant ?? null,
+        currency: given.currency ?? null,
+        online: given.online ?? null
       };
       await ask(
         (db) => db.from("regular_bills").upsert({ user_id: owner, id: id2, details: bill }, { onConflict: "user_id,id", ignoreDuplicates: true })
       );
       const added = await addDue(diary);
       const saved = (await billsOf(diary)).find((b) => b.id === id2);
-      return { status: "saved", bill: toBill(saved ?? bill), added };
+      return { status: "saved", bill: await shown(saved ?? bill), added };
     })
   );
   server.registerTool(
@@ -451,7 +484,9 @@ function registerMoneyTools(server, answer, correct) {
     },
     answer("list_regular_bills", async (_, diary) => {
       await addDue(diary);
-      return { bills: (await billsOf(diary)).map(toBill) };
+      const bills = await billsOf(diary);
+      const cards = await cardsFor(diary, bills);
+      return { bills: bills.map((bill) => toBill(bill, cards)) };
     })
   );
   server.registerTool(
@@ -461,7 +496,7 @@ function registerMoneyTools(server, answer, correct) {
       description: "Changes only the fields you give, for months not added yet. To correct a month that was already added, use update_expense.",
       inputSchema: z.strictObject({
         id: billId,
-        ...z.object({ name, category, paid_sgd: price, day, paid_by: paidByField }).partial().shape
+        ...z.object({ name, category, paid_sgd: price, day, ...paymentFields }).partial().shape
       }),
       annotations: { ...writes, destructiveHint: true, idempotentHint: true }
     },
@@ -472,7 +507,8 @@ function registerMoneyTools(server, answer, correct) {
       if (!Object.keys(changes).length) throw new Mistake("Give at least one field to change.");
       await addDue(diary);
       const after = await correct(diary, "regular_bills", id2, (before) => ({ ...before, ...changes }), noBill);
-      return { bill: toBill((await billsOf(diary)).find((b) => b.id === id2) ?? after) };
+      const saved = (await billsOf(diary)).find((b) => b.id === id2) ?? after;
+      return { bill: toBill(saved, await cardsFor(diary, [saved])) };
     })
   );
   server.registerTool(
@@ -487,7 +523,7 @@ function registerMoneyTools(server, answer, correct) {
       await addDue(diary);
       const gone = await diary.remove("regular_bills", id2);
       if (!gone) throw noBill();
-      return { deleted: toBill(gone) };
+      return { deleted: toBill(gone, await cardsFor(diary, [gone])) };
     })
   );
   server.registerTool(
@@ -529,23 +565,28 @@ function registerMoneyTools(server, answer, correct) {
         before = previous?.total ? previous : null;
       }
       const { top, rest } = biggest(picture);
-      const named = (byCategory) => Object.fromEntries(
+      const inCategories = (byCategory) => Object.fromEntries(
         Object.entries(byCategory).filter(([, amount2]) => amount2).map(([id2, amount2]) => [categories[id2], sgd(amount2)])
       );
-      const shown = ({ name: what, category: kind, date: when, cents: amount2, method }) => ({ name: what, category: categories[kind], date: when, paid_sgd: sgd(amount2), paid_by: method ? paidLabel(method) : null });
+      const shown = ({ name: what, category: kind, date: when, cents: amount2, method }) => ({ name: what, category: categories[kind], date: when, paid_sgd: sgd(amount2), ...paymentShown({ method }, cards) });
+      const methods = /* @__PURE__ */ new Map();
+      for (const { method, cents: amount2 } of picture.byMethod) {
+        const label = method ? paidLabel(method, cards) : "Not noted";
+        methods.set(label, (methods.get(label) ?? 0) + amount2);
+      }
       return {
         period,
         from: picture.from,
         to: picture.to,
         total_sgd: sgd(picture.total),
-        by_category: named(picture.byCategory),
-        paid_by: Object.fromEntries(picture.byMethod.map(({ method, cents: amount2 }) => [method ? paidLabel(method) : "Not noted", sgd(amount2)])),
+        by_category: inCategories(picture.byCategory),
+        paid_by: Object.fromEntries([...methods].map(([label, amount2]) => [label, sgd(amount2)])),
         biggest: top.map(shown),
         rest_sgd: sgd(rest),
         meals_without_price: picture.unpriced,
         medical_bills_included: !!feelings,
-        compared_with: before && { from: before.from, to: before.to, total_sgd: sgd(before.total), by_category: named(before.byCategory) },
-        cards
+        compared_with: before && { from: before.from, to: before.to, total_sgd: sgd(before.total), by_category: inCategories(before.byCategory) },
+        cards: named(cards)
       };
     })
   );
@@ -557,7 +598,7 @@ function registerMoneyTools(server, answer, correct) {
       inputSchema: z.strictObject({}),
       annotations: reads
     },
-    answer("list_cards", async (_, diary) => ({ cards: await cardsOf(diary) }))
+    answer("list_cards", async (_, diary) => ({ cards: named(await cardsOf(diary)) }))
   );
   const nickname = z.string().max(200).describe(`A nickname of up to ${LONGEST_CARD} characters. Never a card number or any part of one.`);
   const tidied = (text) => {
@@ -565,6 +606,14 @@ function registerMoneyTools(server, answer, correct) {
     if (!card) throw new Mistake(`Nothing was saved. Use a short nickname of up to ${LONGEST_CARD} characters with no card number in it.`);
     return card;
   };
+  const findCard = (cards, text) => {
+    const card = inUse(cards).find((c) => sameName(c.name, text));
+    if (!card) throw new Mistake("No card is called that. Use list_cards to look.");
+    return card;
+  };
+  const saveCard = ({ owner, ask }, card) => ask(
+    (db) => db.from("cards").upsert({ user_id: owner, id: card.id, details: card, updated_at: (/* @__PURE__ */ new Date()).toISOString() }, { onConflict: "user_id,id" })
+  );
   server.registerTool(
     "add_card",
     {
@@ -574,26 +623,45 @@ function registerMoneyTools(server, answer, correct) {
       annotations: { ...writes, destructiveHint: false, idempotentHint: true }
     },
     answer("add_card", async ({ name: text }, diary) => {
-      const card = tidied(text);
+      const name2 = tidied(text);
       const cards = await cardsOf(diary);
-      if (!cards.some((c) => tidy(c) === tidy(card)))
-        await diary.ask((db) => db.from("cards").upsert({ user_id: diary.owner, id: card }, { onConflict: "user_id,id", ignoreDuplicates: true }));
-      return { cards: await cardsOf(diary) };
+      const same2 = cards.find((c) => sameName(c.name, name2));
+      if (!same2 || same2.removed) await saveCard(diary, { id: same2?.id ?? crypto.randomUUID(), name: name2 });
+      return { cards: named(await cardsOf(diary)) };
+    })
+  );
+  server.registerTool(
+    "rename_card",
+    {
+      title: "Rename a card",
+      description: "Changes a card’s nickname. What it paid for stays with it.",
+      inputSchema: z.strictObject({ name: nickname.describe("Its name now"), new_name: nickname }),
+      annotations: { ...writes, destructiveHint: true, idempotentHint: true }
+    },
+    answer("rename_card", async ({ name: text, new_name }, diary) => {
+      const name2 = tidied(new_name);
+      const cards = await cardsOf(diary);
+      const done = inUse(cards).some((c) => c.name === name2);
+      if (!done || inUse(cards).some((c) => sameName(c.name, text))) {
+        const card = findCard(cards, text);
+        if (cards.some((c) => c.id !== card.id && sameName(c.name, name2)))
+          throw new Mistake("Nothing was changed. That name is taken by another card, or by one that was removed.");
+        await saveCard(diary, { ...card, name: name2 });
+      }
+      return { cards: named(await cardsOf(diary)) };
     })
   );
   server.registerTool(
     "remove_card",
     {
       title: "Remove a card",
-      description: "Takes a card off the list. What was paid with it keeps its name.",
+      description: "Takes a card off the list. What was paid with it still says so.",
       inputSchema: z.strictObject({ name: nickname }),
       annotations: { ...writes, destructiveHint: true, idempotentHint: true }
     },
     answer("remove_card", async ({ name: text }, diary) => {
-      const card = (await cardsOf(diary)).find((c) => tidy(c) === tidy(text));
-      if (!card) throw new Mistake("No card is called that. Use list_cards to look.");
-      await diary.ask((db) => db.from("cards").delete().eq("user_id", diary.owner).eq("id", card));
-      return { cards: await cardsOf(diary) };
+      await saveCard(diary, { ...findCard(await cardsOf(diary), text), removed: true });
+      return { cards: named(await cardsOf(diary)) };
     })
   );
 }
@@ -618,7 +686,7 @@ var fromText = (value) => {
   return /^\d+(\.\d+)?$/.test(text) ? Number(text) : value;
 };
 var amount = (what) => z2.preprocess(fromText, z2.number().min(0).max(1e5).nullable()).describe(`${what} Null if unknown.`);
-var fields = {
+var mealFields = () => ({
   name: z2.string().trim().min(1).max(200),
   kind: z2.enum(["food", "drink"]),
   portion: z2.preprocess(fromText, z2.number().min(0.01).max(1)).describe("How much of a full serving the person had. 0.5 is half."),
@@ -635,9 +703,9 @@ var fields = {
   caffeine: amount("Milligrams in a full serving."),
   source: z2.string().trim().max(300).describe("Where the numbers come from, such as a menu or your own estimate"),
   note: z2.string().trim().max(1500),
-  paid_by: paidByField
-};
-var feelingFields = {
+  ...paymentFields
+});
+var bodyFields = () => ({
   name: z2.string().trim().min(1).max(200).describe('In the person’s own words, such as "Sore throat"'),
   type: z2.enum(feelingTypes).describe("cold covers colds, flu, fever, cough and sore throat. ache is muscles, joints and back. skin includes allergies. checkup is a visit with nothing wrong, such as a dentist."),
   level: z2.enum(["mild", "meh", "awful"]).nullable().describe("At its worst. Null if unknown."),
@@ -648,8 +716,8 @@ var feelingFields = {
   mc_days: z2.preprocess(fromText, z2.number().int().min(0).max(365).nullable()).describe("Days of medical leave. Null if none or unknown."),
   paid_sgd: amount("What the person paid for it in all, in Singapore dollars, after subsidies and claims. Only if they say. For a second bill, send the new total. Never part of food spending. 0 is a free visit."),
   note: z2.string().trim().max(1500),
-  paid_by: paidByField
-};
+  ...paymentFields
+});
 var spoken = z2.string().transform((text) => text.trim().replace(/\s+/g, " ")).pipe(z2.string().min(1).max(LONGEST_LINE));
 var unsent = {
   off: "Notifications are off, so nothing was sent. The person can switch them on in BellyAbs on their phone, under You.",
@@ -678,7 +746,7 @@ async function idFor(request) {
 }
 var round = (value) => value === null ? null : Math.round(value * 100) / 100;
 var tidy = (name) => name.trim().replace(/\s+/g, " ").toLowerCase();
-function toMeal({ cents, method, ...entry }) {
+function toMeal({ cents, method, merchant, currency, online, ...entry }, cards = []) {
   const nutrition = Object.fromEntries(NUTRIENTS.map((n) => [n, entry[n] ?? null]));
   return {
     id: entry.id,
@@ -688,16 +756,16 @@ function toMeal({ cents, method, ...entry }) {
     time: entry.time,
     portion: entry.portion,
     paid_sgd: cents === null ? null : cents / 100,
-    ...method && { paid_by: paidLabel(method) },
+    ...paymentShown({ method, merchant, currency, online }, cards),
     ...nutrition,
     source: entry.source,
     note: entry.note
   };
 }
-var toFeeling = ({ cents, method, ...feeling }) => ({
+var toFeeling = ({ cents, method, merchant, currency, online, ...feeling }, cards = []) => ({
   ...feeling,
   paid_sgd: cents == null ? null : cents / 100,
-  ...method && { paid_by: paidLabel(method) }
+  ...paymentShown({ method, merchant, currency, online }, cards)
 });
 function toStored({ paid_sgd, ...rest }) {
   const given = Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== void 0));
@@ -767,10 +835,22 @@ async function openDiary(diary) {
       last = rows[rows.length - 1].id;
     }
   }
+  const meals = async (entries) => {
+    const cards = await cardsFor({ owner, ask: diary.ask }, entries);
+    return entries.map((e) => toMeal(e, cards));
+  };
+  const bouts = async (feelings) => {
+    const cards = await cardsFor({ owner, ask: diary.ask }, feelings);
+    return feelings.map((f) => toFeeling(f, cards));
+  };
   return {
     owner,
     ask: diary.ask,
     between,
+    meals,
+    meal: async (entry) => (await meals([entry]))[0],
+    bouts,
+    bout: async (feeling) => (await bouts([feeling]))[0],
     find: async (table, id2) => (await diary.ask(
       (db) => db.from(table).select("id,details,updated_at").eq("user_id", owner).eq("id", id2)
     ))?.[0],
@@ -788,7 +868,7 @@ async function openDiary(diary) {
       let timer;
       const late = new Promise((done) => timer = setTimeout(done, PATIENCE, null));
       const read = between("feelings", newsSince(today), today).then(
-        (all) => all.filter((f) => !f.over).map(toFeeling),
+        (all) => bouts(all.filter((f) => !f.over)),
         (error) => {
           console.error(`feeling_now: ${codeOf(error)}`);
           return null;
@@ -799,6 +879,8 @@ async function openDiary(diary) {
   };
 }
 function registerTools(server, diary, now) {
+  const fields = mealFields();
+  const feelingFields = bodyFields();
   const answer = (tool, work) => async (args) => {
     const today = singapore(now());
     try {
@@ -871,7 +953,7 @@ function registerTools(server, diary, now) {
       };
       const reply = async (status, saved) => {
         const [day_totals, feeling_now] = await Promise.all([dayTotals(saved.date), feelingNow(today.date)]);
-        return { status, meal: toMeal(saved), day_totals, feeling_now };
+        return { status, meal: await opened.meal(saved), day_totals, feeling_now };
       };
       const earlier = await find("entries", meal);
       if (earlier) return reply("already_saved", earlier.details);
@@ -901,13 +983,13 @@ function registerTools(server, diary, now) {
       }),
       annotations: { readOnlyHint: true, openWorldHint: false }
     },
-    answer("find_meals", async ({ from, to, name }, { between, feelingNow, today }) => {
+    answer("find_meals", async ({ from, to, name }, { between, feelingNow, today, meals: shown }) => {
       const last = to ?? today.date;
       const first = from ?? shiftDate(last, -30);
       if (first > last) throw new Mistake("from must not be after to.");
       const [entries, feeling_now] = await Promise.all([between("entries", first, last), feelingNow(today.date)]);
       const meals = entries.filter((e) => !name || tidy(e.name).includes(tidy(name))).sort((a, b) => a.date + a.time < b.date + b.time ? 1 : -1);
-      return { from: first, to: last, meals: meals.slice(0, MOST_MEALS).map(toMeal), more: meals.length > MOST_MEALS, feeling_now };
+      return { from: first, to: last, meals: await shown(meals.slice(0, MOST_MEALS)), more: meals.length > MOST_MEALS, feeling_now };
     })
   );
   server.registerTool(
@@ -924,7 +1006,7 @@ function registerTools(server, diary, now) {
       if (given.source === void 0 && NUTRIENTS.some((n) => given[n] != null)) changes.source = "Estimated by Claude";
       if (!Object.keys(changes).length) throw new Mistake("Give at least one field to change.");
       const after = await correct(diary2, "entries", meal, (before) => ({ ...before, ...changes }), noMeal);
-      return { meal: toMeal(after), day_totals: await diary2.dayTotals(after.date) };
+      return { meal: await diary2.meal(after), day_totals: await diary2.dayTotals(after.date) };
     })
   );
   server.registerTool(
@@ -935,10 +1017,10 @@ function registerTools(server, diary, now) {
       inputSchema: z2.strictObject({ id }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
     },
-    answer("delete_meal", async ({ id: meal }, { remove, dayTotals }) => {
+    answer("delete_meal", async ({ id: meal }, { remove, dayTotals, meal: shown }) => {
       const gone = await remove("entries", meal);
       if (!gone) throw noMeal();
-      return { deleted: toMeal(gone), day_totals: await dayTotals(gone.date) };
+      return { deleted: await shown(gone), day_totals: await dayTotals(gone.date) };
     })
   );
   server.registerTool(
@@ -1002,7 +1084,7 @@ function registerTools(server, diary, now) {
         today.date
       );
       const earlier = await find("feelings", bout);
-      if (earlier) return { status: "already_saved", feeling: toFeeling(earlier.details) };
+      if (earlier) return { status: "already_saved", feeling: await opened.bout(earlier.details) };
       if (paid_by !== void 0) feeling.method = await methodFor(paid_by, opened);
       if (feeling.type !== "checkup" && first < today.date && given.over === void 0 && given.last_day !== today.date)
         throw new Mistake("Is it still there? Nothing was saved. Send it again with over false if it is, or over true if it has gone, and last_day if they said when it ended. If you can’t tell, ask the person.");
@@ -1013,13 +1095,13 @@ function registerTools(server, diary, now) {
           (f) => f.type === feeling.type && (f.type === "checkup" ? f.date === feeling.date : !f.over && f.last_day >= recent || f.date <= feeling.last_day && f.last_day >= feeling.date)
         );
         const twin = twins.find((f) => tidy(f.name) === tidy(feeling.name)) ?? twins[0];
-        if (twin) return { status: "possible_duplicate", feeling: toFeeling(twin) };
+        if (twin) return { status: "possible_duplicate", feeling: await opened.bout(twin) };
       }
       const added = await add("feelings", feeling);
-      if (added) return { status: "saved", feeling: toFeeling(added) };
+      if (added) return { status: "saved", feeling: await opened.bout(added) };
       const other = await find("feelings", bout);
       if (!other) throw new DiaryError("error");
-      return { status: "already_saved", feeling: toFeeling(other.details) };
+      return { status: "already_saved", feeling: await opened.bout(other.details) };
     })
   );
   server.registerTool(
@@ -1042,7 +1124,7 @@ function registerTools(server, diary, now) {
         if (!changes.last_day && after.last_day < after.date) after.last_day = after.date;
         return sound(after, diary2.today.date);
       };
-      return { feeling: toFeeling(await correct(diary2, "feelings", bout, change, noFeeling)) };
+      return { feeling: await diary2.bout(await correct(diary2, "feelings", bout, change, noFeeling)) };
     })
   );
   server.registerTool(
@@ -1058,7 +1140,7 @@ function registerTools(server, diary, now) {
       }),
       annotations: { readOnlyHint: true, openWorldHint: false }
     },
-    answer("find_feelings", async ({ from, to, type, name }, { between, today }) => {
+    answer("find_feelings", async ({ from, to, type, name }, { between, today, bouts: shown }) => {
       const last = to ?? today.date;
       const first = from ?? shiftDate(last, -365);
       if (first > last) throw new Mistake("from must not be after to.");
@@ -1072,7 +1154,7 @@ function registerTools(server, diary, now) {
       return {
         from: first,
         to: last,
-        feelings: feelings.slice(0, MOST_FEELINGS).map(toFeeling),
+        feelings: await shown(feelings.slice(0, MOST_FEELINGS)),
         more: feelings.length > MOST_FEELINGS,
         counts,
         medical_bills: bills.length ? { paid_sgd, entries: bills.length } : null
@@ -1087,10 +1169,10 @@ function registerTools(server, diary, now) {
       inputSchema: z2.strictObject({ id: z2.string().min(1).max(200).describe("The bout’s ID, from another tool’s reply") }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
     },
-    answer("delete_feeling", async ({ id: bout }, { remove }) => {
+    answer("delete_feeling", async ({ id: bout }, { remove, bout: shown }) => {
       const gone = await remove("feelings", bout);
       if (!gone) throw noFeeling();
-      return { deleted: toFeeling(gone) };
+      return { deleted: await shown(gone) };
     })
   );
   server.registerTool(
@@ -1106,8 +1188,7 @@ function registerTools(server, diary, now) {
         (db) => db.from("favourites").select("id,details").eq("user_id", owner).order("id")
       );
       const favourites = rows.map(({ details }) => {
-        const { method: _m, ...meal } = details;
-        const { id: _2, date: __, time: ___, ...usual } = toMeal(meal);
+        const { id: _2, date: __, time: ___, ...usual } = toMeal(unpaid(details));
         return usual;
       });
       return { favourites };

@@ -1,7 +1,7 @@
 // The only file that talks to Supabase. Every call works on the signed-in person's own diary.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Diary, Entry, Feeling, Preferences } from './diary'
-import type { Bill, Expense, Money } from './money'
+import type { Bill, Card, Expense, Money } from './money'
 import type { MealTimes, PushDevice } from './reminders'
 
 export class OfflineError extends Error {
@@ -42,8 +42,7 @@ export type Cloud = {
   removeExpense(id: string, owner?: string): Promise<void>
   saveBill(bill: Bill, owner?: string): Promise<void>
   removeBill(id: string, owner?: string): Promise<void>
-  addCard(name: string, owner?: string): Promise<void>
-  removeCard(name: string, owner?: string): Promise<void>
+  saveCard(card: Card, owner?: string): Promise<void> // adding, renaming and removing are all this
   addMissing(diary: Diary, owner: string): Promise<Added>
   // No key until the sender has run once, and no times until the person has switched reminders on.
   // `sealed` says whether the sender can seal words for that device.
@@ -58,9 +57,9 @@ const BATCH = 100
 const LINES = 500 // more than a year of lines, newest first
 
 type Reply<T> = { data: T; error: { message: string; code?: string } | null; status: number }
-type Row = { user_id: string; id?: string; details?: Entry | Feeling | Preferences | Expense | Bill; added_through?: string | null }
-type Records = { entries: Entry; favourites: Entry; feelings: Feeling; expenses: Expense }
-type Table = keyof Records | 'preferences' | 'regular_bills' | 'cards'
+type Row = { user_id: string; id?: string; details: Entry | Feeling | Preferences | Expense | Bill | Card; added_through?: string | null }
+type Records = { entries: Entry; favourites: Entry; feelings: Feeling; expenses: Expense; cards: Card }
+type Table = keyof Records | 'preferences' | 'regular_bills'
 
 /** The database looked at the data and said no, as opposed to a lost connection or an ended login. */
 class Refused extends Error {}
@@ -163,13 +162,12 @@ export function createCloud(
       all('expenses', person),
       client.from('regular_bills').select('details,added_through').eq('user_id', person).order('id').abortSignal(signal())
         .then((reply) => unwrapReply(reply) as { details: Bill; added_through: string | null }[]),
-      client.from('cards').select('id').eq('user_id', person).order('id').abortSignal(signal())
-        .then((reply) => unwrapReply(reply) as { id: string }[]),
+      all('cards', person),
     ])
     return {
       expenses,
       bills: bills.map(({ details, added_through }) => ({ ...details, added_through })),
-      cards: cards.map((card) => card.id),
+      cards,
     }
   }
 
@@ -193,8 +191,7 @@ export function createCloud(
             added += await send([row])
           } catch (reason) {
             if (!(reason instanceof Refused)) throw reason
-            const { details } = row
-            skipped.push(table === 'preferences' ? 'Preferences' : details && 'name' in details ? details.name : row.id!)
+            skipped.push(table === 'preferences' ? 'Preferences' : (row.details as { name: string }).name)
           }
         }
       }
@@ -302,13 +299,10 @@ export function createCloud(
       await addDueBills(await check(person))
       await remove('regular_bills', id, person)
     },
-    async addCard(name, person) {
-      const row = { user_id: await check(person), id: name }
-      unwrapReply(
-        await client.from('cards').upsert(row, { onConflict: 'user_id,id', ignoreDuplicates: true }).abortSignal(signal()),
-      )
+    async saveCard(card, person) {
+      const row = { user_id: await check(person), id: card.id, details: card, updated_at: new Date().toISOString() }
+      unwrapReply(await client.from('cards').upsert(row, { onConflict: 'user_id,id' }).abortSignal(signal()))
     },
-    removeCard: (name, person) => remove('cards', name, person),
     async addMissing({ entries, favourites, preferences, feelings = [], money: books }, user_id) {
       await check(user_id)
       const rows = (list: (Entry | Feeling)[]) => list.map((details) => ({ user_id, id: details.id, details }))
@@ -330,7 +324,7 @@ export function createCloud(
             'regular_bills',
             books.bills.map(({ added_through = null, ...details }) => ({ user_id, id: details.id, details, added_through })),
           )
-          carded = await add('cards', books.cards.map((id) => ({ user_id, id })))
+          carded = await add('cards', books.cards.map((details) => ({ user_id, id: details.id, details })))
         } catch (error) {
           if (error instanceof OfflineError || error instanceof SignInNeeded) throw error
           // The database may not keep money yet. The rest is restored.

@@ -1,6 +1,6 @@
 // Har Kow's sums, shared by the app and the Claude connector so they can't disagree. Food and medical bills are
 // read from the diary as it is now, never copied, so a changed meal changes the money too.
-import { shiftDate, visitDay, type Entry, type Feeling } from './diary'
+import { shiftDate, visitDay, type Entry, type Feeling, type Payment } from './diary'
 
 /** In the order the person sees them. Food and medical bills come from the diary. The rest can be logged. */
 export const categories = {
@@ -17,47 +17,51 @@ export type CategoryId = keyof typeof categories
 export const expenseCategories = ['home', 'family', 'transport', 'groceries', 'shopping', 'fun'] as const
 export type ExpenseCategory = (typeof expenseCategories)[number]
 
-/** Something spent that isn't a meal or a medical bill. `method` is how it was paid, and unknown stays unknown. */
-export type Expense = {
+/** Something spent that isn't a meal or a medical bill. */
+export type Expense = Payment & {
   id: string
   name: string
   category: ExpenseCategory
   date: string
   cents: number
-  method?: string | null
   note: string
 }
 
 /** A bill that comes round each month, such as rent. Each month's payment is its own expense. */
-export type Bill = {
+export type Bill = Payment & {
   id: string
   name: string
   category: ExpenseCategory
   cents: number
   day: number // of the month. Past the end of a month means its last day.
   from: string // the first month, YYYY-MM
-  method?: string | null
   added_through?: string | null // the last month written into expenses
 }
 
-export type Money = { expenses: Expense[]; bills: Bill[]; cards: string[] }
+/**
+ * A card is a nickname with an ID that never changes, so renaming it keeps what it paid for. A removed one stays,
+ * out of the choices, so the past still says which it was.
+ */
+export type Card = { id: string; name: string; removed?: boolean }
 
-// How something was paid: PayNow, some credit card, or one of the person's own cards by its nickname.
+export type Money = { expenses: Expense[]; bills: Bill[]; cards: Card[] }
+
+// How something was paid: PayNow, some credit card, or one of the person's own cards as `card:` and its ID.
 export const LONGEST_CARD = 40
-export function paidLabel(method: string): string {
+export const LONGEST_MERCHANT = 100
+export function paidLabel(method: string, cards: Card[] = []): string {
   if (method === 'paynow') return 'PayNow'
-  return method === 'card' ? 'Credit card' : method.replace(/^card:/, '')
+  return cards.find((card) => 'card:' + card.id === method)?.name ?? 'Credit card'
 }
 /** A tidy nickname, or null if it can't be one. Four digits or more could be part of a card number. */
 export function cardName(text: string): string | null {
   const name = text.trim().replace(/\s+/g, ' ')
   if (!name || name.length > LONGEST_CARD || name.replace(/\D/g, '').length >= 4) return null
-  return /^(paynow|credit card)$/i.test(name) ? null : name
+  return /^(pay ?now|(credit )?card)$/i.test(name) ? null : name
 }
-export function isMethod(value: unknown): value is string {
-  if (value === 'paynow' || value === 'card') return true
-  return typeof value === 'string' && value.startsWith('card:') && cardName(value.slice(5)) === value.slice(5)
-}
+export const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+export const isMethod = (value: unknown): value is string =>
+  typeof value === 'string' && /^(paynow|card|card:[\w-]{1,80})$/.test(value)
 
 const PRICE = new Intl.NumberFormat('en-SG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const WHOLE = new Intl.NumberFormat('en-SG', { maximumFractionDigits: 0 })

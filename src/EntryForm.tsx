@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronDown, Coffee, Heart, Soup, Sparkles } from 'lucide-react'
-import type { Entry } from './diary'
+import { unpaid, type Entry } from './diary'
+import type { Card } from './money'
 import { localMatch, parseDescription, searchMeal } from './estimate'
 import { FormFooter, saveProblem } from './FormFooter'
 import { PaidBy } from './PaidBy'
@@ -11,7 +12,7 @@ type Props = {
   initial: Entry
   editing: boolean
   favourites: Entry[]
-  cards: string[]
+  cards: Card[]
   viewOnly: boolean
   onSignIn?: () => void
   onSave: (entry: Entry, favourite: boolean) => Promise<void>
@@ -121,7 +122,9 @@ export function EntryForm({ initial, editing, favourites, cards, viewOnly, onSig
     setNotice('')
     setRecipeName(recipe.name)
     setCheckRename(false)
-    setDraft({ ...draftFor(recipe), method: draft.method, id: initial.id, date: draft.date, time: draft.time })
+    // How this one is paid stays as chosen here, not as the favourite was.
+    const { method, merchant, currency, online } = draft
+    setDraft({ ...unpaid(draftFor(recipe)), method, merchant, currency, online, id: initial.id, date: draft.date, time: draft.time })
     setFavourite(false)
     setError('')
   }

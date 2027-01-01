@@ -1,5 +1,5 @@
-import { feelingTypes, type Diary, type Entry, type Feeling } from './diary'
-import { cardName, expenseCategories, isMethod, type Bill, type Expense, type Money } from './money'
+import { feelingTypes, type Diary, type Entry, type Feeling, type Payment } from './diary'
+import { cardName, expenseCategories, isMethod, type Bill, type Card, type Expense, type Money } from './money'
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -21,10 +21,28 @@ function realTime(value: unknown): value is string {
 }
 
 /** Not in every record, and unknown stays unknown. */
-function paidBy(item: Record<string, unknown>, where: string): { method?: string | null } {
-  if (item.method === undefined) return {}
-  if (item.method !== null && !isMethod(item.method)) throw new Error(`${where} has a payment method I don’t know.`)
-  return { method: item.method }
+function paidBy(item: Record<string, unknown>, where: string): Payment {
+  const kept: Payment = {}
+  const { method, merchant, currency, online } = item
+  const text = (value: unknown): value is string => typeof value === 'string' && value.length <= 200
+  if (method !== undefined) {
+    if (method !== null && !isMethod(method)) throw new Error(`${where} has a payment method I don’t know.`)
+    kept.method = method
+  }
+  if (merchant !== undefined) {
+    if (merchant !== null && !text(merchant)) throw new Error(`${where} needs text for the shop, or none.`)
+    kept.merchant = merchant
+  }
+  if (currency !== undefined) {
+    if (currency !== null && !(text(currency) && /^[A-Z]{3}$/.test(currency)))
+      throw new Error(`${where} needs a currency such as USD, or none.`)
+    kept.currency = currency
+  }
+  if (online !== undefined) {
+    if (online !== null && typeof online !== 'boolean') throw new Error(`${where} must say whether it was paid online, or not say.`)
+    kept.online = online
+  }
+  return kept
 }
 
 const wholeCents = (value: unknown): value is number => nonNegative(value) && Number.isInteger(value) && value < 1e12
@@ -60,12 +78,16 @@ function readMoney(file: unknown): Money {
       throw new Error(`${where} needs its months (YYYY-MM).`)
     return { id, name, category: category(item.category, where), cents, day, from, ...paidBy(item, where), added_through }
   })
-  const cards = file.cards.map((item) => {
-    const name = typeof item === 'string' ? cardName(item) : null
-    if (name === null) throw new Error('A card in this file has a nickname that can’t be used.')
-    return name
+  const seen = new Set<string>()
+  const cards = file.cards.map((item): Card => {
+    const { id, name, removed } = isObject(item) ? item : {}
+    const known = typeof name === 'string' ? cardName(name) : null
+    if (typeof id !== 'string' || !/^[\w-]{1,80}$/.test(id) || seen.has(id) || known === null)
+      throw new Error('A card in this file can’t be used.')
+    seen.add(id)
+    return { id, name: known, ...(removed === true && { removed }) }
   })
-  return { expenses, bills, cards: [...new Set(cards)] }
+  return { expenses, bills, cards }
 }
 
 /** Checks what every record has, and leaves the rest to `read`. */

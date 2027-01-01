@@ -1,9 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
-import { type Entry, type Feeling, feelingTypes, shiftDate, summarise, visitDay } from '../src/diary'
+import { type Entry, type Feeling, feelingTypes, shiftDate, summarise, unpaid, visitDay } from '../src/diary'
 import { DiaryError, type Login } from './diary-login'
-import { paidLabel, type Bill, type Expense } from '../src/money'
-import { methodFor, paidByField, registerMoneyTools } from './money-tools'
+import type { Bill, Card, Expense } from '../src/money'
+import { cardsFor, methodFor, paymentFields, paymentShown, registerMoneyTools } from './money-tools'
 
 const PAGE = 500
 const MOST_MEALS = 100
@@ -32,7 +32,7 @@ const amount = (what: string) =>
   z.preprocess(fromText, z.number().min(0).max(100_000).nullable()).describe(`${what} Null if unknown.`)
 
 // No defaults here: a correction uses the same fields, and must leave the ones it doesn't name alone.
-const fields = {
+const mealFields = () => ({
   name: z.string().trim().min(1).max(200),
   kind: z.enum(['food', 'drink']),
   portion: z.preprocess(fromText, z.number().min(0.01).max(1)).describe('How much of a full serving the person had. 0.5 is half.'),
@@ -49,12 +49,12 @@ const fields = {
   caffeine: amount('Milligrams in a full serving.'),
   source: z.string().trim().max(300).describe('Where the numbers come from, such as a menu or your own estimate'),
   note: z.string().trim().max(1500),
-  paid_by: paidByField,
-}
-type Fields = z.infer<z.ZodObject<typeof fields>>
+  ...paymentFields,
+})
+type Fields = z.infer<z.ZodObject<ReturnType<typeof mealFields>>>
 
 // No defaults here either, for the same reason.
-const feelingFields = {
+const bodyFields = () => ({
   name: z.string().trim().min(1).max(200).describe('In the person’s own words, such as "Sore throat"'),
   type: z
     .enum(feelingTypes)
@@ -67,8 +67,8 @@ const feelingFields = {
   mc_days: z.preprocess(fromText, z.number().int().min(0).max(365).nullable()).describe('Days of medical leave. Null if none or unknown.'),
   paid_sgd: amount('What the person paid for it in all, in Singapore dollars, after subsidies and claims. Only if they say. For a second bill, send the new total. Never part of food spending. 0 is a free visit.'),
   note: z.string().trim().max(1500),
-  paid_by: paidByField,
-}
+  ...paymentFields,
+})
 
 /** One line for Bao to say. */
 const spoken = z
@@ -112,7 +112,7 @@ export async function idFor(request: string): Promise<string> {
 const round = (value: number | null) => (value === null ? null : Math.round(value * 100) / 100)
 export const tidy = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase()
 
-function toMeal({ cents, method, ...entry }: Entry) {
+function toMeal({ cents, method, merchant, currency, online, ...entry }: Entry, cards: Card[] = []) {
   const nutrition = Object.fromEntries(NUTRIENTS.map((n) => [n, entry[n] ?? null]))
   return {
     id: entry.id,
@@ -122,7 +122,7 @@ function toMeal({ cents, method, ...entry }: Entry) {
     time: entry.time,
     portion: entry.portion,
     paid_sgd: cents === null ? null : cents / 100,
-    ...(method && { paid_by: paidLabel(method) }),
+    ...paymentShown({ method, merchant, currency, online }, cards),
     ...nutrition,
     source: entry.source,
     note: entry.note,
@@ -130,10 +130,10 @@ function toMeal({ cents, method, ...entry }: Entry) {
 }
 
 /** A feeling as Claude sees it. Those from before bills were tracked have none. */
-const toFeeling = ({ cents, method, ...feeling }: Feeling) => ({
+const toFeeling = ({ cents, method, merchant, currency, online, ...feeling }: Feeling, cards: Card[] = []) => ({
   ...feeling,
   paid_sgd: cents == null ? null : cents / 100,
-  ...(method && { paid_by: paidLabel(method) }),
+  ...paymentShown({ method, merchant, currency, online }, cards),
 })
 
 /** Changes from Claude's fields to the app's. Only the fields given are included. */
@@ -242,10 +242,22 @@ async function openDiary(diary: Login) {
       last = rows![rows!.length - 1].id
     }
   }
+  const meals = async (entries: Entry[]) => {
+    const cards = await cardsFor({ owner, ask: diary.ask }, entries)
+    return entries.map((e) => toMeal(e, cards))
+  }
+  const bouts = async (feelings: Feeling[]) => {
+    const cards = await cardsFor({ owner, ask: diary.ask }, feelings)
+    return feelings.map((f) => toFeeling(f, cards))
+  }
   return {
     owner,
     ask: diary.ask,
     between,
+    meals,
+    meal: async (entry: Entry) => (await meals([entry]))[0],
+    bouts,
+    bout: async (feeling: Feeling) => (await bouts([feeling]))[0],
     find: async <T extends Table>(table: T, id: string) =>
       (
         await diary.ask<Dated<T>[] | null>((db) =>
@@ -275,7 +287,7 @@ async function openDiary(diary: Login) {
       let timer: ReturnType<typeof setTimeout>
       const late = new Promise<null>((done) => (timer = setTimeout(done, PATIENCE, null)))
       const read = between('feelings', newsSince(today), today).then(
-        (all) => all.filter((f) => !f.over).map(toFeeling),
+        (all) => bouts(all.filter((f) => !f.over)),
         (error) => {
           console.error(`feeling_now: ${codeOf(error)}`)
           return null
@@ -300,6 +312,8 @@ export type Correct = <T extends Table>(
 ) => Promise<Details<T>>
 
 export function registerTools(server: McpServer, diary: Login, now: () => Date): void {
+  const fields = mealFields()
+  const feelingFields = bodyFields()
   /** Logs only the tool's name and a code. */
   const answer =
     <A>(tool: string, work: (args: A, diary: Diary) => Promise<unknown>) =>
@@ -396,7 +410,7 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       }
       const reply = async (status: string, saved: Entry) => {
         const [day_totals, feeling_now] = await Promise.all([dayTotals(saved.date), feelingNow(today.date)])
-        return { status, meal: toMeal(saved), day_totals, feeling_now }
+        return { status, meal: await opened.meal(saved), day_totals, feeling_now }
       }
 
       // First, or trying again after a lost reply would look like a second helping.
@@ -430,7 +444,7 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    answer('find_meals', async ({ from, to, name }, { between, feelingNow, today }) => {
+    answer('find_meals', async ({ from, to, name }, { between, feelingNow, today, meals: shown }) => {
       const last = to ?? today.date
       const first = from ?? shiftDate(last, -30)
       if (first > last) throw new Mistake('from must not be after to.')
@@ -438,7 +452,7 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       const meals = entries
         .filter((e) => !name || tidy(e.name).includes(tidy(name)))
         .sort((a, b) => (a.date + a.time < b.date + b.time ? 1 : -1))
-      return { from: first, to: last, meals: meals.slice(0, MOST_MEALS).map(toMeal), more: meals.length > MOST_MEALS, feeling_now }
+      return { from: first, to: last, meals: await shown(meals.slice(0, MOST_MEALS)), more: meals.length > MOST_MEALS, feeling_now }
     }),
   )
 
@@ -457,7 +471,7 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       if (given.source === undefined && NUTRIENTS.some((n) => given[n] != null)) changes.source = 'Estimated by Claude'
       if (!Object.keys(changes).length) throw new Mistake('Give at least one field to change.')
       const after = await correct(diary, 'entries', meal, (before) => ({ ...before, ...changes }), noMeal)
-      return { meal: toMeal(after), day_totals: await diary.dayTotals(after.date) }
+      return { meal: await diary.meal(after), day_totals: await diary.dayTotals(after.date) }
     }),
   )
 
@@ -470,10 +484,10 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       inputSchema: z.strictObject({ id }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    answer('delete_meal', async ({ id: meal }, { remove, dayTotals }) => {
+    answer('delete_meal', async ({ id: meal }, { remove, dayTotals, meal: shown }) => {
       const gone = await remove('entries', meal)
       if (!gone) throw noMeal()
-      return { deleted: toMeal(gone), day_totals: await dayTotals(gone.date) }
+      return { deleted: await shown(gone), day_totals: await dayTotals(gone.date) }
     }),
   )
 
@@ -545,7 +559,7 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
         today.date,
       )
       const earlier = await find('feelings', bout)
-      if (earlier) return { status: 'already_saved', feeling: toFeeling(earlier.details) }
+      if (earlier) return { status: 'already_saved', feeling: await opened.bout(earlier.details) }
       if (paid_by !== undefined) feeling.method = await methodFor(paid_by, opened)
       // Guessing that it is still there would fill the days since with something nobody said.
       if (feeling.type !== 'checkup' && first < today.date && given.over === undefined && given.last_day !== today.date)
@@ -561,13 +575,13 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
               : (!f.over && f.last_day >= recent) || (f.date <= feeling.last_day && f.last_day >= feeling.date)),
         )
         const twin = twins.find((f) => tidy(f.name) === tidy(feeling.name)) ?? twins[0]
-        if (twin) return { status: 'possible_duplicate', feeling: toFeeling(twin) }
+        if (twin) return { status: 'possible_duplicate', feeling: await opened.bout(twin) }
       }
       const added = await add('feelings', feeling)
-      if (added) return { status: 'saved', feeling: toFeeling(added) }
+      if (added) return { status: 'saved', feeling: await opened.bout(added) }
       const other = await find('feelings', bout)
       if (!other) throw new DiaryError('error')
-      return { status: 'already_saved', feeling: toFeeling(other.details) }
+      return { status: 'already_saved', feeling: await opened.bout(other.details) }
     }),
   )
 
@@ -593,7 +607,7 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
         if (!changes.last_day && after.last_day < after.date) after.last_day = after.date
         return sound(after, diary.today.date)
       }
-      return { feeling: toFeeling(await correct(diary, 'feelings', bout, change, noFeeling)) }
+      return { feeling: await diary.bout(await correct(diary, 'feelings', bout, change, noFeeling)) }
     }),
   )
 
@@ -610,7 +624,7 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    answer('find_feelings', async ({ from, to, type, name }, { between, today }) => {
+    answer('find_feelings', async ({ from, to, type, name }, { between, today, bouts: shown }) => {
       const last = to ?? today.date
       const first = from ?? shiftDate(last, -365)
       if (first > last) throw new Mistake('from must not be after to.')
@@ -628,7 +642,7 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       return {
         from: first,
         to: last,
-        feelings: feelings.slice(0, MOST_FEELINGS).map(toFeeling),
+        feelings: await shown(feelings.slice(0, MOST_FEELINGS)),
         more: feelings.length > MOST_FEELINGS,
         counts,
         medical_bills: bills.length ? { paid_sgd, entries: bills.length } : null,
@@ -645,10 +659,10 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       inputSchema: z.strictObject({ id: z.string().min(1).max(200).describe('The bout’s ID, from another tool’s reply') }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    answer('delete_feeling', async ({ id: bout }, { remove }) => {
+    answer('delete_feeling', async ({ id: bout }, { remove, bout: shown }) => {
       const gone = await remove('feelings', bout)
       if (!gone) throw noFeeling()
-      return { deleted: toFeeling(gone) }
+      return { deleted: await shown(gone) }
     }),
   )
 
@@ -666,8 +680,7 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       )
       const favourites = rows!.map(({ details }) => {
         // How a usual meal was paid last time says nothing about next time.
-        const { method: _m, ...meal } = details
-        const { id: _, date: __, time: ___, ...usual } = toMeal(meal)
+        const { id: _, date: __, time: ___, ...usual } = toMeal(unpaid(details))
         return usual
       })
       return { favourites }

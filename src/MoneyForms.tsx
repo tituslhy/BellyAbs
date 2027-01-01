@@ -1,11 +1,12 @@
 // Adding and changing what Har Kow keeps by hand: one-off spending, regular bills and card nicknames.
 import { useEffect, useState, type FormEvent } from 'react'
-import { CreditCard, Trash2 } from 'lucide-react'
+import { Check, CreditCard, Pencil, Trash2 } from 'lucide-react'
 import { FormFooter, saveProblem } from './FormFooter'
 import {
   cardName, categories, expenseCategories, firstMonth, LONGEST_CARD, monthOf, shiftMonth,
-  type Bill, type Expense, type ExpenseCategory,
+  sameName, type Bill, type Card, type Expense, type ExpenseCategory,
 } from './money'
+import { newRecord } from './diary'
 import { monthName } from './kow'
 import { PaidBy } from './PaidBy'
 
@@ -15,7 +16,7 @@ export type BillDraft = Omit<Bill, 'category' | 'cents' | 'day' | 'from'> &
 
 type Common = {
   editing: boolean
-  cards: string[]
+  cards: Card[]
   viewOnly: boolean
   onSignIn?: () => void
   onDelete: () => Promise<void>
@@ -241,37 +242,38 @@ export function BillForm({ initial, editing, today, cards, viewOnly, onSignIn, o
 }
 
 /** The person's cards, by nickname, under You. */
-export function Cards({ cards, viewOnly, add, remove }: {
-  cards: string[] | undefined // left out when they couldn't be read
+export function Cards({ cards, viewOnly, save }: {
+  cards: Card[] | undefined // left out when they couldn't be read
   viewOnly: boolean
-  add: (name: string) => Promise<void>
-  remove: (name: string) => Promise<void>
+  save: (card: Card) => Promise<void>
 }) {
   const [draft, setDraft] = useState('')
+  const [renaming, setRenaming] = useState<{ id: string; name: string }>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const disabled = viewOnly || busy
+  const own = (cards ?? []).filter((card) => !card.removed).sort((a, b) => a.name.localeCompare(b.name))
 
-  async function run(work: () => Promise<void>, problem: string) {
+  async function run(card: Card, done?: () => void) {
     setBusy(true)
     setError('')
     try {
-      await work()
+      await save(card)
+      done?.()
     } catch {
-      setError(problem)
+      setError('Couldn’t save that card. Try again.')
     } finally {
       setBusy(false)
     }
   }
 
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    const name = cardName(draft)
+  /** Adds or renames. Every card keeps its own name, and adding a removed one brings it back. */
+  function keep(text: string, id: string | undefined, done: () => void) {
+    const name = cardName(text)
     if (!name) return setError(`Use a short nickname of up to ${LONGEST_CARD} characters, and never a card number.`)
-    void run(async () => {
-      await add(name)
-      setDraft('')
-    }, 'Couldn’t add that card. Try again.')
+    const same = cards?.find((card) => card.id !== id && sameName(card.name, name))
+    if (same && (id || !same.removed)) return setError('You already used that name for a card.')
+    void run(same ? { id: same.id, name } : { id: id ?? newRecord('').id, name }, done)
   }
 
   return (
@@ -284,19 +286,53 @@ export function Cards({ cards, viewOnly, add, remove }: {
       ) : (
         <>
           <p>Nicknames only, never card numbers. With none added, you get a plain “Credit card” choice.</p>
-          {cards.map((card) => (
-            <div className="fav" key={card}>
-              <b>{card}</b>
-              <button
-                disabled={disabled}
-                aria-label={'Remove ' + card + ' from cards'}
-                onClick={() => void run(() => remove(card), 'Couldn’t remove that card. Try again.')}
+          {own.map((card) =>
+            renaming?.id === card.id ? (
+              <form
+                className="fav"
+                key={card.id}
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  keep(renaming.name, card.id, () => setRenaming(undefined))
+                }}
               >
-                <Trash2 size={18} />
-              </button>
-            </div>
-          ))}
-          <form onSubmit={submit}>
+                <input
+                  autoFocus
+                  aria-label={'New name for ' + card.name}
+                  disabled={disabled}
+                  maxLength={LONGEST_CARD}
+                  value={renaming.name}
+                  onChange={(event) => setRenaming({ id: card.id, name: event.target.value })}
+                />
+                <button aria-label="Save the name" disabled={disabled || !renaming.name.trim()}>
+                  <Check size={18} />
+                </button>
+              </form>
+            ) : (
+              <div className="fav" key={card.id}>
+                <b>{card.name}</b>
+                <span>
+                  <button type="button" disabled={disabled} aria-label={'Rename ' + card.name} onClick={() => setRenaming(card)}>
+                    <Pencil size={18} />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    aria-label={'Remove ' + card.name + ' from cards'}
+                    onClick={() => void run({ ...card, removed: true })}
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                </span>
+              </div>
+            ),
+          )}
+          <form
+            onSubmit={(event) => {
+              event.preventDefault()
+              keep(draft, undefined, () => setDraft(''))
+            }}
+          >
             <label>
               Card nickname
               <input disabled={disabled} maxLength={LONGEST_CARD} placeholder="e.g. Blue card" value={draft} onChange={(event) => setDraft(event.target.value)} />

@@ -1,6 +1,19 @@
 import type { Money } from './money'
 
-export type Entry = {
+/** How something was paid for. All optional, and unknown stays unknown. It is kept so rewards can be worked out later. */
+export type Payment = {
+  method?: string | null // PayNow or a card
+  merchant?: string | null
+  currency?: string | null // the original one, when it wasn't Singapore dollars. Amounts stay what was charged in S$.
+  online?: boolean | null // paid over the internet
+}
+
+/** The record without anything about how it was paid. A usual meal isn't always paid for the same way. */
+export function unpaid<T extends Payment>({ method: _, merchant: __, currency: ___, online: ____, ...record }: T) {
+  return record
+}
+
+export type Entry = Payment & {
   id: string
   name: string
   kind: 'food' | 'drink'
@@ -8,7 +21,6 @@ export type Entry = {
   time: string
   portion: number
   cents: number | null
-  method?: string | null // how it was paid. Unknown in meals saved before it was tracked.
   kcal: number | null
   protein: number | null
   carbs: number | null
@@ -26,7 +38,7 @@ export type Entry = {
 export const feelingTypes = ['head', 'tummy', 'cold', 'ache', 'skin', 'other', 'checkup'] as const
 
 /** One bout of something physical, from start to finish, so a five-day cough is one of these. */
-export type Feeling = {
+export type Feeling = Payment & {
   id: string
   name: string
   type: (typeof feelingTypes)[number] // a check-up is a visit with nothing wrong
@@ -39,7 +51,6 @@ export type Feeling = {
   doctor: string | null // the date of a visit
   mc_days: number | null // days of medical leave
   cents?: number | null // what the person paid for it in all. Never part of food spending, and not in what Claude logged before it was tracked.
-  method?: string | null // how the bill was paid
   note: string
 }
 
@@ -128,9 +139,7 @@ export function blankFeeling(day: string): Omit<Feeling, 'type'> {
 }
 
 export function repeatEntry(entry: Entry, day: string): Entry {
-  // A usual meal isn't always paid for the same way.
-  const { method: _, ...usual } = entry
-  return { ...usual, ...newRecord(day) }
+  return { ...unpaid(entry), ...newRecord(day) }
 }
 
 const metrics = [

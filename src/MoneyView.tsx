@@ -9,7 +9,7 @@ import type { Diary } from './diary'
 import { kowLine, monthLine, monthName } from './kow'
 import {
   biggest, categories, dollars, lastWeek, monthOf, monthPicture, monthsWithSpending, monthStart, origin, paidLabel, share,
-  spends, tally, type Bill, type CategoryId, type Spend,
+  spends, tally, type Bill, type Card, type CategoryId, type Spend,
 } from './money'
 import { dateLabel } from './summary'
 import './money.css'
@@ -55,7 +55,13 @@ const dayMonth = (day: string) => dateLabel(day, { day: 'numeric', month: 'short
 const range = (from: string, to: string) =>
   from === to ? dayMonth(from) : monthOf(from) === monthOf(to) ? `${Number(from.slice(8))}–${dayMonth(to)}` : `${dayMonth(from)} – ${dayMonth(to)}`
 
-function Row({ spend, today, tag, open }: { spend: Spend; today: string; tag?: boolean; open: (spend: Spend) => void }) {
+function Row({ spend, cards, today, tag, open }: {
+  spend: Spend
+  cards: Card[]
+  today: string
+  tag?: boolean
+  open: (spend: Spend) => void
+}) {
   const from = origin(spend)
   const day = monthOf(spend.date) === monthOf(today)
     ? dateLabel(spend.date, { weekday: 'short', day: 'numeric' })
@@ -68,7 +74,7 @@ function Row({ spend, today, tag, open }: { spend: Spend; today: string; tag?: b
           <strong>{spend.name}</strong>
           <small>
             <b>{day}</b> · {categories[spend.category]}
-            {spend.method && ' · ' + paidLabel(spend.method)}
+            {spend.method && ' · ' + paidLabel(spend.method, cards)}
           </small>
         </span>
         <span className="kow-amount">
@@ -139,6 +145,7 @@ export function MoneyPage({ diary, today, notices, nav, viewOnly, add, open, add
   const finished = monthsWithSpending(diary, today).filter((m) => m < month).at(-1)
   const { food, medical } = soFar.byCategory
   const bills = diary.money?.bills ?? []
+  const cards = diary.money?.cards ?? []
   return (
     <div className="hub kow">
       <main>
@@ -190,7 +197,7 @@ export function MoneyPage({ diary, today, notices, nav, viewOnly, add, open, add
               ) : (
                 <>
                   <ul>
-                    {top.map((spend) => <Row key={spend.source + spend.id} spend={spend} today={today} open={open} />)}
+                    {top.map((spend) => <Row key={spend.source + spend.id} spend={spend} cards={cards} today={today} open={open} />)}
                   </ul>
                   <dl>
                     <div>
@@ -211,7 +218,7 @@ export function MoneyPage({ diary, today, notices, nav, viewOnly, add, open, add
               <h2>Recent entries</h2>
               {all.length === 0 && <p>Nothing here yet. Tell Claude what you spent, or add one by hand.</p>}
               <ul>
-                {all.slice(0, shown).map((spend) => <Row key={spend.source + spend.id} spend={spend} today={today} tag open={open} />)}
+                {all.slice(0, shown).map((spend) => <Row key={spend.source + spend.id} spend={spend} cards={cards} today={today} tag open={open} />)}
               </ul>
               {all.length > shown && (
                 <button className="kow-more" onClick={() => setShown(shown + 20)}>Show more</button>
@@ -237,7 +244,7 @@ export function MoneyPage({ diary, today, notices, nav, viewOnly, add, open, add
                         <strong>{bill.name}</strong>
                         <small>
                           <b>Day {bill.day}</b> · {categories[bill.category]}
-                          {bill.method && ' · ' + paidLabel(bill.method)}
+                          {bill.method && ' · ' + paidLabel(bill.method, cards)}
                         </small>
                       </span>
                       <span className="kow-amount">
@@ -372,7 +379,7 @@ export function MonthPage({ diary, month, today, notices, nav, back, openMonth }
                 <ul className="kow-methods">
                   {picture.byMethod.map(({ method, cents }) => (
                     <li key={method ?? ''}>
-                      <span>{method ? paidLabel(method) : 'Not noted'}</span>
+                      <span>{method ? paidLabel(method, diary.money?.cards) : 'Not noted'}</span>
                       <b>{share(cents, total)}</b>
                       <strong>{dollars(cents)}</strong>
                     </li>

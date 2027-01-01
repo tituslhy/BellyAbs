@@ -103,7 +103,7 @@ test('without the right key there is no answer, and nothing is read or asked', a
 
 test('a key pasted with a line break still works', async () => {
   const { client } = await open(connector({ ...settings, BELLYABS_CONNECTOR_KEY: KEY + '\n' }))
-  assert.equal((await client.listTools()).tools.length, 26)
+  assert.equal((await client.listTools()).tools.length, 27)
 })
 
 test('the right key lists its tools', async () => {
@@ -129,6 +129,7 @@ test('the right key lists its tools', async () => {
     'log_feeling',
     'log_meal',
     'remove_card',
+    'rename_card',
     'send_nudge',
     'set_bao_line',
     'set_doctor_line',

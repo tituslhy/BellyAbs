@@ -2,7 +2,7 @@
 import { OfflineError, SignInNeeded, type Added, type Cloud, type SignInResult } from './cloud'
 import { changeCopy, clearCopy, readCopy, writeCopy } from './device-copy'
 import { withFeelings, withMoney, type Diary, type Entry, type Feeling, type Preferences } from './diary'
-import type { Bill, Expense } from './money'
+import type { Bill, Card, Expense } from './money'
 import { moveIn, noteRemoved } from './move-in'
 import { Reminders } from './reminders'
 
@@ -182,17 +182,10 @@ export async function removeBill(id: string): Promise<void> {
   )
 }
 
-export async function addCard(name: string): Promise<void> {
+export async function putCard(card: Card): Promise<void> {
   await save(
-    (owner) => cloud.addCard(name, owner),
-    (diary) => withMoney(diary, ({ cards }) => ({ cards: [...cards.filter((c) => c !== name), name].sort() })),
-  )
-}
-
-export async function removeCard(name: string): Promise<void> {
-  await save(
-    (owner) => cloud.removeCard(name, owner),
-    (diary) => withMoney(diary, ({ cards }) => ({ cards: cards.filter((c) => c !== name) })),
+    (owner) => cloud.saveCard(card, owner),
+    (diary) => withMoney(diary, ({ cards }) => ({ cards: [...without(cards, card.id), card] })),
   )
 }
 

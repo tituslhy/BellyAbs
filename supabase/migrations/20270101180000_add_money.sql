@@ -35,10 +35,18 @@ create table public.regular_bills (
   primary key (user_id, id)
 );
 
--- A card is only its nickname. Never a card number.
+-- A card is a nickname with an ID that never changes. Never a card number. A removed card stays, marked as removed.
 create table public.cards (
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  id text not null check (char_length(id) between 1 and 40 and char_length(regexp_replace(id, '\D', '', 'g')) < 4),
+  id text not null check (char_length(id) between 1 and 80),
+  details jsonb not null check (
+    jsonb_typeof(details) = 'object'
+    and octet_length(details::text) <= 1024
+    and coalesce(details->>'id' = id, false)
+    and coalesce(char_length(details->>'name') between 1 and 40, false)
+    and coalesce(char_length(regexp_replace(details->>'name', '\D', '', 'g')) < 4, false)
+  ),
+  updated_at timestamptz not null default now(),
   primary key (user_id, id)
 );
 
@@ -49,7 +57,7 @@ alter table public.cards enable row level security;
 -- Signed-out visitors get nothing without a key that opens a diary. Signed-in people get only their own rows.
 revoke all on public.expenses, public.regular_bills, public.cards from public, anon, authenticated;
 grant select, insert, update, delete on public.expenses, public.regular_bills to authenticated, anon;
-grant select, insert, delete on public.cards to authenticated, anon;
+grant select, insert, update on public.cards to authenticated, anon;
 
 create policy "read your own expenses" on public.expenses for select to authenticated using ((select auth.uid()) = user_id);
 create policy "add your own expenses" on public.expenses for insert to authenticated with check ((select auth.uid()) = user_id);
@@ -71,10 +79,10 @@ create policy "key deletes regular bills" on public.regular_bills for delete to 
 
 create policy "read your own cards" on public.cards for select to authenticated using ((select auth.uid()) = user_id);
 create policy "add your own cards" on public.cards for insert to authenticated with check ((select auth.uid()) = user_id);
-create policy "delete your own cards" on public.cards for delete to authenticated using ((select auth.uid()) = user_id);
+create policy "change your own cards" on public.cards for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 create policy "key reads cards" on public.cards for select to anon using (user_id = (select private.diary_for_key()));
 create policy "key adds cards" on public.cards for insert to anon with check (user_id = (select private.diary_for_key()));
-create policy "key deletes cards" on public.cards for delete to anon using (user_id = (select private.diary_for_key()));
+create policy "key changes cards" on public.cards for update to anon using (user_id = (select private.diary_for_key())) with check (user_id = (select private.diary_for_key()));
 
 -- Writes every month that has come due into expenses, once. The app and the connector may both call it, so each
 -- bill is locked while it is worked on. A day past the end of a month means the month's last day.
@@ -109,6 +117,9 @@ begin
         'date', to_char(due, 'YYYY-MM-DD'),
         'cents', bill.details->'cents',
         'method', bill.details->'method',
+        'merchant', bill.details->'merchant',
+        'currency', bill.details->'currency',
+        'online', bill.details->'online',
         'note', ''
       )) on conflict (user_id, id) do nothing;
       get diagnostics written = row_count;
