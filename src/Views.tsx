@@ -5,7 +5,7 @@ import { OfflineError, type Added } from './cloud'
 import { autosave, type SaveState } from './autosave'
 import { shiftDate, summarise, type Diary, type Entry, type Feeling, type Preferences } from './diary'
 import { DayList } from './FeelingList'
-import { typeNames } from './feelings'
+import { midSentence, toAskAbout, typeNames } from './feelings'
 import { ReminderSettings } from './ReminderSettings'
 import { dateLabel, displayTime, metrics, money, totalText, type Metric } from './summary'
 
@@ -456,11 +456,18 @@ export function Settings({ diary, viewOnly, signOut, save, remove, restore }: Se
   )
 }
 
-export function baoMessage(items: Entry[], prefs: Preferences, date: string, line?: string) {
+/** `going` is what is bothering the person today. Bao asks about it once a day, and never teases about it. */
+export function baoMessage(items: Entry[], prefs: Preferences, date: string, line?: string, going: Feeling[] = []) {
   if (prefs.quiet) return 'I’m here if you need me.'
   if (prefs.birthday === date.slice(5))
     return 'Happy birthday' + (prefs.name ? ', ' + prefs.name : '') + '! I brought the party hat. 🎉'
   if (line) return line
+  const ask = toAskAbout(going, date)
+  if (ask)
+    return ask.name.length > 40
+      ? 'Feeling any better today? I kept your blanket warm.'
+      : `Any news on the ${midSentence(ask.name)}? I kept your blanket warm.`
+  if (going.some((f) => f.last_day === date)) return 'Rest up. I’ll stay right here with the soup.'
   if (!items.length)
     return prefs.name
       ? 'Hi, ' + prefs.name + '! What’s on the menu?'

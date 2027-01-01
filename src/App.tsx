@@ -161,7 +161,7 @@ export function App() {
   const [diary, setDiary] = useState<Snapshot>()
   const [access, setAccess] = useState<'open' | 'signedOut' | 'signingOut' | 'restoreExpired'>('open')
   const [today, setToday] = useState(() => localDate())
-  const [picture, setPicture] = useState(() => baoPicture(new Date()))
+  const [now, setNow] = useState(() => new Date())
   const [selected, setSelected] = useState('')
   const [page, setPage] = useState<Page>('Today')
   const [panel, setPanel] = useState<Panel>()
@@ -278,7 +278,7 @@ export function App() {
   useEffect(() => {
     const tick = () => {
       setToday(localDate())
-      setPicture(baoPicture(new Date()))
+      setNow(new Date())
     }
     const update = () => {
       tick()
@@ -440,10 +440,10 @@ export function App() {
               )}
             </div>
             <button className="bao" aria-label="Ask Bao" onClick={() => setPanel({ title: 'Ask Bao' })}>
-              <img src={picture} alt="" />
+              <img src={baoPicture(now, going.length > 0 && diary.preferences.birthday !== today.slice(5))} alt="" />
               <i aria-hidden="true">✦</i>
               <span className="bubble">
-                {baoMessage(items, diary.preferences, day, diary.lines?.[day])}
+                {baoMessage(items, diary.preferences, day, diary.lines?.[day], day === today ? going : [])}
                 <small>
                   <MessageCircle size={14} /> Ask Bao
                 </small>

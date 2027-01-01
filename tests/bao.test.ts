@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { baoPicture } from '../src/bao'
-import { blankEntry } from '../src/diary'
+import { blankEntry, type Feeling } from '../src/diary'
 import { baoMessage } from '../src/Views'
 
 test('Bao changes at the agreed times in Singapore', () => {
@@ -25,4 +25,28 @@ test('Bao says Claude’s line, unless he is kept quiet or it is a birthday', ()
   assert.equal(baoMessage(meals, prefs, day), 'First bite logged. Looking good!')
   assert.equal(baoMessage(meals, { ...prefs, quiet: true }, day, 'Soup day!'), 'I’m here if you need me.')
   assert.match(baoMessage(meals, prefs, '2028-07-14', 'Soup day!'), /Happy birthday, Mei/)
+})
+
+const cough: Feeling = {
+  id: 'cough', name: 'Cough', type: 'cold', level: 'meh', date: '2028-07-10', time: null, last_day: '2028-07-12',
+  over: false, medicine: '', doctor: null, mc_days: null, note: '',
+}
+
+test('Bao is poorly while something is going on, at any hour', () => {
+  assert.equal(baoPicture(new Date('2028-07-14T09:00:00+08:00'), true), '/bao-unwell.webp')
+  assert.equal(baoPicture(new Date('2028-07-14T23:00:00+08:00'), true), '/bao-unwell.webp')
+})
+
+test('Bao asks about it once a day, after quiet, a birthday and Claude’s line', () => {
+  const prefs = { name: 'Mei', birthday: '07-14', quiet: false }
+  const meals = [{ ...blankEntry('2028-07-13'), name: 'Xiao long bao' }]
+  const says = (day: string, more = {}, feeling = cough, line?: string) => baoMessage(meals, { ...prefs, ...more }, day, line, [feeling])
+  assert.equal(says('2028-07-13'), 'Any news on the cough? I kept your blanket warm.')
+  assert.equal(says('2028-07-13', {}, { ...cough, last_day: '2028-07-13' }), 'Rest up. I’ll stay right here with the soup.')
+  assert.equal(says('2028-07-13', {}, { ...cough, name: 'A very long way of saying that my whole back hurts' }), 'Feeling any better today? I kept your blanket warm.')
+  assert.equal(says('2028-07-13', {}, cough, 'Soup day!'), 'Soup day!')
+  assert.equal(says('2028-07-13', { quiet: true }), 'I’m here if you need me.')
+  assert.match(says('2028-07-14'), /Happy birthday/)
+  // A week without an answer, so he lets it be.
+  assert.match(says('2028-07-20'), /my cousins/)
 })
