@@ -714,12 +714,24 @@ test('a feeling is saved now in Singapore, and what isn’t known stays unknown'
   assert.equal(person.entries.length, 0)
 })
 
-test('one that began earlier runs until today, and one that is over stays on its day', async () => {
+test('one that began earlier and is still there runs until today, and one that is over stays on its day', async () => {
   const { call } = await open()
-  const going = (await call('log_feeling', { ...headache, name: 'Cough', type: 'cold', date: '2028-07-11' })).body.feeling
+  const going = (await call('log_feeling', { ...headache, name: 'Cough', type: 'cold', date: '2028-07-11', over: false })).body.feeling
   assert.deepEqual([going.time, going.last_day, going.over], [null, '2028-07-14', false])
   const gone = (await call('log_feeling', { ...headache, request_id: 'request-0101', date: '2028-07-10', over: true })).body.feeling
   assert.deepEqual([gone.last_day, gone.over], ['2028-07-10', true])
+})
+
+test('one from an earlier day is not taken to be still there', async () => {
+  const { call } = await open()
+  const past = { ...headache, date: '2028-07-01' }
+  const reply = await call('log_feeling', past)
+  assert.ok(reply.failed)
+  assert.match(reply.text, /still there.*over/)
+  assert.equal(person.feelings.length, 0)
+  const { feeling } = (await call('log_feeling', { ...past, last_day: '2028-07-02', over: true })).body
+  assert.deepEqual([feeling.last_day, feeling.over], ['2028-07-02', true])
+  assert.equal((await call('log_feeling', past)).body.status, 'already_saved') // a repeat is never refused
 })
 
 test('a check-up is one day with nothing wrong', async () => {
@@ -733,7 +745,7 @@ test('a check-up is one day with nothing wrong', async () => {
 test('dates that can’t be right are refused, and nothing is saved', async () => {
   const { call } = await open()
   for (const [wrong, words] of [
-    [{ date: '2028-07-15' }, /last_day must not be before|future/],
+    [{ date: '2028-07-15' }, /future/],
     [{ last_day: '2028-07-15' }, /future/],
     [{ doctor: '2028-07-15' }, /future/],
     [{ date: '2028-07-12', last_day: '2028-07-11' }, /before/],
@@ -761,6 +773,12 @@ test('something of the same type that is still going, or was there then, is not 
   feel(cough({ over: true }))
   assert.equal((await call('log_feeling', { ...again, request_id: 'request-0103', date: '2028-07-13', over: true })).body.status, 'possible_duplicate')
   assert.equal((await call('log_feeling', { ...again, request_id: 'request-0104' })).body.status, 'saved')
+})
+
+test('of two going on at once, the one with the same name is shown', async () => {
+  feel(cough({ id: 'a', name: 'Sore knee', type: 'ache' }), cough({ id: 'b', name: 'Back pain', type: 'ache' }))
+  const { body } = await (await open()).call('log_feeling', { ...headache, name: 'back  pain', type: 'ache' })
+  assert.deepEqual([body.status, body.feeling.id], ['possible_duplicate', 'b'])
 })
 
 test('one that was forgotten weeks ago doesn’t block a new one', async () => {
@@ -823,7 +841,7 @@ test('Claude sees what is bothering the person beside their meals', async () => 
   feel(
     cough(),
     cough({ id: 'gone', over: true }),
-    cough({ id: 'forgotten', date: '2028-06-01', last_day: '2028-06-03' }),
+    cough({ id: 'forgotten', date: '2028-06-01', last_day: '2028-06-30' }), // 14 days ago
   )
   const { call } = await open()
   for (const [tool, args] of [['log_meal', soup], ['find_meals', {}], ['get_totals', {}]] as const) {
@@ -838,7 +856,23 @@ test('a meal is saved and found even if feelings can’t be read', async () => {
   const { call } = await open()
   const { body } = await call('log_meal', soup)
   assert.deepEqual([body.status, body.feeling_now], ['saved', null])
-  assert.equal((await call('get_totals')).body.meals, 1)
+  const found = (await call('find_meals')).body
+  assert.deepEqual([found.meals.length, found.feeling_now], [1, null])
+  const added = (await call('get_totals')).body
+  assert.deepEqual([added.meals, added.feeling_now], [1, null])
+  assert.match(logged.join('\n'), /feeling_now: error PGRST205/)
+})
+
+test('a meal doesn’t wait long for feelings that never answer', async () => {
+  const stuck: typeof fetch = (input, init) =>
+    String(input instanceof Request ? input.url : input).includes('/rest/v1/feelings')
+      ? new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal!.reason)))
+      : server.fetch(input as string, init)
+  const { call } = await open(createConnector((name) => settings[name], stuck, () => NOW))
+  const began = performance.now()
+  const { body } = await call('log_meal', soup)
+  assert.deepEqual([body.status, body.feeling_now], ['saved', null])
+  assert.ok(performance.now() - began < 5000)
 })
 
 test('feelings never count as meals', async () => {
@@ -853,6 +887,8 @@ test('a lost reply to a feeling says what is safe to do next', async () => {
     method !== 'GET' && path.startsWith('/rest/v1/feelings') ? new TypeError('connection reset') : undefined
   const { call } = await open()
   assert.match((await call('log_feeling', headache)).text, /same request_id.*2028-07-14 and time 07:30/)
+  const noTime = (await call('log_feeling', { ...headache, date: '2028-07-10', over: true })).text
+  assert.match(noTime, /same request_id.*gave a date but no time.*leave the time out/)
   assert.match((await call('update_feeling', { id: 'cough', over: true })).text, /may or may not.*find_feelings/)
 })
 

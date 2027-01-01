@@ -160,6 +160,7 @@ var PAGE = 500;
 var MOST_MEALS = 100;
 var MOST_FEELINGS = 100;
 var STILL_GOING = 14;
+var PATIENCE = 3e3;
 var LONGEST_LINE = 160;
 var NUTRIENTS = ["kcal", "protein", "carbs", "fat", "saturated_fat", "fibre", "sugar", "sodium", "cholesterol", "caffeine"];
 var Mistake = class extends Error {
@@ -253,8 +254,8 @@ function toEntry({ paid_sgd, ...rest }) {
 function sound(feeling, today) {
   if (feeling.type === "checkup") feeling = { ...feeling, level: null, last_day: feeling.date, over: true };
   const { date: first, last_day, doctor } = feeling;
+  if ([first, last_day, doctor ?? ""].some((day) => day > today)) throw new Mistake(`No date can be in the future. Today is ${today}.`);
   if (last_day < first) throw new Mistake("last_day must not be before the date it started.");
-  if (last_day > today || (doctor ?? "") > today) throw new Mistake(`No date can be in the future. Today is ${today}.`);
   return feeling;
 }
 function totals(entries) {
@@ -268,7 +269,7 @@ function retry(tool, started) {
   if (tool === "log_meal")
     return ` It’s safe to try log_meal again with the same request_id. If you left out the date or time, send date ${started.date} and time ${started.time}, so that it stays when it was.`;
   if (tool === "log_feeling")
-    return ` It’s safe to try log_feeling again with the same request_id. If you left out the date or time, send date ${started.date} and time ${started.time}, so that it stays when it was.`;
+    return ` It’s safe to try log_feeling again with the same request_id. If you left out the date, send date ${started.date} and time ${started.time}, or the time you gave, so that it stays when it was. If you gave a date but no time, leave the time out again.`;
   const changed = /^(?:update|delete)_(meal|feeling)$/.exec(tool);
   if (changed) return ` The change may or may not have gone through. Check with find_${changed[1]}s before trying again.`;
   if (tool === "send_nudge") return ` ${unsent.unsure}`;
@@ -286,6 +287,8 @@ function explain(error, tool, started) {
     error: "Something went wrong. Check the diary before trying again."
   }[problem];
 }
+var codeOf = (error) => error instanceof DiaryError ? `${error.problem} ${error.detail}`.trim() : "error";
+var newsSince = (today) => shiftDate(today, 1 - STILL_GOING);
 async function openDiary(diary) {
   const linked = async () => (await diary.ask((db) => db.from("diary_helpers").select("owner_id")))?.[0]?.owner_id;
   let owner = await linked();
@@ -321,8 +324,19 @@ async function openDiary(diary) {
     ))?.[0]?.details,
     // The meal itself is done by now, so a problem with either of these must not look like a failure.
     dayTotals: (day) => between("entries", day, day).then(totals, () => null),
-    /** What is bothering the person now, so that Claude sees it beside the meal. */
-    feelingNow: (today) => between("feelings", shiftDate(today, -STILL_GOING), today).then((all) => all.filter((f) => !f.over), () => null)
+    /** What is bothering the person now, so that Claude sees it beside the meal. The meal doesn't wait long for it. */
+    feelingNow(today) {
+      let timer;
+      const late = new Promise((done) => timer = setTimeout(done, PATIENCE, null));
+      const read = between("feelings", newsSince(today), today).then(
+        (all) => all.filter((f) => !f.over),
+        (error) => {
+          console.error(`feeling_now: ${codeOf(error)}`);
+          return null;
+        }
+      );
+      return Promise.race([read, late]).finally(() => clearTimeout(timer));
+    }
   };
 }
 function registerTools(server, diary, now) {
@@ -332,8 +346,7 @@ function registerTools(server, diary, now) {
       const reply = await work(args, { ...await openDiary(diary), today });
       return { content: [{ type: "text", text: JSON.stringify(reply) }] };
     } catch (error) {
-      if (!(error instanceof Mistake))
-        console.error(`${tool}: ${error instanceof DiaryError ? `${error.problem} ${error.detail}`.trim() : "error"}`);
+      if (!(error instanceof Mistake)) console.error(`${tool}: ${codeOf(error)}`);
       return { content: [{ type: "text", text: explain(error, tool, today) }], isError: true };
     }
   };
@@ -419,7 +432,7 @@ function registerTools(server, diary, now) {
     "find_meals",
     {
       title: "Find meals",
-      description: `Lists meals and drinks, newest first. Covers the last 30 days unless you give dates. Returns at most ${MOST_MEALS}, and more is true if there are others. feeling_now lists anything physical that is bothering the person now.`,
+      description: `Lists meals and drinks, newest first. Covers the last 30 days unless you give dates. Returns at most ${MOST_MEALS}, and more is true if there are others. feeling_now lists anything physical that is bothering the person now, or is null if that couldn’t be read.`,
       inputSchema: z.strictObject({
         from: date.optional(),
         to: date.optional(),
@@ -470,7 +483,7 @@ function registerTools(server, diary, now) {
     "get_totals",
     {
       title: "Add up a day or a period",
-      description: "Adds up spending and nutrition for the dates given, both included. BellyAbs weeks run from Monday to Sunday. For each total, missing counts the meals with no value, so a total with missing above 0 is a minimum. A null value means nothing is known. feeling_now lists anything physical that is bothering the person now, which matters when they ask what to eat.",
+      description: "Adds up spending and nutrition for the dates given, both included. BellyAbs weeks run from Monday to Sunday. For each total, missing counts the meals with no value, so a total with missing above 0 is a minimum. A null value means nothing is known. feeling_now lists anything physical that is bothering the person now, which matters when they ask what to eat. It is null if that couldn’t be read.",
       inputSchema: z.strictObject({
         from: date.optional().describe("YYYY-MM-DD, in Singapore. The same as to if left out."),
         to: date.optional().describe("YYYY-MM-DD, in Singapore. Today if left out.")
@@ -494,7 +507,7 @@ function registerTools(server, diary, now) {
         request_id: z.string().min(8).max(200).describe("A new random UUID for each bout. Use the same one only when trying the same bout again."),
         name: feelingFields.name,
         type: feelingFields.type,
-        date: date.optional().describe("When it started, YYYY-MM-DD in Singapore. Today if left out."),
+        date: date.optional().describe("When it started, YYYY-MM-DD in Singapore. Today if left out. For an earlier day, give over as well."),
         time: time.optional().describe("When it started, HH:MM, 24-hour, in Singapore. If you leave out the date as well, it is now. With a date and no time, the time stays unknown."),
         ...z.object(feelingFields).omit({ name: true, type: true }).partial().shape,
         allow_duplicate: z.boolean().default(false)
@@ -525,12 +538,15 @@ function registerTools(server, diary, now) {
       );
       const earlier = await find("feelings", bout);
       if (earlier) return { status: "already_saved", feeling: earlier.details };
+      if (feeling.type !== "checkup" && first < today.date && given.over === void 0 && !given.last_day)
+        throw new Mistake("Is it still there? Nothing was saved. Send it again with over false if it is, or over true if it has gone, and last_day if they said when it ended. If you can’t tell, ask the person.");
       if (!allow_duplicate) {
-        const recent = shiftDate(today.date, -STILL_GOING);
+        const recent = newsSince(today.date);
         const near = await between("feelings", feeling.date < recent ? feeling.date : recent, today.date);
-        const twin = near.find(
+        const twins = near.filter(
           (f) => f.type === feeling.type && (f.type === "checkup" ? f.date === feeling.date : !f.over && f.last_day >= recent || f.date <= feeling.last_day && f.last_day >= feeling.date)
         );
+        const twin = twins.find((f) => tidy(f.name) === tidy(feeling.name)) ?? twins[0];
         if (twin) return { status: "possible_duplicate", feeling: twin };
       }
       const added = await add("feelings", feeling);

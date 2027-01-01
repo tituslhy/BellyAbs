@@ -81,7 +81,7 @@ A bout of `head`, `tummy` or `skin` lists the meals and drinks from the 24 hours
 
 | Tool | What it does |
 | --- | --- |
-| `log_feeling` | Saves one bout. If the same type is still going, or was there on the same days, it saves nothing and returns that one, so Claude can update it or ask. A new request ID with `allow_duplicate` saves a second. |
+| `log_feeling` | Saves one bout. If the same type is still going, or was there on the same days, it saves nothing and returns that one, so Claude can update it or ask. For one that began on an earlier day, Claude has to say whether it is still there, so that the tool never guesses. A new request ID with `allow_duplicate` saves a second. |
 | `update_feeling` | Changes only the fields given. This covers still there, better, worse and a doctor's visit. |
 | `find_feelings` | Lists bouts by date, type or name |
 | `delete_feeling` | Removes one by ID and returns it |
