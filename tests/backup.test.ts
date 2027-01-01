@@ -13,7 +13,7 @@ import { Settings } from '../src/Views'
 import { FakeSupabase, memoryStorage } from './fake-supabase'
 
 const drink: Entry = {
-  ...blankEntry('2028-02-29'), id: 'kopi', name: 'Kopi', kind: 'drink', time: '00:00',
+  ...blankEntry('2028-08-15'), id: 'kopi', name: 'Kopi', kind: 'drink', time: '00:00',
   portion: 0.5, cents: 0, caffeine: 80.5, note: 'A gift', source: 'Cafe menu',
 }
 const meal: Entry = { ...blankEntry('0001-01-01'), id: 'rice', name: 'Chicken rice', time: '23:59' }
@@ -49,7 +49,7 @@ test('only diary fields survive, even inside meals, favourites and preferences',
   const extra = { ...drink, user_id: 'other' }
   assert.deepEqual(parseBackup(JSON.stringify({
     entries: [extra, meal], favourites: [extra], preferences: { ...preferences, extra: true },
-    copySavedAt: '2028-02-29', extra: 'unknown',
+    copySavedAt: '2028-08-15', extra: 'unknown',
   })), diary)
 })
 
@@ -116,7 +116,7 @@ test('checks every meal and favourite, including the last one', () => {
 test('refuses invalid preferences after valid meals', () => {
   for (const change of [
     { name: undefined }, { name: 5 }, { quiet: undefined }, { quiet: 'false' },
-    ...[undefined, null, 1231, '2-03', '02-30', '04-31', '13-01', '12-00', '2028-02-29'].map(birthday => ({ birthday })),
+    ...[undefined, null, 1231, '2-03', '02-30', '04-31', '13-01', '12-00', '2028-08-15'].map(birthday => ({ birthday })),
   ]) refused({ ...diary, preferences: { ...preferences, ...change } })
 })
 

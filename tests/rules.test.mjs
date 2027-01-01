@@ -7,7 +7,7 @@ import { PGlite } from '@electric-sql/pglite'
 const A = '00000000-0000-0000-0000-00000000000a'
 const B = '00000000-0000-0000-0000-00000000000b'
 const H = '00000000-0000-0000-0000-00000000000c'
-const meal = (more = {}) => ({ id: 'meal-1', name: 'Fish soup', date: '2028-01-28', time: '12:30', ...more })
+const meal = (more = {}) => ({ id: 'meal-1', name: 'Fish soup', date: '2028-07-14', time: '12:30', ...more })
 let db
 
 // The parts of Supabase the migration relies on, including its habit of granting everything by default.
@@ -112,7 +112,7 @@ test('saving the same meal twice keeps one row with the newest details', async (
   await save(A, meal())
   await save(A, meal({ name: 'Sliced fish soup' }), 'sliced fish soup')
   const { rows } = await as(A, 'select day, details from public.entries')
-  assert.deepEqual(rows, [{ day: '2028-01-28', details: meal({ name: 'Sliced fish soup' }) }])
+  assert.deepEqual(rows, [{ day: '2028-07-14', details: meal({ name: 'Sliced fish soup' }) }])
   const favourite = (await as(A, 'select id, details from public.favourites')).rows
   assert.deepEqual(favourite, [{ id: 'sliced fish soup', details: meal({ id: 'sliced fish soup', name: 'Sliced fish soup' }) }])
 })
@@ -131,19 +131,19 @@ test('a meal and its favourite are saved together or not at all', async () => {
 
 test('broken meals are refused', async () => {
   const { date, ...undated } = meal()
-  const broken = [meal({ note: 'x'.repeat(8192) }), undated, meal({ date: '28 Jan 2028' }), meal({ date: null }), [meal()], meal({ id: '' }), meal({ id: null })]
+  const broken = [meal({ note: 'x'.repeat(8192) }), undated, meal({ date: '14 Jul 2028' }), meal({ date: null }), [meal()], meal({ id: '' }), meal({ id: null })]
   for (const entry of broken) await assert.rejects(save(A, entry), JSON.stringify(entry).slice(0, 80))
   await assert.rejects(as(A, "insert into public.entries (id, details) values ('other', $1::jsonb)", [JSON.stringify(meal())]))
   assert.equal(await count('entries'), 0)
 })
 
-const leave = (who, line, day = '2028-01-28') =>
+const leave = (who, line, day = '2028-07-14') =>
   as(who, 'insert into public.bao_lines (day, line) values ($1, $2)', [day, line])
 
 test('bao_lines: a person can add, read, change and delete their own', async () => {
   await leave(A, 'Soup day!')
   assert.equal((await as(A, "update public.bao_lines set line = 'Kopi first.'")).affectedRows, 1)
-  assert.deepEqual((await as(A, 'select day, line from public.bao_lines')).rows, [{ day: '2028-01-28', line: 'Kopi first.' }])
+  assert.deepEqual((await as(A, 'select day, line from public.bao_lines')).rows, [{ day: '2028-07-14', line: 'Kopi first.' }])
   assert.equal((await as(A, 'delete from public.bao_lines')).affectedRows, 1)
 })
 
@@ -153,11 +153,11 @@ test("bao_lines: someone else can't read, change, delete or add as them", async 
   assert.equal((await as(B, "update public.bao_lines set line = 'x'")).affectedRows, 0)
   assert.equal((await as(B, 'delete from public.bao_lines')).affectedRows, 0)
   await assert.rejects(
-    as(B, `insert into public.bao_lines (user_id, day, line) values ('${A}', '2028-01-29', 'x')`),
+    as(B, `insert into public.bao_lines (user_id, day, line) values ('${A}', '2028-07-15', 'x')`),
     /row-level security/,
   )
   await leave(B, 'Mine')
-  await assert.rejects(as(B, `update public.bao_lines set user_id = '${A}', day = '2028-01-30'`), /row-level security/)
+  await assert.rejects(as(B, `update public.bao_lines set user_id = '${A}', day = '2028-07-16'`), /row-level security/)
   assert.equal(await count('bao_lines'), 2)
 })
 
@@ -172,12 +172,12 @@ test('bao_lines: one line a day, of 1 to 160 characters', async () => {
   await assert.rejects(leave(A, 'Another'), /duplicate key/)
   await as(
     A,
-    `insert into public.bao_lines (day, line) values ('2028-01-28', 'Newer') on conflict (user_id, day) do update set line = excluded.line`,
+    `insert into public.bao_lines (day, line) values ('2028-07-14', 'Newer') on conflict (user_id, day) do update set line = excluded.line`,
   )
   assert.deepEqual((await as(A, 'select line from public.bao_lines')).rows, [{ line: 'Newer' }])
-  await assert.rejects(leave(A, '', '2028-01-29'), /check constraint/)
-  await assert.rejects(leave(A, 'x'.repeat(161), '2028-01-29'), /check constraint/)
-  await assert.rejects(leave(A, 'x', '29 Jan 2028'), /check constraint/)
+  await assert.rejects(leave(A, '', '2028-07-15'), /check constraint/)
+  await assert.rejects(leave(A, 'x'.repeat(161), '2028-07-15'), /check constraint/)
+  await assert.rejects(leave(A, 'x', '15 Jul 2028'), /check constraint/)
 })
 
 // The connector's own login, linked to A's diary
@@ -202,7 +202,7 @@ test('a linked helper can read, add, change and delete the owner’s meals', asy
 test('a linked helper can leave and replace the owner’s lines for Bao, but has no delete rule', async () => {
   await link()
   const line = (text) =>
-    as(H, `insert into public.bao_lines (user_id, day, line) values ($1, '2028-01-28', $2)
+    as(H, `insert into public.bao_lines (user_id, day, line) values ($1, '2028-07-14', $2)
       on conflict (user_id, day) do update set line = excluded.line returning line`, [A, text])
   await line('Soup day!')
   assert.deepEqual((await line('Kopi first.')).rows, [{ line: 'Kopi first.' }])
@@ -247,7 +247,7 @@ test('without a link, or once it is removed, a login gets nothing', async () => 
     }
     await assert.rejects(addFor(H, A, meal({ id: 'forged' })), /row-level security/)
     await assert.rejects(
-      as(H, "insert into public.bao_lines (user_id, day, line) values ($1, '2028-01-29', 'x')", [A]),
+      as(H, "insert into public.bao_lines (user_id, day, line) values ($1, '2028-07-15', 'x')", [A]),
       /row-level security/,
     )
   }
@@ -317,7 +317,7 @@ test('a key opens the owner’s diary, for just what the connector does', async 
   assert.equal((await keyed("select details->>'name' as name from public.entries")).rows[0].name, 'Laksa')
   assert.equal((await keyed('delete from public.entries')).affectedRows, 1)
   const line = () =>
-    keyed(`insert into public.bao_lines (user_id, day, line) values ($1, '2028-01-28', 'Soup day!')
+    keyed(`insert into public.bao_lines (user_id, day, line) values ($1, '2028-07-14', 'Soup day!')
       on conflict (user_id, day) do update set line = excluded.line returning line`, [A])
   await line()
   assert.equal((await line()).rows.length, 1)
@@ -372,11 +372,11 @@ const remind = (who, more = {}) => {
   return as(who, `insert into public.reminders (${columns}) values (${columns.map((_, i) => '$' + (i + 1))})
     on conflict (user_id) do update set ${columns.map((c) => `${c} = excluded.${c}`)}`, Object.values(row))
 }
-/** Which meals are due at a time in Singapore on 28 January 2028. */
-const due = async (time, day = '2028-01-28') =>
+/** Which meals are due at a time in Singapore on 14 July 2028. */
+const due = async (time, day = '2028-07-14') =>
   (await db.query('select meal from private.due_reminders($1)', [`${day}T${time}:00+08:00`])).rows.map((row) => row.meal)
 const claim = async (time) =>
-  (await db.query('select endpoint, meal from private.claim_reminders($1)', [`2028-01-28T${time}:00+08:00`])).rows
+  (await db.query('select endpoint, meal from private.claim_reminders($1)', [`2028-07-14T${time}:00+08:00`])).rows
 
 test('reminders: due from 2 hours after each meal, for an hour', async () => {
   await remind(A)
@@ -399,7 +399,7 @@ test('reminders: a meal logged within 2 hours of its time keeps Bao quiet, whoev
     return due('15:00')
   }
   for (const time of ['11:00', '13:15', '15:00']) assert.deepEqual(await at({ time }), [], time)
-  for (const more of [{ time: '10:59' }, { time: '19:00' }, { time: '13:00', kind: 'drink' }, { time: '13:00', date: '2028-01-27' }])
+  for (const more of [{ time: '10:59' }, { time: '19:00' }, { time: '13:00', kind: 'drink' }, { time: '13:00', date: '2028-07-13' }])
     assert.deepEqual(await at(more), ['lunch'], JSON.stringify(more))
   await save(A, meal({ kind: 'drink', time: '08:10' }))
   assert.deepEqual(await due('10:00'), []) // kopi is a breakfast
@@ -410,9 +410,9 @@ test('reminders: a meal logged within 2 hours of its time keeps Bao quiet, whoev
 
 test('reminders: a birthday is a day off', async () => {
   await remind(A)
-  await as(A, 'insert into public.preferences (details) values ($1::jsonb)', [JSON.stringify({ name: '', birthday: '01-28', quiet: false })])
+  await as(A, 'insert into public.preferences (details) values ($1::jsonb)', [JSON.stringify({ name: '', birthday: '07-14', quiet: false })])
   assert.deepEqual(await due('15:00'), [])
-  assert.deepEqual(await due('15:00', '2028-01-29'), ['lunch'])
+  assert.deepEqual(await due('15:00', '2028-07-15'), ['lunch'])
 })
 
 test('reminders: each meal is sent once a day, even after switching off and on', async () => {
@@ -423,7 +423,7 @@ test('reminders: each meal is sent once a day, even after switching off and on',
   await remind(A)
   assert.deepEqual(await claim('15:30'), [])
   assert.deepEqual((await claim('21:00')).map((row) => row.meal), ['dinner'])
-  assert.deepEqual(await due('15:00', '2028-01-29'), ['lunch'])
+  assert.deepEqual(await due('15:00', '2028-07-15'), ['lunch'])
 })
 
 test('reminders: each person sees and changes only their own, and never when it was sent', async () => {
@@ -463,7 +463,7 @@ test('reminders: the meal’s own lines take turns, a day each, with what the ph
   const seal = { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) }
   await remind(A, seal)
   const claimed = async (day) =>
-    (await db.query('select p256dh, auth, line from private.claim_reminders($1)', [`2028-01-${day}T15:00:00+08:00`])).rows
+    (await db.query('select p256dh, auth, line from private.claim_reminders($1)', [`2028-07-${day}T15:00:00+08:00`])).rows
   assert.deepEqual(await claimed('20'), [{ ...seal, line: null }])
   for (const [who, forMeal, line] of [[A, 'lunch', 'One'], [A, 'lunch', 'Two'], [A, 'dinner', 'Later'], [B, 'lunch', 'Not yours']])
     await db.query('insert into public.nudge_lines (user_id, meal, line) values ($1, $2, $3)', [who, forMeal, line])

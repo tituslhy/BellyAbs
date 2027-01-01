@@ -228,7 +228,7 @@ async function worker() {
   const lines = vm.runInContext('reminders', context) as Record<string, string[]>
   return {
     lines,
-    push(time: string, day = '2028-01-28', words = '') {
+    push(time: string, day = '2028-07-14', words = '') {
       now = Date.parse(`${day}T${time}:00+08:00`)
       listeners.push({ waitUntil() {}, data: words ? { text: () => words } : null })
       return shown.at(-1)!
@@ -250,12 +250,12 @@ test('the words fit the meal, at every time a reminder can arrive', async () => 
         assert.ok(lines[meal].includes(body), `${meal} at ${time}, arriving ${text}`)
       }
     }
-  assert.notEqual(push('15:00').body, push('15:00', '2028-01-29').body)
+  assert.notEqual(push('15:00').body, push('15:00', '2028-07-15').body)
 })
 
 test('words that arrive with the push are shown as they are', async () => {
   const { push } = await worker()
-  assert.deepEqual(push('07:35', '2028-01-28', 'Happy new year! 🥟'), { title: 'Bao', body: 'Happy new year! 🥟' })
+  assert.deepEqual(push('07:35', '2028-07-14', 'Happy new year! 🥟'), { title: 'Bao', body: 'Happy new year! 🥟' })
 })
 
 test('the words fit a lock screen, never repeat, never swear and never scold', async () => {

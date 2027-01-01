@@ -9,11 +9,11 @@ import { blankEntry, type Diary, type Entry } from '../src/diary'
 import { moveIn } from '../src/move-in'
 import { FakeSupabase, memoryStorage } from './fake-supabase'
 
-const meal = (id: string, name = 'Fish soup'): Entry => ({ ...blankEntry('2028-01-28'), id, name, time: '12:30', cents: 0 })
+const meal = (id: string, name = 'Fish soup'): Entry => ({ ...blankEntry('2028-07-14'), id, name, time: '12:30', cents: 0 })
 const old: Diary = {
   entries: [meal('1'), meal('2'), meal('3', 'Laksa')],
   favourites: [meal('fish soup')],
-  preferences: { name: 'Mei', birthday: '01-28', quiet: true },
+  preferences: { name: 'Mei', birthday: '07-14', quiet: true },
 }
 let server: FakeSupabase
 let cloud: Cloud

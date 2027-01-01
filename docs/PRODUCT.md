@@ -56,7 +56,7 @@ Longer conversations happen in the Claude app, using the person's existing subsc
 
 **Birthday mode** gives the person a day off from coaching. On the configured birthday, offer a warm greeting, keep logging and numbers available, and pause unsolicited nutrition and spending nudges. Resume gently the next day without a catch-up lecture.
 
-For example, with a birthday of **28 January**, a drink logged that day still contributes to totals. Bao can put on a party hat, wish the person a happy birthday and leave it there.
+For example, with a birthday of **14 July**, a drink logged that day still contributes to totals. Bao can put on a party hat, wish the person a happy birthday and leave it there.
 
 ## Boundaries
 

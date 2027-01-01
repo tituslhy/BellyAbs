@@ -13,7 +13,7 @@ create table public.reminders (
   breakfast time check (breakfast between '06:00' and '09:30'),
   lunch time check (lunch between '11:00' and '14:30'),
   dinner time check (dinner between '17:00' and '20:30'),
-  -- The last day each meal's reminder went out, like {"lunch": "2028-01-28"}.
+  -- The last day each meal's reminder went out, like {"lunch": "2028-07-14"}.
   sent jsonb not null default '{}'
 );
 
