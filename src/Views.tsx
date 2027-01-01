@@ -4,7 +4,6 @@ import { parseBackup } from './backup'
 import { OfflineError, type Added } from './cloud'
 import { autosave, type SaveState } from './autosave'
 import { shiftDate, summarise, type Diary, type Entry, type Feeling, type Preferences } from './diary'
-import { Clinic } from './ClinicView'
 import { DayList } from './FeelingList'
 import { midSentence, toAskAbout, typeNames } from './feelings'
 import { ReminderSettings } from './ReminderSettings'
@@ -72,24 +71,11 @@ export function weekDays(day: string) {
   return Array.from({ length: 7 }, (_, i) => shiftDate(day, i - ((weekday + 6) % 7)))
 }
 
-export function Trends({ visit, ...props }: Omit<React.ComponentProps<typeof Clinic>, 'children'> & {
-  visit: (day: string) => void
-}) {
-  const [clinic, setClinic] = useState(false)
-  const title = (
-    <div className="trends-title">
-      <h1>Trends</h1>
-      <div className="either" role="group" aria-label="Trends">
-        <button aria-pressed={!clinic} onClick={() => setClinic(false)}>Food</button>
-        <button aria-pressed={clinic} onClick={() => setClinic(true)}>Clinic</button>
-      </div>
-    </div>
-  )
-  if (clinic) return <Clinic {...props}>{title}</Clinic>
+export function Trends({ entries, today, visit }: { entries: Entry[]; today: string; visit: (day: string) => void }) {
   return (
     <section className="panel trends">
-      {title}
-      <FoodTrends entries={props.diary.entries} today={props.today} visit={visit} />
+      <h1>Trends</h1>
+      <FoodTrends entries={entries} today={today} visit={visit} />
     </section>
   )
 }

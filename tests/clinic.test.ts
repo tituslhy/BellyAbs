@@ -62,7 +62,7 @@ test('suspects include drinks and use two whole dates only when the time is unkn
   assert.equal(cameBefore({ ...head, type: 'cold' }, meals), undefined)
 })
 
-test('Doctor Siu Mai respects missing data, quiet and a daily line before her defaults', () => {
+test('Dr. Siew Mai respects missing data, quiet and a daily line before her defaults', () => {
   const says = (feelings?: Feeling[], line = '', quiet = false) => doctorMessage({
     entries: [], favourites: [], preferences: { name: '', birthday: '', quiet }, feelings, doctorLines: { [today]: line },
   }, today)

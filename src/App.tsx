@@ -1,8 +1,10 @@
 import { version } from '../package.json'
-import { baoPicture } from './bao'
 import { DiaryCalendar } from './DiaryCalendar'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, ChartNoAxesColumn, House, MessageCircle, Plus, UserRound, X } from 'lucide-react'
+import { baoNow } from './friends'
+import { Home, LogChoices, MoneySoon, WeekTotals } from './HomeView'
+import { Clinic } from './ClinicView'
 import { blankEntry, blankFeeling, localDate, repeatEntry, withFeelings, type Diary, type Entry, type Feeling } from './diary'
 import {
   moveBrowserDiary,
@@ -24,16 +26,17 @@ import { FeelingForm, type FeelingDraft } from './FeelingForm'
 import { DayList, Ongoing } from './FeelingList'
 import { covers, ongoing } from './feelings'
 import { Summary, QuickAdd, Details, dateLabel, quickMeals } from './summary'
-import { Journal, Trends, Settings, AskBao, baoMessage } from './Views'
+import { Journal, Trends, Settings, AskBao } from './Views'
 
-type Page = 'Today' | 'Journal' | 'Trends' | 'You'
+type Page = 'Home' | 'Today' | 'Clinic' | 'Journal' | 'Trends' | 'You' // Today is Bao’s page, Clinic the doctor’s
 type Panel =
-  | { title: 'Add entry'; entry: Entry; feeling?: FeelingDraft } // with both, the person picks one
+  | { title: 'Add entry'; entry: Entry; feeling?: FeelingDraft; felt?: boolean } // with both, the person picks one
   | { title: 'Edit entry'; entry: Entry }
   | { title: 'Edit entry'; feeling: Feeling }
-  | { title: 'Ask Bao' | 'Daily details' }
+  | { title: 'Ask Bao' | 'Daily details' | 'What happened?' | 'Money' | 'Your week' }
+const warmSheets: Panel['title'][] = ['What happened?', 'Money', 'Your week']
 const tabs = [
-  ['Today', House],
+  ['Home', House],
   ['Trends', ChartNoAxesColumn],
   ['Journal', BookOpen],
   ['You', UserRound],
@@ -75,15 +78,21 @@ function Sheet({
   children: React.ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
   const dismiss = saving ? undefined : close
   useEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
     return () => dialog.close()
   }, [])
+  // A choice on one sheet can swap in the next, which takes away the button that had focus.
+  useEffect(() => {
+    if (!ref.current!.contains(document.activeElement)) heading.current!.focus()
+  }, [panel.title])
   return (
     <dialog
       ref={ref}
+      className={warmSheets.includes(panel.title) ? 'warm' : undefined}
       aria-labelledby="sheet-title"
       onCancel={(event) => dismiss ? dismiss() : event.preventDefault()}
       // Browsers close a dialog on a second Escape whatever the page says.
@@ -94,7 +103,7 @@ function Sheet({
     >
       <div>
         <header className="sheet-header">
-          <h2 id="sheet-title">{panel.title}</h2>
+          <h2 id="sheet-title" ref={heading} tabIndex={-1}>{panel.title}</h2>
           {close && <button aria-label="Close" disabled={saving} onClick={close}><X /></button>}
         </header>
         {children}
@@ -104,8 +113,13 @@ function Sheet({
 }
 
 /** One log button for both. Each form keeps what was typed while the other is showing. */
-function Either({ meal, feeling, busy }: { meal: React.ReactNode; feeling: React.ReactNode; busy: boolean }) {
-  const [felt, setFelt] = useState<boolean>()
+function Either({ meal, feeling, busy, start }: {
+  meal: React.ReactNode
+  feeling: React.ReactNode
+  busy: boolean
+  start?: boolean // open on the feeling side
+}) {
+  const [felt, setFelt] = useState(start)
   return (
     <>
       <div className="either" role="group" aria-label="What happened">
@@ -163,7 +177,7 @@ export function App() {
   const [today, setToday] = useState(() => localDate())
   const [now, setNow] = useState(() => new Date())
   const [selected, setSelected] = useState('')
-  const [page, setPage] = useState<Page>('Today')
+  const [page, setPage] = useState<Page>('Home')
   const [panel, setPanel] = useState<Panel>()
   const [error, setError] = useState('')
   const [offlineError, setOfflineError] = useState(false)
@@ -189,7 +203,7 @@ export function App() {
     setMoved(undefined)
     setError('')
     setSelected('')
-    setPage('Today')
+    setPage('Home')
     setAccess(reason === 'expired' ? 'signedOut' : reason)
     // Keep just the open draft until the person has seen the warning.
     setPanel(current => reason === 'expired' && current && ('entry' in current || 'feeling' in current) ? current : undefined)
@@ -313,6 +327,12 @@ export function App() {
       versions.current?.stop()
     }
   }, [endSession, refresh])
+  // The browser's own bar matches the page: warm on Home, white at the clinic, purple with Bao.
+  const warm = access === 'open' && page === 'Home'
+  const barColour = warm ? '#ffebc6' : access === 'open' && page === 'Clinic' ? '#ffffff' : '#f3e5ff'
+  useEffect(() => {
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', barColour)
+  }, [barColour])
   const versionNote = newVersion && (
     <div className="diary-status" role="status">
       <div>A new version of BellyAbs is ready.</div>
@@ -365,7 +385,7 @@ export function App() {
     </>
   )
   if (!diary && !panel)
-    return <main className="welcome">{versionNote}{error ? status : 'Opening your diary…'}</main>
+    return <main className={warm ? 'welcome hub-opening' : 'welcome'}>{versionNote}{error ? status : 'Opening your diary…'}</main>
 
   function go(destination: Page, date = '') {
     setPage(destination)
@@ -375,8 +395,8 @@ export function App() {
   const edit = (entry: Entry) => setPanel({ title: 'Edit entry', entry })
   const editFeeling = (feeling: Feeling) => setPanel({ title: 'Edit entry', feeling })
   // A feeling can't be logged ahead of time.
-  const add = (date = page === 'Today' ? day : today) =>
-    setPanel({ title: 'Add entry', entry: blankEntry(date), feeling: blankFeeling(date < today ? date : today) })
+  const add = (date = page === 'Today' ? day : today, felt?: boolean) =>
+    setPanel({ title: 'Add entry', entry: blankEntry(date), feeling: blankFeeling(date < today ? date : today), felt })
   const saveFeeling = (feeling: Feeling, done?: () => void) => change(
     () => holdOpen(() => putFeeling(feeling)),
     current => withFeelings(current, list => [...list.filter(f => f.id !== feeling.id), feeling]),
@@ -396,11 +416,33 @@ export function App() {
       (e) => !favourites.some((f) => f.name.toLowerCase() === e.name.toLowerCase()),
     ),
   ].slice(0, 3)
-  const content = diary && (
+  const notices = (
+    <>
+      {offlineError && <div role="alert">Offline access unavailable. Keep this tab open.</div>}
+      {!panel && versionNote}
+      {!panel && status}
+      {!panel && moveNote}
+    </>
+  )
+  const bao = diary && baoNow(diary, day, today, now)
+  const content = diary && bao && (page === 'Home' ? (
+    <Home
+      diary={diary}
+      today={today}
+      now={now}
+      notices={notices}
+      nav={<Navigation page={page} go={go} viewOnly={viewOnly} add={() => setPanel({ title: 'What happened?' })} />}
+      goHome={() => go('Home')}
+      openFood={() => go('Today')}
+      openBody={() => go('Clinic')}
+      openMoney={() => setPanel({ title: 'Money' })}
+      openWeek={() => setPanel({ title: 'Your week' })}
+    />
+  ) : (
     <>
       <header className="top">
         <div className="container">
-          <button className="brand" onClick={() => go('Today')}>
+          <button className="brand" onClick={() => go('Home')}>
             BellyAbs
             <small className="version">v{version}</small>
           </button>
@@ -416,12 +458,7 @@ export function App() {
           )}
         </div>
       </header>
-      <div className="container">
-        {offlineError && <div role="alert">Offline access unavailable. Keep this tab open.</div>}
-        {!panel && versionNote}
-        {!panel && status}
-        {!panel && moveNote}
-      </div>
+      <div className="container">{notices}</div>
       {page === 'Today' ? (
         <main className="container home">
           <div className="hero">
@@ -440,10 +477,10 @@ export function App() {
               )}
             </div>
             <button className="bao" aria-label="Ask Bao" onClick={() => setPanel({ title: 'Ask Bao' })}>
-              <img src={baoPicture(now, going.length > 0 && diary.preferences.birthday !== today.slice(5))} alt="" />
+              <img src={bao.picture} alt="" />
               <i aria-hidden="true">✦</i>
               <span className="bubble">
-                {baoMessage(items, diary.preferences, day, diary.lines?.[day], day === today ? going : [])}
+                {bao.line}
                 <small>
                   <MessageCircle size={14} /> Ask Bao
                 </small>
@@ -478,8 +515,11 @@ export function App() {
       ) : (
         <main className="container inner">
           {page === 'Journal' && <Journal entries={entries} feelings={diary.feelings} today={today} editMeal={edit} editFeeling={editFeeling} />}
-          {page === 'Trends' && (
-            <Trends diary={diary} viewOnly={viewOnly} edit={editFeeling} save={saveFeeling} today={today} visit={(date) => go('Today', date)} />
+          {page === 'Trends' && <Trends entries={entries} today={today} visit={(date) => go('Today', date)} />}
+          {page === 'Clinic' && (
+            <Clinic diary={diary} viewOnly={viewOnly} edit={editFeeling} save={saveFeeling} today={today}>
+              <h1>Clinic</h1>
+            </Clinic>
           )}
           {page === 'You' && (
             <Settings
@@ -500,7 +540,7 @@ export function App() {
         </main>
       )}
     </>
-  )
+  ))
 
   const mealForm = panel && 'entry' in panel && (
     <EntryForm
@@ -557,7 +597,14 @@ export function App() {
       {panel && (
         <Sheet panel={panel} close={diary ? close : undefined} saving={saving}>
           {status}
-          {mealForm && feelingForm ? <Either meal={mealForm} feeling={feelingForm} busy={saving} /> : mealForm || feelingForm}
+          {mealForm && feelingForm ? (
+            <Either meal={mealForm} feeling={feelingForm} busy={saving} start={'felt' in panel ? panel.felt : undefined} />
+          ) : mealForm || feelingForm}
+          {panel.title === 'What happened?' && (
+            <LogChoices now={now} ate={() => add(today)} felt={() => add(today, true)} spent={() => setPanel({ title: 'Money' })} />
+          )}
+          {panel.title === 'Money' && <MoneySoon />}
+          {panel.title === 'Your week' && diary && <WeekTotals diary={diary} today={today} />}
           {panel.title === 'Daily details' && <Details items={items} />}
           {panel.title === 'Ask Bao' && <AskBao entries={entries} day={day} />}
         </Sheet>

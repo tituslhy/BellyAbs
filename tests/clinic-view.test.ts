@@ -17,7 +17,7 @@ const diary: Diary = {
 }
 const props = { today, diary, viewOnly: true, save: async () => {}, edit: () => {} }
 const render = (changes: Partial<Diary> = {}) => renderToStaticMarkup(createElement(Clinic, {
-  ...props, diary: { ...diary, ...changes }, children: 'Trends',
+  ...props, diary: { ...diary, ...changes }, children: 'Clinic',
 }))
 
 test('Clinic distinguishes unreadable feelings from an empty year', () => {
@@ -51,16 +51,15 @@ test('an entry that began in another year says which year', () => {
   assert.match(page, /Sore back<\/strong> · Mon 3 Jan · meh/)
 })
 
-test('Doctor Siu Mai’s daily line stays plain text and quiet hides the bubble', () => {
+test('Dr. Siew Mai’s daily line stays plain text and quiet hides the bubble', () => {
   const doctorLines = { [today]: '<b>Take it easy.</b>' }
   assert.match(render({ doctorLines }), /&lt;b&gt;Take it easy/)
   assert.doesNotMatch(render({ doctorLines, preferences: { ...diary.preferences, quiet: true } }), /bubble|Take it easy/)
 })
 
-test('Trends opens on Food and keeps medical spending and feelings out of its review', () => {
-  const page = renderToStaticMarkup(createElement(Trends, { ...props, visit: () => {} }))
-  assert.match(page, /aria-pressed="true">Food/)
-  assert.match(page, /aria-pressed="false">Clinic/)
+test('Trends is about food, with no medical spending or feelings in its review', () => {
+  const page = renderToStaticMarkup(createElement(Trends, { entries: diary.entries, today, visit: () => {} }))
+  assert.doesNotMatch(page, /Clinic/)
   assert.match(page, /S\$2.80/)
   assert.doesNotMatch(page, /12\.50|15\.30|Headache/)
 })

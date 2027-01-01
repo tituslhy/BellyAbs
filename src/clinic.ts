@@ -1,6 +1,7 @@
 import { feelingTypes, shiftDate, visitDay, type Diary, type Entry, type Feeling } from './diary'
 import { dayNumber, newestFeeling, ongoing } from './feelings'
 
+export const doctorPicture = '/doctor-siu-mai.webp'
 export const levels = ['mild', 'meh', 'awful'] as const
 export function worstLevel(feelings: Feeling[]) {
   return levels.filter(level => feelings.some(f => f.level === level)).at(-1)
