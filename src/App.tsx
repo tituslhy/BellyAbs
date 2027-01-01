@@ -5,6 +5,7 @@ import { BookOpen, House, MessageCircle, Plus, UserRound, X } from 'lucide-react
 import { baoNow } from './friends'
 import { Home, LogChoices, MoneySoon, WeekTotals } from './HomeView'
 import { Clinic } from './ClinicView'
+import { doctorPicture } from './clinic'
 import { blankEntry, blankFeeling, localDate, repeatEntry, withFeelings, type Diary, type Entry, type Feeling } from './diary'
 import {
   moveBrowserDiary,
@@ -607,8 +608,8 @@ export function App() {
           {mealForm && feelingForm ? (
             <Either meal={mealForm} feeling={feelingForm} busy={saving} start={'felt' in panel ? panel.felt : undefined} />
           ) : mealForm || feelingForm}
-          {panel.title === 'What happened?' && (
-            <LogChoices now={now} ate={() => add(today)} felt={() => add(today, true)} spent={() => setPanel({ title: 'Money' })} />
+          {panel.title === 'What happened?' && diary && (
+            <LogChoices now={now} doctor={doctorPicture(diary, today)} ate={() => add(today)} felt={() => add(today, true)} spent={() => setPanel({ title: 'Money' })} />
           )}
           {panel.title === 'Money' && <MoneySoon />}
           {panel.title === 'Your week' && diary && <WeekTotals diary={diary} today={today} />}

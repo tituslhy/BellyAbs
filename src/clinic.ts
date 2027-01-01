@@ -1,24 +1,39 @@
 import { feelingTypes, shiftDate, visitDay, type Diary, type Entry, type Feeling } from './diary'
 import { dayNumber, newestFeeling, ongoing } from './feelings'
 
-export const doctorPicture = '/doctor-siu-mai.webp'
 export const levels = ['mild', 'meh', 'awful'] as const
 export function worstLevel(feelings: Feeling[]) {
   return levels.filter(level => feelings.some(f => f.level === level)).at(-1)
+}
+
+/** What is going on with the person, which picks both her default line and her pose. */
+function condition(feelings: Feeling[], today: string) {
+  const going = ongoing(feelings, today)
+  if (going.some(f => dayNumber(f, today) >= 7)) return 'week'
+  if (going.length) return worstLevel(going) === 'awful' ? 'awful' : 'going'
+  const yesterday = shiftDate(today, -1)
+  if (feelings.some(f => f.type !== 'checkup' && f.over && (f.last_day === today || f.last_day === yesterday)))
+    return 'cleared'
+  return 'well'
+}
+
+export function doctorPicture({ feelings }: Diary, today: string) {
+  const now = feelings && condition(feelings, today)
+  // With nothing going on, two poses take turns, one day each. Unread feelings say nothing about the person.
+  const turn = Date.parse(today) / 86_400_000 % 2 ? '-clipboard' : ''
+  const pose = now && { week: '-unimpressed', awful: '-soup', going: '-soup', cleared: '-celebrating', well: turn }[now]
+  return `/doctor-siu-mai${pose ?? ''}.webp`
 }
 
 export function doctorMessage(diary: Diary, today: string) {
   if (diary.preferences.quiet || !diary.feelings) return
   const line = diary.doctorLines?.[today]
   if (line) return line
-  const going = ongoing(diary.feelings, today)
-  if (going.some(f => dayNumber(f, today) >= 7))
-    return 'A week is long enough. Go see a real doctor. I am a dumpling.'
-  if (worstLevel(going) === 'awful') return 'Bed. Water. That’s the whole prescription.'
-  if (going.length) return 'I’ve seen worse. I’ve been steamed.'
-  const yesterday = shiftDate(today, -1)
-  if (diary.feelings.some(f => f.type !== 'checkup' && f.over && (f.last_day === today || f.last_day === yesterday)))
-    return 'Discharged. Don’t come back too soon.'
+  const now = condition(diary.feelings, today)
+  if (now === 'week') return 'A week is long enough. Go see a real doctor. I am a dumpling.'
+  if (now === 'awful') return 'Bed. Water. That’s the whole prescription.'
+  if (now === 'going') return 'I’ve seen worse. I’ve been steamed.'
+  if (now === 'cleared') return 'Discharged. Don’t come back too soon.'
   if (today.slice(5) <= '01-14') return 'Nothing much to see yet. That’s the good kind of boring.'
   return 'Nobody’s complaining. Go away and enjoy it.'
 }

@@ -20,6 +20,7 @@ The approved look is `astra-home.png` beside this file (with `astra-add.png` and
 ## The steamer
 
 - Bao and Dr. Siew Mai look and speak exactly as they do on their own pages, so the two places always agree. Both pages share one choice (`baoNow`, `doctorMessage`). That covers Bao’s outfit for the hour, a line Claude left, quiet and the birthday.
+- Her pose follows how the person is, even beside a line Claude left: arms crossed once something has gone on for seven days, soup while something is going on, celebrating when it has just cleared up (today or yesterday), and otherwise her usual pose and her clipboard on alternate days. If feelings couldn’t be loaded, she stands as usual. Home, the log choices and her page share one choice (`doctorPicture`).
 - When Bao is poorly, his picture already has the doctor in it. It takes both places, so she isn’t drawn twice, and tapping either side still hears that friend.
 - When the doctor has nothing to say, including when Bao is kept quiet, she says “I’m here if you need me.”
 - Har Kow says “I open soon. Keep your receipts. All of them.” His name badge stays above the steamer’s rim.

@@ -16,7 +16,7 @@ Spending on food matters as much as the food itself. Food spending covers meals 
 
 ### Open on Home
 
-The app opens on a warm home page with three friends in a steamer: Bao for food, Dr. Siew Mai for the body and Har Kow, CPA for money. Three cards lead to Bao’s page, the doctor’s page and, for now, an “Opening soon” note for money. Below them, one week shows food, sick days and food spending together. Bao’s page has two sides, Today and Trends. The bottom bar holds Home, Log, Journal and You. Bao and the doctor look and speak as they do on their own pages. Har Kow tracks nothing yet. See [the design brief](design/home/brief.md).
+The app opens on a warm home page with three friends in a steamer: Bao for food, Dr. Siew Mai for the body and Har Kow, CPA for money. Three cards lead to Bao’s page, the doctor’s page and, for now, an “Opening soon” note for money. Below them, one week shows food, sick days and food spending together. Bao’s page has two sides, Today and Trends. The bottom bar holds Home, Log, Journal and You. Bao and the doctor look and speak as they do on their own pages. Dr. Siew Mai’s pose follows how the person is, as her lines do. Har Kow tracks nothing yet. See [the design brief](design/home/brief.md).
 
 ### Log a meal once
 
@@ -39,7 +39,7 @@ Bao’s food page and Journal bring meals, drinks and physical check-ins togethe
 
 Treat one bout as one entry. **Still there** confirms it through today. **Better** keeps the last confirmed date and asks when it ended if that date was more than a day ago. Bao can gently ask once a day for up to a week without an answer. Birthday greetings, quiet and a line left for Bao take priority.
 
-Dr. Siew Mai has her own page, reached from **Body** on Home, with ongoing bouts and the year map. It isn’t part of Trends, which covers food only. Colour only confirmed days. Empty days mean nothing was logged. Report an unavailable diary section clearly. Show medical spending for the year of the visit, or of the start if there was no visit, and count only entries with a known bill. Keep bills out of Bao’s lines and Food trends.
+Dr. Siew Mai has her own page, reached from **Body** on Home, with ongoing bouts and the year map. It isn’t part of Trends, which covers food only. Colour only confirmed days. Empty days mean nothing was logged. Report an unavailable diary section clearly. Show medical spending for the year of the visit, or of the start if there was no visit, and count only entries with a known bill. Leave the line out while the total is zero. Keep bills out of Bao’s lines and Food trends.
 
 For example, a cough from 30 December to 2 January is one bout. The new year shows 1 and 2 January. A S$24 visit on 2 January counts towards that year’s medical bills. A S$4 lunch that day still adds just S$4 to food spending.
 

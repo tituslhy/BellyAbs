@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { blankEntry, type Diary, type Feeling } from '../src/diary'
+import { Clinic } from '../src/ClinicView'
 import { baoNow } from '../src/friends'
 import { Home, MoneySoon, WeekTotals } from '../src/HomeView'
 
@@ -91,4 +92,13 @@ test('the money screen says what is coming and tracks nothing', () => {
   const page = text(renderToStaticMarkup(createElement(MoneySoon)))
   assert.match(page, /Opening soon/)
   assert.match(page, /never counted twice/)
+})
+
+test('a bout that cleared the day it began has her celebrating on Home and at the clinic, beside a line left for her', () => {
+  const cleared = { ...diary, feelings: [{ ...cough, over: true }], doctorLines: { [today]: 'Well, that was quick.' } }
+  const clinic = renderToStaticMarkup(createElement(Clinic, {
+    diary: cleared, today, viewOnly: true, save: async () => {}, edit: nothing, children: 'Clinic',
+  }))
+  for (const page of [home(cleared), clinic]) assert.match(page, /src="\/doctor-siu-mai-celebrating\.webp"/)
+  assert.match(clinic, /Well, that was quick\./)
 })

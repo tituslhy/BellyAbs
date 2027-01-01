@@ -478,9 +478,11 @@ dialog.warm :focus-visible {
   color: #775744;
   background: none;
 }
-.hub nav button:not(.primary, [aria-current]):hover {
-  background: none;
-  color: #775744;
+@media (hover: hover) {
+  .hub nav button:not(.primary, [aria-current]):hover {
+    background: none;
+    color: #775744;
+  }
 }
 .hub nav button[aria-current] {
   background: none;
