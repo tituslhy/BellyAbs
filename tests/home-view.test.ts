@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { blankEntry, type Diary, type Feeling } from '../src/diary'
 import { Clinic } from '../src/ClinicView'
 import { baoNow } from '../src/friends'
+import { kowLine } from '../src/kow'
 import { coachPicture, coachSays, type TrainingState } from '../src/training'
 import { Home, WeekTotals } from '../src/HomeView'
 
@@ -165,6 +166,18 @@ test('the Coach takes turns between three poses, and is only proud on a day with
   assert.ok(!poses.some(pose => pose.includes('proud')))
   assert.equal(coachPicture(days[0], { days: 0, today: days[0], workouts: [] }), '/cheong-fun-proud.webp')
   assert.equal(coachPicture(days[0], { days: 2, today: days[0], workouts: [] }), poses[0])
+})
+
+test('a line Claude left for the day wins for Har Kow and the Coach, but not over quiet or a birthday', () => {
+  const left = { ...diary, kowLines: { [today]: 'Kow line.' }, coachLines: { [today]: 'Coach line.' }, feelings: [cough] }
+  assert.equal(kowLine(left, today), 'Kow line.')
+  assert.equal(coachSays(left, today, 'offline'), 'Coach line.')
+  assert.notEqual(kowLine(left, '2027-01-02'), 'Kow line.')
+  assert.notEqual(coachSays(left, '2027-01-02', 'offline'), 'Coach line.')
+  for (const preferences of [{ ...diary.preferences, quiet: true }, { ...diary.preferences, birthday: today.slice(5) }]) {
+    assert.notEqual(kowLine({ ...left, preferences }, today), 'Kow line.')
+    assert.notEqual(coachSays({ ...left, preferences }, today, 'offline'), 'Coach line.')
+  }
 })
 
 test('a Dad Band date that differs from this phone is never counted as a week without workouts', () => {

@@ -5,7 +5,7 @@ import { steadyFetch } from '../src/cloud'
 
 type Row = { id: string; details: Record<string, unknown>; updated_at?: string; added_through?: string | null }
 type Person = {
-  entries: Row[]; feelings: Row[]; favourites: Row[]; preferences: Row[]; bao_lines: Row[]; doctor_lines: Row[] // a line's ID is its day
+  entries: Row[]; feelings: Row[]; favourites: Row[]; preferences: Row[]; bao_lines: Row[]; doctor_lines: Row[]; kow_lines: Row[]; coach_lines: Row[] // a line's ID is its day
   expenses: Row[]; regular_bills: Row[]; cards: Row[]
 }
 const MONEY = new Set(['expenses', 'regular_bills', 'cards'])
@@ -47,7 +47,7 @@ export class FakeSupabase {
 
   addPerson(id: string, email: string, password: string) {
     this.passwords.set(email, { id, password })
-    this.people.set(id, { entries: [], feelings: [], favourites: [], preferences: [], bao_lines: [], doctor_lines: [], expenses: [], regular_bills: [], cards: [] })
+    this.people.set(id, { entries: [], feelings: [], favourites: [], preferences: [], bao_lines: [], doctor_lines: [], kow_lines: [], coach_lines: [], expenses: [], regular_bills: [], cards: [] })
     return this.people.get(id)!
   }
 

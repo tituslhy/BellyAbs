@@ -138,8 +138,8 @@ export function createCloud(
     }
   }
 
-  /** What Claude left for Bao or Doctor Siu Mai to say, by day. */
-  async function spoken(table: 'bao_lines' | 'doctor_lines', person: string): Promise<Record<string, string>> {
+  /** What Claude left for one of the friends to say, by day. */
+  async function spoken(table: 'bao_lines' | 'doctor_lines' | 'kow_lines' | 'coach_lines', person: string): Promise<Record<string, string>> {
     const rows = unwrapReply(
       await client.from(table).select('day,line').eq('user_id', person)
         .order('day', { ascending: false }).limit(LINES).abortSignal(signal()),
@@ -258,7 +258,7 @@ export function createCloud(
     },
     async read() {
       const person = await owner()
-      const [entries, favourites, preferences, lines, feelings, doctorLines, books] = await Promise.all([
+      const [entries, favourites, preferences, lines, feelings, doctorLines, kowLines, coachLines, books] = await Promise.all([
         all('entries', person),
         all('favourites', person),
         client
@@ -271,6 +271,8 @@ export function createCloud(
         spoken('bao_lines', person),
         optional(all('feelings', person)),
         optional(spoken('doctor_lines', person)),
+        optional(spoken('kow_lines', person)),
+        optional(spoken('coach_lines', person)),
         optional(money(person)),
       ])
       return {
@@ -280,6 +282,8 @@ export function createCloud(
         lines,
         ...(feelings && { feelings }),
         ...(doctorLines && { doctorLines }),
+        ...(kowLines && { kowLines }),
+        ...(coachLines && { coachLines }),
         ...(books && { money: books }),
       }
     },

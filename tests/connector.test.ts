@@ -103,7 +103,7 @@ test('without the right key there is no answer, and nothing is read or asked', a
 
 test('a key pasted with a line break still works', async () => {
   const { client } = await open(connector({ ...settings, BELLYABS_CONNECTOR_KEY: KEY + '\n' }))
-  assert.equal((await client.listTools()).tools.length, 27)
+  assert.equal((await client.listTools()).tools.length, 29)
 })
 
 test('the right key lists its tools', async () => {
@@ -132,7 +132,9 @@ test('the right key lists its tools', async () => {
     'rename_card',
     'send_nudge',
     'set_bao_line',
+    'set_coach_line',
     'set_doctor_line',
+    'set_kow_line',
     'update_expense',
     'update_feeling',
     'update_meal',
@@ -710,6 +712,11 @@ test('Doctor Siu Mai has a line of her own, and Bao keeps his', async () => {
   assert.deepEqual(person.doctor_lines, [{ id: '2028-07-14', details: { line: 'Ice cream? With that throat?' } }])
   assert.deepEqual(person.bao_lines, [{ id: '2028-07-14', details: { line: 'Soup day!' } }])
   assert.ok((await call('set_doctor_line', { text: 'x'.repeat(161) })).failed)
+  await call('set_kow_line', { text: 'I have seen the receipts.' })
+  await call('set_coach_line', { text: 'Stretch when you like.', date: '2028-07-15' })
+  assert.deepEqual(person.kow_lines, [{ id: '2028-07-14', details: { line: 'I have seen the receipts.' } }])
+  assert.deepEqual(person.coach_lines, [{ id: '2028-07-15', details: { line: 'Stretch when you like.' } }])
+  assert.ok((await call('set_kow_line', { text: ' ' })).failed)
 })
 
 // How the body feels

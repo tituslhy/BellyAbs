@@ -1225,20 +1225,35 @@ function registerTools(server, diary, now) {
     })
   );
   const speakers = [
-    ["set_bao_line", "bao_lines", "Leave a line for Bao", "a short, kind line for Bao, the BellyAbs mascot,"],
+    ["set_bao_line", "bao_lines", "Leave a line for Bao", "a short, kind line for Bao, the BellyAbs mascot,", ""],
     [
       "set_doctor_line",
       "doctor_lines",
       "Leave a line for Dr. Siew Mai",
-      "a short line for Dr. Siew Mai, the gruff but kind dumpling who looks after the page about how the body feels,"
+      "a short line for Dr. Siew Mai, the gruff but kind dumpling who looks after the page about how the body feels,",
+      " On days without one she uses her own lines. She may tease, but she never diagnoses or advises on medicine. For anything worrying she sends the person to a real doctor."
+    ],
+    [
+      "set_kow_line",
+      "kow_lines",
+      "Leave a line for Har Kow, CPA",
+      "a short, dry line for Har Kow, the dumpling accountant who looks after the money page,",
+      " On days without one he uses his own lines. It shows on the home screen, so leave exact amounts and prices out of it. No telling off."
+    ],
+    [
+      "set_coach_line",
+      "coach_lines",
+      "Leave a line for Coach Cheong Fun",
+      "a short line for Coach Cheong Fun, the dry-humoured coach who keeps an eye on Dad Band workouts,",
+      " On days without one he uses his own lines. He may miss the person, but never guilt-trips: no telling off, no counting days missed, and no pushing through illness or pain."
     ]
   ];
-  for (const [tool, table, title, what] of speakers)
+  for (const [tool, table, title, what, rules] of speakers)
     server.registerTool(
       tool,
       {
         title,
-        description: `Stores ${what} for one date. At most ${LONGEST_LINE} characters. Each date has one line, and a new one replaces it.` + (table === "doctor_lines" ? " On days without one she uses her own lines. She may tease, but she never diagnoses or advises on medicine. For anything worrying she sends the person to a real doctor." : ""),
+        description: `Stores ${what} for one date. At most ${LONGEST_LINE} characters. Each date has one line, and a new one replaces it.` + rules,
         inputSchema: z2.strictObject({
           text: spoken,
           date: date.optional().describe("YYYY-MM-DD, in Singapore. Today if left out.")

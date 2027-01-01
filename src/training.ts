@@ -57,6 +57,10 @@ export function coachPicture(today: string, training: TrainingState) {
 
 /** What the Coach says from the basket when tapped. */
 export function coachSays(diary: Diary, today: string, training: TrainingState) {
+  // Claude's line for the day wins, unless the friends are being kept quiet or it's a birthday.
+  const { quiet, birthday } = diary.preferences
+  const left = diary.coachLines?.[today]
+  if (left && !quiet && birthday !== today.slice(5)) return left
   if (typeof training === 'string') return trainingStatus[training]
   return coachLine(diary, today, training.days) || 'I’m here when you’re ready.'
 }

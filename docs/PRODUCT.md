@@ -91,7 +91,7 @@ Use a line like this only when the history supports it. If someone declines a su
 
 **Chat is a small, optional feature.** Keep it focused on quick questions about meals, trends and suggestions, such as “How much did I spend on drinks this week?” Someone who never opens chat should still see Bao's humour, get useful recommendations and have full access to logging, totals and weekly insights.
 
-Longer conversations happen in the Claude app, using the person's existing subscription. Claude can also leave a line for Bao to say in BellyAbs.
+Longer conversations happen in the Claude app, using the person's existing subscription. Claude can also leave a line for the day for Bao, Dr. Siew Mai, Har Kow or Coach Cheong Fun to say in BellyAbs. It replaces their own line, unless the friends are kept quiet or it’s a birthday. Har Kow’s carry no exact amounts, and the Coach’s never guilt-trip.
 
 **Birthday mode** gives the person a day off from coaching. On the configured birthday, offer a warm greeting, keep logging and numbers available, and pause unsolicited nutrition and spending nudges. Resume gently the next day without a catch-up lecture.
 

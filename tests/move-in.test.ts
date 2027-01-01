@@ -48,7 +48,7 @@ beforeEach(async () => {
 test('everything moves once and the browser keeps its own records', async () => {
   await keepInBrowser(old)
   assert.deepEqual(await moveIn(cloud, marker), { entries: 3, favourites: 1, feelings: 0, skipped: [] })
-  assert.deepEqual(await cloud.read(), { ...old, lines: {}, feelings: [], doctorLines: {}, money: { expenses: [], bills: [], cards: [] } })
+  assert.deepEqual(await cloud.read(), { ...old, lines: {}, feelings: [], doctorLines: {}, kowLines: {}, coachLines: {}, money: { expenses: [], bills: [], cards: [] } })
   assert.deepEqual(await readBrowserDiary(), old)
 
   await cloud.removeEntry('1')
@@ -66,7 +66,7 @@ test('a move that breaks halfway can be finished without duplicates', async () =
   await assert.rejects(moveIn(cloud, marker), OfflineError)
   server.intercept = () => undefined
   assert.deepEqual(await moveIn(cloud, marker), { entries: 0, favourites: 1, feelings: 0, skipped: [] })
-  assert.deepEqual(await cloud.read(), { ...old, lines: {}, feelings: [], doctorLines: {}, money: { expenses: [], bills: [], cards: [] } })
+  assert.deepEqual(await cloud.read(), { ...old, lines: {}, feelings: [], doctorLines: {}, kowLines: {}, coachLines: {}, money: { expenses: [], bills: [], cards: [] } })
   assert.equal(await moveIn(cloud, marker), null)
 })
 

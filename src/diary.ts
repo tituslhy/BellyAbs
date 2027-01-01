@@ -66,6 +66,8 @@ export type Diary = {
   // Left out when they couldn't be read. That must never look like having none.
   feelings?: Feeling[]
   doctorLines?: Record<string, string> // and for Doctor Siu Mai
+  kowLines?: Record<string, string> // Har Kow
+  coachLines?: Record<string, string> // and Coach Cheong Fun
   money?: Money // what Har Kow keeps. Food and medical bills aren't in it.
 }
 
