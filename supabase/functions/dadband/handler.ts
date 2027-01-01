@@ -9,7 +9,13 @@ const headers = {
 }
 const refuse = (status: number) => new Response(null, { status, headers })
 
-// Strip everything except the four fields Home can show. Outings have no knee field.
+// Strip everything except what Home can show: titles, targets and the like stay behind. Outings have no knee or moves.
+const set = z.object({
+  reps: z.number().optional(), reps_per_side: z.number().optional(), seconds: z.number().optional(),
+  kg: z.number().optional(), kg_per_hand: z.number().optional(), cut_short: z.boolean().optional(),
+})
+// Warm-ups and stretches are a name only. Older workouts kept the best set of a move, not all of them.
+const move = z.object({ name: z.string(), sets: z.array(set).optional(), best_set_only: set.nullable().optional() })
 const page = z.object({
   from: z.iso.date(),
   to: z.iso.date(),
@@ -21,6 +27,8 @@ const page = z.object({
     // Dad Band sends 0 for a length it doesn't know.
     minutes_actual: z.number().nonnegative().nullable().default(null).transform((n) => n || null),
     knee: z.enum(['good', 'grumbly', 'angry']).nullable().default(null),
+    areas: z.array(z.string()).default([]),
+    moves: z.array(move).default([]),
   })),
 })
 const stats = z.object({

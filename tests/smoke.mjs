@@ -53,10 +53,15 @@ try {
     days: 3,
     today: '2026-12-31',
     workouts: [
-      { date: '2026-12-28', type: 'gym', minutes_actual: 22.5, knee: 'grumbly' },
-      { date: '2026-12-28', type: 'walk', minutes_actual: 12, knee: null },
-      { date: '2026-12-26', type: 'girls', minutes_actual: 8, knee: 'good' },
-      { date: '2026-12-18', type: 'bike', minutes_actual: 15, knee: null },
+      { date: '2026-12-28', type: 'gym', minutes_actual: 22.5, knee: 'grumbly', areas: ['legs', 'back', 'arms', 'shoulders', 'core'], moves: [
+        { name: 'One-arm dumbbell row', sets: [{ reps_per_side: 8, kg: 7 }, { reps_per_side: 8, kg: 7 }] },
+        { name: 'Quad machine, bottom half', sets: [{ reps: 10, kg: 9 }, { reps: 9, kg: 9, cut_short: true }] },
+        { name: 'Farmer carry', best_set_only: { seconds: 20, kg_per_hand: 10 } },
+        { name: 'Slow twists' },
+      ] },
+      { date: '2026-12-28', type: 'walk', minutes_actual: 12, knee: null, areas: [], moves: [] },
+      { date: '2026-12-26', type: 'girls', minutes_actual: 8, knee: 'good', areas: ['legs'], moves: [{ name: 'Glute bridge', sets: [{ reps: 12 }] }] },
+      { date: '2026-12-18', type: 'bike', minutes_actual: 15, knee: null, areas: ['legs'], moves: [] },
     ],
   }
   let offline = false
@@ -199,7 +204,10 @@ try {
   await visible('No entries logged today')
   await visible('Nothing to report')
   await visible('No sick days this week.')
-  await shown('.hub-door.training img')
+  await shown('.hub-friend img[src="/cheong-fun.webp"]')
+  await button('Hear from Coach Cheong Fun').click()
+  await page.locator('.hub-speech').getByText('Sigh. I miss our little workouts.').waitFor()
+  await button('Hear from Bao').click()
   await visible('3 days ago')
   await visible('3 workouts')
   await visible('Knee grumbly')
@@ -209,7 +217,7 @@ try {
   await layouts('home-empty')
   await setOffline(true)
   await visible('Workouts will show when you’re online.')
-  assert.equal(await page.locator('.hub-workouts, .hub-last, .hub-dot.training').count(), 0)
+  assert.equal(await page.locator('.hub-workouts, .hub-door.training .hub-metric, .hub-dot.training').count(), 0)
   trainingStatus = 404
   await setOffline(false)
   await visible('Dad Band isn’t connected yet.')
@@ -225,6 +233,10 @@ try {
   await visible('No workouts in Dad Band yet')
   await visible('Dad Band is on another date')
   await layouts('home-training')
+  await page.locator('.hub-workouts summary').first().click()
+  await visible('Best set: 20 s × 10 kg each hand')
+  await layouts('home-training-open')
+  await page.locator('.hub-workouts summary').first().click()
   Object.assign(training, { days: 3, today: '2026-12-31' })
   await focus()
   await visible('3 days ago')
