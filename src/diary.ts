@@ -39,6 +39,9 @@ export type Feeling = {
   note: string
 }
 
+/** The day they saw someone about it, if they did. A check-up is its own visit. */
+export const visitDay = (feeling: Feeling) => (feeling.type === 'checkup' ? feeling.date : feeling.doctor)
+
 export type Preferences = { name: string; birthday: string; quiet: boolean }
 export type Diary = {
   entries: Entry[]

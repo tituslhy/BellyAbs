@@ -54,6 +54,8 @@ const cough = (more: Partial<Feeling> = {}): Feeling => ({
   id: 'cough', name: 'Cough', type: 'cold', level: 'mild', date: '2028-07-12', time: '09:00', last_day: '2028-07-13',
   over: false, medicine: '', doctor: null, mc_days: null, note: '', ...more,
 })
+/** The same feeling as Claude sees it, with its bill in dollars. */
+const shown = ({ cents, ...feeling }: Feeling) => ({ ...feeling, paid_sgd: cents == null ? null : cents / 100 })
 const feel = (...bouts: Feeling[]) => person.feelings.push(...bouts.map((f) => ({ id: f.id, details: { ...f } })))
 const signIns = () => server.requests.filter((r) => r.path.startsWith('/auth/v1/token')).length
 
@@ -705,12 +707,13 @@ test('a feeling is saved now in Singapore, and what isn’t known stays unknown'
   const { body } = await (await open()).call('log_feeling', headache)
   assert.equal(body.status, 'saved')
   const { id, ...rest } = body.feeling
+  const { paid_sgd: _, ...kept } = rest
   assert.match(id, /^claude-[0-9a-f]{32}$/)
   assert.deepEqual(rest, {
     name: 'Headache', type: 'head', level: null, date: '2028-07-14', time: '07:30', last_day: '2028-07-14',
-    over: false, medicine: '', doctor: null, mc_days: null, note: '',
+    over: false, medicine: '', doctor: null, mc_days: null, note: '', paid_sgd: null,
   })
-  assert.deepEqual(person.feelings[0].details, body.feeling)
+  assert.deepEqual(person.feelings[0].details, { id, ...kept, cents: null })
   assert.equal(person.entries.length, 0)
 })
 
@@ -802,8 +805,8 @@ test('still there, worse and better each change only what they name', async () =
   feel(cough({ note: 'Dry' }))
   const { call } = await open()
   const update = async (change: object) => (await call('update_feeling', { id: 'cough', ...change })).body.feeling
-  assert.deepEqual(await update({ last_day: '2028-07-14', level: 'awful' }), cough({ note: 'Dry', last_day: '2028-07-14', level: 'awful' }))
-  assert.deepEqual(await update({ over: true }), cough({ note: 'Dry', last_day: '2028-07-14', level: 'awful', over: true }))
+  assert.deepEqual(await update({ last_day: '2028-07-14', level: 'awful' }), shown(cough({ note: 'Dry', last_day: '2028-07-14', level: 'awful' })))
+  assert.deepEqual(await update({ over: true }), shown(cough({ note: 'Dry', last_day: '2028-07-14', level: 'awful', over: true })))
   assert.equal((await update({ date: '2028-07-10' })).last_day, '2028-07-14')
   assert.equal((await update({ doctor: '2028-07-13', mc_days: '2' })).mc_days, 2)
   assert.match((await call('update_feeling', { id: 'cough', last_day: '2028-07-01' })).text, /before/)
@@ -833,10 +836,44 @@ test('feelings are found by any of their days, and counted by type', async () =>
   assert.equal((await find({ name: 'cou' })).feelings.length, 1)
 })
 
+test('a medical bill is kept with what it was for, in dollars for Claude', async () => {
+  const { call } = await open()
+  const { feeling } = (await call('log_feeling', { ...headache, paid_sgd: '45.10', doctor: '2028-07-14' })).body
+  assert.equal(feeling.paid_sgd, 45.1)
+  assert.equal('cents' in feeling, false)
+  const bill = () => (person.feelings[0].details as Feeling).cents
+  assert.equal(bill(), 4510)
+  const update = async (change: object) => (await call('update_feeling', { id: feeling.id, ...change })).body.feeling.paid_sgd
+  assert.equal(await update({ over: true }), 45.1)
+  assert.equal(await update({ paid_sgd: 0 }), 0)
+  assert.equal(await update({ paid_sgd: null }), null)
+  assert.equal(bill(), null)
+  assert.ok((await call('update_feeling', { id: feeling.id, paid_sgd: -1 })).failed)
+  await update({ paid_sgd: 57.1 })
+  const { totals } = (await call('get_totals')).body
+  assert.deepEqual(totals.paid_sgd, { value: null, missing: 0 }) // food only
+})
+
+test('medical bills add up by the day of the visit', async () => {
+  feel(
+    cough({ cents: 4510, date: '2028-06-28', last_day: '2028-06-30', doctor: '2028-07-02' }), // seen in July
+    cough({ id: 'back', type: 'ache', cents: 1200, date: '2028-06-30' }), // no visit, so the day it began
+    cough({ id: 'scan', type: 'checkup', cents: 0, date: '2028-07-05', last_day: '2028-07-05', doctor: '2028-06-05', over: true }),
+    cough({ id: 'free', type: 'skin' }), // no bill known
+  )
+  const { call } = await open()
+  const find = async (args: object) => (await call('find_feelings', { ...args })).body
+  const july = await find({ from: '2028-07-01', to: '2028-07-14' })
+  assert.deepEqual(july.medical_bills, { paid_sgd: 45.1, entries: 2 })
+  assert.deepEqual(july.feelings.map((f: Feeling) => f.id).sort(), ['back', 'cough', 'free', 'scan'])
+  assert.deepEqual((await find({ from: '2028-06-01', to: '2028-06-30' })).medical_bills, { paid_sgd: 12, entries: 1 })
+  assert.equal((await find({ type: 'skin' })).medical_bills, null)
+})
+
 test('a deleted feeling is returned', async () => {
   feel(cough())
   const { call } = await open()
-  assert.deepEqual((await call('delete_feeling', { id: 'cough' })).body.deleted, cough())
+  assert.deepEqual((await call('delete_feeling', { id: 'cough' })).body.deleted, shown(cough()))
   assert.match((await call('delete_feeling', { id: 'cough' })).text, /find_feelings/)
 })
 
@@ -849,7 +886,7 @@ test('Claude sees what is bothering the person beside their meals', async () => 
   const { call } = await open()
   for (const [tool, args] of [['log_meal', soup], ['find_meals', {}], ['get_totals', {}]] as const) {
     const { body } = await call(tool, { ...args })
-    assert.deepEqual(body.feeling_now, [cough()], tool)
+    assert.deepEqual(body.feeling_now, [shown(cough())], tool)
   }
 })
 
