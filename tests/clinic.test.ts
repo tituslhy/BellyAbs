@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cameBefore, clinicYear, doctorMessage, weekdayCounts, worstLevel } from '../src/clinic'
+import { cameBefore, clinicYear, doctorMessage, doctorPicture, weekdayCounts, worstLevel } from '../src/clinic'
 import { blankEntry, blankFeeling, shiftDate, type Feeling } from '../src/diary'
 
 const today = '2028-01-03'
@@ -78,4 +78,19 @@ test('Dr. Siew Mai respects missing data, quiet and a daily line before her defa
   assert.equal(worstLevel([awful, head]), 'awful')
   assert.match(says([awful, head])!, /Bed/)
   assert.match(says([{ ...head, date: '2027-12-28' }, awful])!, /real doctor/)
+})
+
+test('her pose follows how the person is, whatever line was left for her', () => {
+  const pose = (feelings?: Feeling[], day = today) => doctorPicture({
+    entries: [], favourites: [], preferences: { name: '', birthday: '', quiet: false }, feelings, doctorLines: { [day]: 'Hello' },
+  }, day).replace('/doctor-siu-mai', '').replace('.webp', '')
+  assert.equal(pose([{ ...head, date: '2027-12-28' }]), '-unimpressed') // day 7
+  assert.equal(pose([{ ...head, date: '2027-12-29' }]), '-soup') // day 6
+  assert.equal(pose([{ ...head, level: 'awful' }]), '-soup')
+  assert.equal(pose([{ ...crossing, over: true }]), '-celebrating')
+  // With nothing going on, two poses take turns, one day each.
+  assert.deepEqual(['2028-01-03', '2028-01-04', '2028-01-05'].map(day => pose([], day)), ['', '-clipboard', ''])
+  assert.equal(pose([{ ...head, type: 'checkup', over: true }], '2028-01-04'), '-clipboard') // a check-up clears nothing
+  // Feelings that couldn't load say nothing about the person, so she stands as usual on any day.
+  assert.deepEqual(['2028-01-03', '2028-01-04'].map(day => pose(undefined, day)), ['', ''])
 })

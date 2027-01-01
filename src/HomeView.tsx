@@ -29,7 +29,7 @@ function Friends({ diary, today, now }: { diary: Diary; today: string; now: Date
   const bao = baoNow(diary, today, today, now)
   const friends = [
     { name: 'Bao', ...bao },
-    { name: 'Dr. Siew Mai', picture: doctorPicture, line: doctorMessage(diary, today) ?? 'I’m here if you need me.' },
+    { name: 'Dr. Siew Mai', picture: doctorPicture(diary, today), line: doctorMessage(diary, today) ?? 'I’m here if you need me.' },
     { name: 'Har Kow, CPA', picture: KOW, line: 'I open soon. Keep your receipts. All of them.' },
   ]
   // The poorly picture already has the doctor in it, so it takes both places and she isn't drawn twice.
@@ -351,10 +351,16 @@ export function WeekTotals({ diary, today }: { diary: Diary; today: string }) {
   )
 }
 
-export function LogChoices({ now, ate, felt, spent }: { now: Date; ate: () => void; felt: () => void; spent: () => void }) {
+export function LogChoices({ now, doctor, ate, felt, spent }: {
+  now: Date
+  doctor: string
+  ate: () => void
+  felt: () => void
+  spent: () => void
+}) {
   const choices = [
     ['food', baoPicture(now), 'I ate something', ate],
-    ['body', doctorPicture, 'I feel something', felt],
+    ['body', doctor, 'I feel something', felt],
     ['money', KOW, 'I spent something', spent],
   ] as const
   return (

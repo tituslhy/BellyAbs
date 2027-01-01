@@ -160,10 +160,16 @@ nav button {
   padding: 10px 14px;
   border-radius: 24px;
 }
-nav button[aria-current],
-nav button:not(.primary):hover {
+nav button[aria-current] {
   background: #ffffffb8;
   color: var(--purple);
+}
+/* A touch leaves :hover behind, which would mark a tab the person isn't on. */
+@media (hover: hover) {
+  nav button:not(.primary):hover {
+    background: #ffffffb8;
+    color: var(--purple);
+  }
 }
 nav .add {
   order: 5;

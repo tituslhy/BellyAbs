@@ -153,7 +153,7 @@ function Year({ feelings, meals, today, edit }: {
           <h2>{today.endsWith('12-31') ? 'Your ' + year : year + ' so far'}</h2>
           <span className="clinic-count">{entryCount(records.length)}</span>
         </div>
-        {!!bills.count && <p className="hint">Medical bills · {money(bills.cents)} across {entryCount(bills.count)}</p>}
+        {bills.cents > 0 && <p className="hint">Medical bills · {money(bills.cents)} across {entryCount(bills.count)}</p>}
         <p className="hint">Tap a month for a closer look. I’m still learning about seasons.</p>
         <div className="clinic-months" role="group" aria-label="Open a month">
           {months.map(days => <Month key={days[0].date} days={days} today={today} filter={filter} />)}
@@ -210,7 +210,7 @@ export function Clinic({ diary, children, ...props }: ClinicProps & { children: 
         {children}
         <div className="doctor">
           <div className="portrait">
-            <img src={doctorPicture} alt="Dr. Siew Mai" />
+            <img src={doctorPicture(diary, today)} alt="Dr. Siew Mai" />
             {level && <span className={'glow ' + level} />}
           </div>
           {line && <div className="bubble">{line}</div>}

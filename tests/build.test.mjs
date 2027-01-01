@@ -66,9 +66,10 @@ test('the build goes to the chosen folder', async () => {
   assert.equal(status, 0, stderr)
   const worker = await readFile(join(out, 'sw.js'), 'utf8')
   assert.match(worker, /bellyabs-shell-/)
-  for (const image of ['bao-unwell.webp', 'doctor-siu-mai.webp', 'har-kow.webp']) {
+  const doctor = ['-celebrating', '-clipboard', '-soup', '-unimpressed', ''].map((pose) => `doctor-siu-mai${pose}.webp`)
+  for (const image of ['bao-unwell.webp', ...doctor, 'har-kow.webp']) {
     assert.ok(files.includes(image))
     assert.ok(worker.includes('/' + image))
   }
-  assert.deepEqual(files.filter(name => name.startsWith('doctor-')), ['doctor-siu-mai.webp'])
+  assert.deepEqual(files.filter(name => name.startsWith('doctor-')).sort(), [...doctor].sort())
 })

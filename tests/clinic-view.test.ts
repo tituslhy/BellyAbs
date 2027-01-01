@@ -28,11 +28,13 @@ test('Clinic distinguishes unreadable feelings from an empty year', () => {
   assert.match(empty, /Nothing much to see yet/)
   assert.match(empty, /Nothing marked as ongoing/)
   assert.doesNotMatch(empty, /Medical bills|glow/)
+  // A visit that cost nothing adds no line of zero dollars.
+  assert.doesNotMatch(render({ feelings: [{ ...headache, cents: 0 }] }), /Medical bills/)
 })
 
 test('Clinic shows one bout across two confirmed days, a visit and a separate bill', () => {
   const page = render()
-  assert.match(page, /doctor-siu-mai.webp/)
+  assert.match(page, /doctor-siu-mai-soup.webp/)
   assert.match(page, /glow meh/)
   assert.match(page, /Medical bills · S\$12.50 across 1 entry/)
   assert.match(page, /aria-label="January, 1 entry"/)
