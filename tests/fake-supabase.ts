@@ -4,7 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { steadyFetch } from '../src/cloud'
 
 type Row = { id: string; details: Record<string, unknown>; updated_at?: string }
-type Person = { entries: Row[]; favourites: Row[]; preferences: Row[]; bao_lines: Row[] } // a line's ID is its day
+type Person = { entries: Row[]; feelings: Row[]; favourites: Row[]; preferences: Row[]; bao_lines: Row[]; doctor_lines: Row[] } // a line's ID is its day
 type Table = keyof Person
 
 const byId = (a: Row, b: Row) => (a.id < b.id ? -1 : 1)
@@ -37,7 +37,7 @@ export class FakeSupabase {
 
   addPerson(id: string, email: string, password: string) {
     this.passwords.set(email, { id, password })
-    this.people.set(id, { entries: [], favourites: [], preferences: [], bao_lines: [] })
+    this.people.set(id, { entries: [], feelings: [], favourites: [], preferences: [], bao_lines: [], doctor_lines: [] })
     return this.people.get(id)!
   }
 
@@ -129,7 +129,7 @@ export class FakeSupabase {
     }
     // As the row rules have it: your own rows, and what a helper may do with its owner's.
     const helps =
-      name === 'entries' || request.method === 'GET' || (name === 'bao_lines' && request.method !== 'DELETE')
+      name === 'entries' || name === 'feelings' || request.method === 'GET' || (/_lines$/.test(name) && request.method !== 'DELETE')
     const reach = [...(caller ? [caller] : []), ...(linked && helps ? [linked] : [])]
     const owner = [body].flat()[0]?.user_id ?? self
     if ([body].flat().some((r) => (r?.user_id ?? self) !== owner) || !reach.includes(owner))
@@ -139,7 +139,7 @@ export class FakeSupabase {
     const within = reach.filter((id) => !wanted || id === wanted).map((id) => this.people.get(id)!)
     const refused = () => json({ code: '23514', message: 'violates check constraint' }, 400)
     const put = (table: Table, row: Row) => {
-      if (table === 'entries') row.updated_at = this.nextEntryTimestamp()
+      if (table === 'entries' || table === 'feelings') row.updated_at = this.nextEntryTimestamp()
       person[table] = [...person[table].filter((r) => r.id !== row.id), row]
     }
     if (name === 'rpc/save_meal') {
@@ -151,12 +151,13 @@ export class FakeSupabase {
     }
     if (!(name in person)) return json({ code: 'PGRST205', message: 'Could not find the table' }, 404)
     const table = name as Table
+    const dated = table === 'entries' || table === 'feelings'
     const chosen = (r: Row) =>
       [...url.searchParams].every(([column, filter]) => {
-        if (column !== 'id' && column !== 'day' && column !== 'updated_at') return true
+        if (!['id', 'day', 'last_day', 'updated_at'].includes(column)) return true
         const [, op, wanted] = filter.match(/^(\w+)\.(.*)$/)!
         if (column === 'updated_at') return op === 'eq' && (r.updated_at ?? seededAt) === wanted
-        const value = column === 'id' ? r.id : String(r.details.date)
+        const value = column === 'id' ? r.id : String(r.details[column === 'day' ? 'date' : column])
         return { eq: value === wanted, gt: value > wanted, gte: value >= wanted, lte: value <= wanted }[op]
       })
     const wantsRows = request.headers.get('Prefer')?.includes('return=representation')
@@ -165,8 +166,8 @@ export class FakeSupabase {
       const rows = within.flatMap((p) => p[table].filter(chosen))
       if (url.searchParams.get('order') === 'id.asc') rows.sort(byId)
       const page = rows.slice(0, limit)
-      if (table === 'bao_lines') return json(page.map(({ id, details }) => ({ day: id, line: details.line })))
-      return json(table === 'entries' ? page.map((row) => ({ ...row, updated_at: row.updated_at ?? seededAt })) : page)
+      if (/_lines$/.test(table)) return json(page.map(({ id, details }) => ({ day: id, line: details.line })))
+      return json(dated ? page.map((row) => ({ ...row, updated_at: row.updated_at ?? seededAt })) : page)
     }
     if (request.method === 'DELETE') {
       const gone = within.flatMap((p) => p[table].filter(chosen))
@@ -178,11 +179,11 @@ export class FakeSupabase {
       const changed = within.flatMap((p) => p[table].filter(chosen))
       for (const row of changed) {
         row.details = body.details
-        if (table === 'entries') row.updated_at = this.nextEntryTimestamp()
+        if (dated) row.updated_at = this.nextEntryTimestamp()
       }
       return json(changed)
     }
-    if (table === 'bao_lines') {
+    if (/_lines$/.test(table)) {
       put(table, { id: body.day, details: { line: body.line } })
       return json([{ day: body.day, line: body.line }], 201)
     }

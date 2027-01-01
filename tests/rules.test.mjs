@@ -44,7 +44,7 @@ before(async () => {
     await db.exec(sql.replace(/^create extension .*;$/gm, ''))
   }
 })
-beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences, public.bao_lines, public.diary_helpers, public.diary_keys, public.reminders, public.push_key, public.nudge_lines, net.calls'))
+beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences, public.bao_lines, public.diary_helpers, public.diary_keys, public.reminders, public.push_key, public.nudge_lines, public.feelings, public.doctor_lines, net.calls'))
 
 /** Runs one statement as a signed-in person, or as a signed-out visitor when who is null, perhaps with a key. */
 const as = (who, sql, params = [], key) =>
@@ -493,4 +493,51 @@ test('reminders: the clock wakes the sender only when someone is due and the add
   const { rows: [call] } = await db.query('select * from net.calls')
   assert.equal(call.url, 'https://bellyabs.test/functions/v1/reminders')
   assert.match(call.headers['x-reminder-bell'], /^[0-9a-f]{64}$/)
+})
+
+test('feelings: each person reaches only their own, and a key only its owner’s', async () => {
+  await link()
+  await register()
+  const bout = (more = {}) => JSON.stringify({ id: 'bout-1', name: 'Headache', type: 'head', date: '2028-07-12', last_day: '2028-07-14', ...more })
+  const insert = 'insert into public.feelings (user_id, id, details) values ($1, $2, $3::jsonb)'
+  await as(A, insert, [A, 'bout-1', bout()])
+  await as(B, insert, [B, 'bout-1', bout()])
+  await keyed(insert, [A, 'bout-2', bout({ id: 'bout-2' })])
+  await assert.rejects(as(B, insert, [A, 'bout-3', bout({ id: 'bout-3' })]), /row-level security/)
+  await assert.rejects(keyed(insert, [B, 'bout-3', bout({ id: 'bout-3' })]), /row-level security/)
+  const days = (await as(A, 'select day, last_day from public.feelings')).rows
+  assert.deepEqual(days, Array(2).fill({ day: '2028-07-12', last_day: '2028-07-14' }))
+  await getsNothing(['select * from public.feelings', 'update public.feelings set details = details', 'delete from public.feelings'])
+  assert.equal((await as(B, 'delete from public.feelings')).affectedRows, 1)
+  await assert.rejects(keyed('update public.feelings set user_id = $1', [B]), /row-level security/)
+  assert.equal((await keyed('update public.feelings set details = details')).affectedRows, 2)
+  assert.equal((await keyed('delete from public.feelings')).affectedRows, 2)
+  await db.exec('delete from public.diary_helpers')
+  await assert.rejects(keyed(insert, [A, 'bout-2', bout({ id: 'bout-2' })]), /row-level security/)
+})
+
+test('feelings: broken ones are refused', async () => {
+  const save = (id, details) => as(A, 'insert into public.feelings (id, details) values ($1, $2::jsonb)', [id, JSON.stringify(details)])
+  const good = { id: 'x', date: '2028-07-12', last_day: '2028-07-12' }
+  for (const broken of [{ ...good, id: 'y' }, { ...good, date: undefined }, { ...good, last_day: undefined },
+    { ...good, last_day: '2028-07-11' }, { ...good, note: 'x'.repeat(9000) }, []])
+    await assert.rejects(save('x', broken), /check constraint/)
+  await save('x', good)
+})
+
+test('doctor_lines: a key leaves them, and only the owner reads them', async () => {
+  await link()
+  await register()
+  const line = (text, owner = A) =>
+    keyed(`insert into public.doctor_lines (user_id, day, line) values ($1, '2028-07-14', $2)
+      on conflict (user_id, day) do update set line = excluded.line returning line`, [owner, text])
+  await line('Rest.')
+  assert.deepEqual((await line('Soup.')).rows, [{ line: 'Soup.' }])
+  await assert.rejects(line('Soup.', B), /row-level security/)
+  await assert.rejects(line('x'.repeat(161)), /check constraint/)
+  assert.deepEqual((await as(A, 'select line from public.doctor_lines')).rows, [{ line: 'Soup.' }])
+  assert.equal((await as(B, 'select * from public.doctor_lines')).rows.length, 0)
+  await getsNothing(['select * from public.doctor_lines'])
+  for (const sql of ["update public.doctor_lines set line = 'x'", 'delete from public.doctor_lines'])
+    await assert.rejects(as(A, sql), /permission denied/)
 })

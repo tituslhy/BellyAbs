@@ -66,7 +66,7 @@ The section stays hidden until the sender is set up:
 
 ## The Claude connector
 
-The connector lets the Claude app log, find, correct and delete meals, add up spending and nutrition, list favourites, leave a line for Bao, send a notification and change the lines of Bao's reminders. Bao says the line on that day's page, unless you keep him quiet or it's your birthday. The connector doesn't take photos yet.
+The connector lets the Claude app log, find, correct and delete meals, add up spending and nutrition, list favourites, leave a line for Bao, send a notification and change the lines of Bao's reminders. It can also log and look up how the body feels, such as a headache or a cold, and leave a line for Doctor Siu Mai. The app doesn't show those two yet. Bao says the line on that day's page, unless you keep him quiet or it's your birthday. The connector doesn't take photos yet.
 
 It runs as a Supabase function called `diary`. The source is in `connector/`, and `npm run build:connector` bundles it into the file that Supabase runs. Claude has signed in through it on a real Supabase project. It hasn't been tried in the Claude phone app yet.
 

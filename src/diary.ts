@@ -20,6 +20,24 @@ export type Entry = {
   note: string
 }
 
+export const feelingTypes = ['head', 'tummy', 'cold', 'ache', 'skin', 'other', 'checkup'] as const
+
+/** One bout of something physical, from start to finish, so a five-day cough is one of these. */
+export type Feeling = {
+  id: string
+  name: string
+  type: (typeof feelingTypes)[number] // a check-up is a visit with nothing wrong
+  level: 'mild' | 'meh' | 'awful' | null // at its worst
+  date: string // when it started
+  time: string | null
+  last_day: string // the last day it was known to be there, so a forgotten cold doesn't go on for weeks
+  over: boolean
+  medicine: string
+  doctor: string | null // the date of a visit
+  mc_days: number | null // days of medical leave
+  note: string
+}
+
 export type Preferences = { name: string; birthday: string; quiet: boolean }
 export type Diary = {
   entries: Entry[]
