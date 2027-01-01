@@ -212,7 +212,7 @@ export function BillForm({ initial, editing, today, cards, viewOnly, onSignIn, o
         {!editing && (
           <label>
             First month
-            <select value={from} onChange={(event) => setDraft({ ...draft, from: event.target.value })}>
+            <select aria-label="First month" value={from} onChange={(event) => setDraft({ ...draft, from: event.target.value })}>
               {[thisMonth, shiftMonth(thisMonth, 1)].map((month) => (
                 <option key={month} value={month}>{monthName(month, { month: 'long', year: 'numeric' })}</option>
               ))}

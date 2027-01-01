@@ -31,6 +31,8 @@ export class FakeSupabase {
   mode: 'online' | 'offline' | 'hanging' = 'online'
   /** False is a database that hasn't had the money update. */
   keepsMoney = true
+  /** The database's own day, when a test fixes the clock. */
+  today?: string
   /** Answer a request yourself, or return undefined to let it through. */
   intercept: (
     method: string, path: string, count: number,
@@ -139,7 +141,7 @@ export class FakeSupabase {
       if (!this.keepsMoney) return json({ code: 'PGRST202', message: 'Could not find the function' }, 404)
       // Someone else's bills are out of reach, so there are none to add.
       const person = body.for_user === caller || body.for_user === linked ? this.people.get(body.for_user) : undefined
-      return json(person ? addDueBills(person, body.today ?? singaporeDay()) : 0)
+      return json(person ? addDueBills(person, body.today ?? this.today ?? singaporeDay()) : 0)
     }
     if (!this.keepsMoney && MONEY.includes(name)) return json({ code: 'PGRST205', message: 'Could not find the table' }, 404)
     // As the row rules have it: your own rows, and what a helper may do with its owner's.
