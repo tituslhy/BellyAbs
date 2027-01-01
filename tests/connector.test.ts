@@ -103,27 +103,39 @@ test('without the right key there is no answer, and nothing is read or asked', a
 
 test('a key pasted with a line break still works', async () => {
   const { client } = await open(connector({ ...settings, BELLYABS_CONNECTOR_KEY: KEY + '\n' }))
-  assert.equal((await client.listTools()).tools.length, 14)
+  assert.equal((await client.listTools()).tools.length, 26)
 })
 
 test('the right key lists its tools', async () => {
   const { client } = await open()
   const { tools } = await client.listTools()
   assert.deepEqual(tools.map((t) => t.name).sort(), [
+    'add_card',
+    'add_regular_bill',
+    'delete_expense',
     'delete_feeling',
     'delete_meal',
+    'delete_regular_bill',
     'edit_nudge_lines',
+    'find_expenses',
     'find_feelings',
     'find_meals',
+    'get_money',
     'get_totals',
+    'list_cards',
     'list_favourites',
+    'list_regular_bills',
+    'log_expense',
     'log_feeling',
     'log_meal',
+    'remove_card',
     'send_nudge',
     'set_bao_line',
     'set_doctor_line',
+    'update_expense',
     'update_feeling',
     'update_meal',
+    'update_regular_bill',
   ])
   assert.match(tools.find((t) => t.name === 'set_bao_line')!.description!, /160 characters/)
 })
@@ -900,7 +912,7 @@ test('a meal is saved and found even if feelings can’t be read', async () => {
   assert.deepEqual([found.meals.length, found.feeling_now], [1, null])
   const added = (await call('get_totals')).body
   assert.deepEqual([added.meals, added.feeling_now], [1, null])
-  assert.match(logged.join('\n'), /feeling_now: error PGRST205/)
+  assert.match(logged.join('\n'), /feeling_now: missing PGRST205/)
 })
 
 test('a meal doesn’t wait long for feelings that never answer', async () => {

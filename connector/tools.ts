@@ -2,6 +2,8 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { type Entry, type Feeling, feelingTypes, shiftDate, summarise, visitDay } from '../src/diary'
 import { DiaryError, type Login } from './diary-login'
+import { paidLabel, type Bill, type Expense } from '../src/money'
+import { methodFor, paidByField, registerMoneyTools } from './money-tools'
 
 const PAGE = 500
 const MOST_MEALS = 100
@@ -12,15 +14,15 @@ const LONGEST_LINE = 160
 const NUTRIENTS = ['kcal', 'protein', 'carbs', 'fat', 'saturated_fat', 'fibre', 'sugar', 'sodium', 'cholesterol', 'caffeine'] as const
 
 /** Something Claude can put right. Its message is shown to Claude. */
-class Mistake extends Error {}
+export class Mistake extends Error {}
 
 // The app can't restore a backup that has the year 0000 in it.
-const date = z.iso.date().refine((day) => day >= '0001', 'Use a real year').describe('YYYY-MM-DD, in Singapore')
+export const date = z.iso.date().refine((day) => day >= '0001', 'Use a real year').describe('YYYY-MM-DD, in Singapore')
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM, 24-hour').describe('HH:MM, 24-hour, in Singapore')
 const id = z.string().min(1).max(200).describe('The meal’s ID, from another tool’s reply')
 
 /** A chat that was opened before a field existed sends its numbers as text. Other text is still refused. */
-const fromText = (value: unknown) => {
+export const fromText = (value: unknown) => {
   if (typeof value !== 'string') return value
   const text = value.trim()
   if (text === 'null') return null
@@ -47,6 +49,7 @@ const fields = {
   caffeine: amount('Milligrams in a full serving.'),
   source: z.string().trim().max(300).describe('Where the numbers come from, such as a menu or your own estimate'),
   note: z.string().trim().max(1500),
+  paid_by: paidByField,
 }
 type Fields = z.infer<z.ZodObject<typeof fields>>
 
@@ -64,6 +67,7 @@ const feelingFields = {
   mc_days: z.preprocess(fromText, z.number().int().min(0).max(365).nullable()).describe('Days of medical leave. Null if none or unknown.'),
   paid_sgd: amount('What the person paid for it in all, in Singapore dollars, after subsidies and claims. Only if they say. For a second bill, send the new total. Never part of food spending. 0 is a free visit.'),
   note: z.string().trim().max(1500),
+  paid_by: paidByField,
 }
 
 /** One line for Bao to say. */
@@ -100,15 +104,15 @@ function singapore(now: Date): { date: string; time: string } {
 }
 
 /** Hides what the request was called, and gives a repeat the same ID. */
-async function idFor(request: string): Promise<string> {
+export async function idFor(request: string): Promise<string> {
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(request)))
   return 'claude-' + Array.from(hash.slice(0, 16), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 const round = (value: number | null) => (value === null ? null : Math.round(value * 100) / 100)
-const tidy = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase()
+export const tidy = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase()
 
-function toMeal({ cents, ...entry }: Entry) {
+function toMeal({ cents, method, ...entry }: Entry) {
   const nutrition = Object.fromEntries(NUTRIENTS.map((n) => [n, entry[n] ?? null]))
   return {
     id: entry.id,
@@ -118,6 +122,7 @@ function toMeal({ cents, ...entry }: Entry) {
     time: entry.time,
     portion: entry.portion,
     paid_sgd: cents === null ? null : cents / 100,
+    ...(method && { paid_by: paidLabel(method) }),
     ...nutrition,
     source: entry.source,
     note: entry.note,
@@ -125,7 +130,11 @@ function toMeal({ cents, ...entry }: Entry) {
 }
 
 /** A feeling as Claude sees it. Those from before bills were tracked have none. */
-const toFeeling = ({ cents, ...feeling }: Feeling) => ({ ...feeling, paid_sgd: cents == null ? null : cents / 100 })
+const toFeeling = ({ cents, method, ...feeling }: Feeling) => ({
+  ...feeling,
+  paid_sgd: cents == null ? null : cents / 100,
+  ...(method && { paid_by: paidLabel(method) }),
+})
 
 /** Changes from Claude's fields to the app's. Only the fields given are included. */
 function toStored<T extends { paid_sgd?: number | null }>({ paid_sgd, ...rest }: T) {
@@ -155,6 +164,10 @@ type Moment = ReturnType<typeof singapore>
 
 /** What to do when a request may have been cut off halfway. */
 function retry(tool: string, started: Moment): string {
+  if (tool === 'log_expense' || tool === 'add_regular_bill')
+    return ` It’s safe to try ${tool} again with the same request_id. If you left out the date, send date ${started.date}.`
+  if (/^(update|delete)_expense$/.test(tool)) return ' The change may or may not have gone through. Check with find_expenses before trying again.'
+  if (/^(update|delete)_regular_bill$/.test(tool)) return ' The change may or may not have gone through. Check with list_regular_bills before trying again.'
   if (tool === 'log_meal')
     return ` It’s safe to try log_meal again with the same request_id. If you left out the date or time, send date ${started.date} and time ${started.time}, so that it stays when it was.`
   if (tool === 'log_feeling')
@@ -178,6 +191,8 @@ function explain(error: unknown, tool: string, started: Moment): string {
       'The diary can’t be reached right now. Tell the person, and offer to try again in a few minutes. There’s no need to investigate. If it lasts for hours, its free Supabase project may be paused, and they can wake it from the Supabase dashboard.' +
       retry(tool, started),
     refused: 'The diary refused this. Nothing was changed. Check the values.',
+    missing:
+      'The database isn’t set up for this yet, so nothing was read or saved. Money needs its database update applied. Tell the person it is unavailable, and never report it as zero or empty.',
     error: 'Something went wrong. Check the diary before trying again.',
   }[problem]
 }
@@ -188,8 +203,9 @@ const codeOf = (error: unknown) => (error instanceof DiaryError ? `${error.probl
 /** The earliest last day that still counts as news. */
 const newsSince = (today: string) => shiftDate(today, 1 - STILL_GOING)
 
-type Table = 'entries' | 'feelings'
-type Details<T extends Table> = T extends 'entries' ? Entry : Feeling
+type Tables = { entries: Entry; feelings: Feeling; expenses: Expense; regular_bills: Bill }
+type Table = keyof Tables
+type Details<T extends Table> = Tables[T]
 type Row<T extends Table = 'entries'> = { id: string; details: Details<T> }
 type Rows<T extends Table = 'entries'> = Row<T>[]
 type Dated<T extends Table> = Row<T> & { updated_at: string }
@@ -215,7 +231,7 @@ async function openDiary(diary: Login) {
           .from(table)
           .select('id,details')
           .eq('user_id', owner)
-          .gte(table === 'entries' ? 'day' : 'last_day', from)
+          .gte(table === 'feelings' ? 'last_day' : 'day', from)
           .lte('day', to)
           .order('id')
           .limit(PAGE)
@@ -228,6 +244,7 @@ async function openDiary(diary: Login) {
   }
   return {
     owner,
+    ask: diary.ask,
     between,
     find: async <T extends Table>(table: T, id: string) =>
       (
@@ -268,7 +285,19 @@ async function openDiary(diary: Login) {
     },
   }
 }
-type Diary = Awaited<ReturnType<typeof openDiary>> & { today: Moment }
+export type Diary = Awaited<ReturnType<typeof openDiary>> & { today: Moment }
+/** Wraps a tool's work with the diary opened and any problem explained. */
+export type Answer = <A>(
+  tool: string,
+  work: (args: A, diary: Diary) => Promise<unknown>,
+) => (args: A) => Promise<{ content: { type: 'text'; text: string }[]; isError?: boolean }>
+export type Correct = <T extends Table>(
+  diary: Diary,
+  table: T,
+  id: string,
+  change: (before: Details<T>) => Details<T>,
+  gone: () => Mistake,
+) => Promise<Details<T>>
 
 export function registerTools(server: McpServer, diary: Login, now: () => Date): void {
   /** Logs only the tool's name and a code. */
@@ -338,7 +367,8 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    answer('log_meal', async ({ request_id, allow_duplicate, date: day, time: at, ...given }, { find, between, add, dayTotals, feelingNow, today }) => {
+    answer('log_meal', async ({ request_id, allow_duplicate, date: day, time: at, paid_by, ...given }, opened) => {
+      const { find, between, add, dayTotals, feelingNow, today } = opened
       if (day && day !== today.date && !at) throw new Mistake('Give a time as well, because the date isn’t today.')
       if (!day && at && at > today.time) throw new Mistake('Give the date, because this meal may have been yesterday.')
       const meal = await idFor(request_id)
@@ -372,6 +402,8 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       // First, or trying again after a lost reply would look like a second helping.
       const earlier = await find('entries', meal)
       if (earlier) return reply('already_saved', earlier.details)
+      // After that check, so a repeat still works if the card has since been removed.
+      if (paid_by !== undefined) entry.method = await methodFor(paid_by, opened)
       if (!allow_duplicate) {
         const twin = (await between('entries', entry.date, entry.date)).find(
           (e) => e.time === entry.time && tidy(e.name) === tidy(entry.name),
@@ -419,8 +451,9 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       inputSchema: z.strictObject({ id, ...z.object({ ...fields, date, time }).partial().shape }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    answer('update_meal', async ({ id: meal, ...given }, diary) => {
+    answer('update_meal', async ({ id: meal, paid_by, ...given }, diary) => {
       const changes = toEntry(given)
+      if (paid_by !== undefined) changes.method = await methodFor(paid_by, diary)
       if (given.source === undefined && NUTRIENTS.some((n) => given[n] != null)) changes.source = 'Estimated by Claude'
       if (!Object.keys(changes).length) throw new Mistake('Give at least one field to change.')
       const after = await correct(diary, 'entries', meal, (before) => ({ ...before, ...changes }), noMeal)
@@ -486,7 +519,8 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    answer('log_feeling', async ({ request_id, allow_duplicate, date: day, time: at, ...given }, { find, between, add, today }) => {
+    answer('log_feeling', async ({ request_id, allow_duplicate, date: day, time: at, paid_by, ...given }, opened) => {
+      const { find, between, add, today } = opened
       if (!day && at && at > today.time) throw new Mistake('Give the date, because this may have started yesterday.')
       const bout = await idFor(request_id)
       const first = day ?? today.date
@@ -512,6 +546,7 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       )
       const earlier = await find('feelings', bout)
       if (earlier) return { status: 'already_saved', feeling: toFeeling(earlier.details) }
+      if (paid_by !== undefined) feeling.method = await methodFor(paid_by, opened)
       // Guessing that it is still there would fill the days since with something nobody said.
       if (feeling.type !== 'checkup' && first < today.date && given.over === undefined && given.last_day !== today.date)
         throw new Mistake('Is it still there? Nothing was saved. Send it again with over false if it is, or over true if it has gone, and last_day if they said when it ended. If you can’t tell, ask the person.')
@@ -548,8 +583,9 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    answer('update_feeling', async ({ id: bout, ...given }, diary) => {
+    answer('update_feeling', async ({ id: bout, paid_by, ...given }, diary) => {
       const changes: Partial<Feeling> = toStored(given)
+      if (paid_by !== undefined) changes.method = await methodFor(paid_by, diary)
       if (!Object.keys(changes).length) throw new Mistake('Give at least one field to change.')
       const change = (before: Feeling) => {
         const after = { ...before, ...changes }
@@ -629,7 +665,9 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
         db.from('favourites').select('id,details').eq('user_id', owner).order('id'),
       )
       const favourites = rows!.map(({ details }) => {
-        const { id: _, date: __, time: ___, ...usual } = toMeal(details)
+        // How a usual meal was paid last time says nothing about next time.
+        const { method: _m, ...meal } = details
+        const { id: _, date: __, time: ___, ...usual } = toMeal(meal)
         return usual
       })
       return { favourites }
@@ -716,4 +754,6 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       return { meal, lines: lines!.map(({ id: line, line: text }) => ({ id: line, text })) }
     }),
   )
+
+  registerMoneyTools(server, answer, correct)
 }
