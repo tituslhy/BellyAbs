@@ -1,6 +1,7 @@
 // Har Kow's sums, shared by the app and the Claude connector so they can't disagree. Food and medical bills are
 // read from the diary as it is now, never copied, so a changed meal changes the money too.
 import { shiftDate, visitDay, type Entry, type Feeling, type Payment } from './diary'
+import type { CardRates } from './rewards'
 
 /** In the order the person sees them. Food and medical bills come from the diary. The rest can be logged. */
 export const categories = {
@@ -44,7 +45,12 @@ export type Bill = Payment & {
  */
 export type Card = { id: string; name: string; removed?: boolean }
 
-export type Money = { expenses: Expense[]; bills: Bill[]; cards: Card[] }
+export type Money = {
+  expenses: Expense[]
+  bills: Bill[]
+  cards: Card[]
+  rates?: CardRates[] // what the cards give back. Left out when it couldn't be read.
+}
 
 // How something was paid: PayNow, cash, NETS, some credit card, or one of the person's own cards as `card:` and its ID.
 const PLAIN_METHODS: [method: string, label: string, said: RegExp][] = [
@@ -107,6 +113,9 @@ export type Spend = {
   time: string
   cents: number
   method: string | null
+  merchant?: string | null
+  currency?: string | null
+  online?: boolean | null
 }
 export type Books = { entries: Entry[]; feelings?: Feeling[]; money?: Money }
 
@@ -123,21 +132,30 @@ export function origin({ source, id }: Spend): 'diary' | 'claude' | 'bill' | nul
  */
 export function spends({ entries, feelings = [], money }: Books): Spend[] {
   const all: Spend[] = []
-  const add = (spend: Omit<Spend, 'cents' | 'method'> & { cents?: number | null; method?: string | null }) => {
-    if (spend.cents) all.push({ ...spend, cents: spend.cents, method: spend.method ?? null })
+  const add = (spend: Omit<Spend, 'cents' | 'method'> & { cents?: number | null; method?: string | null }, how: Payment) => {
+    if (!spend.cents) return
+    const { merchant, currency, online } = how
+    all.push({
+      ...spend, cents: spend.cents, method: how.method ?? null,
+      ...(merchant && { merchant }), ...(currency && { currency }), ...(online != null && { online }),
+    })
   }
-  for (const { id, name, date, time, cents, method } of entries)
-    add({ id, source: 'meal', name, category: 'food', date, time, cents, method })
+  for (const entry of entries) {
+    const { id, name, date, time, cents } = entry
+    add({ id, source: 'meal', name, category: 'food', date, time, cents }, entry)
+  }
   for (const feeling of feelings) {
     const visit = visitDay(feeling)
     // The money pages don't say what was wrong.
     add({
       id: feeling.id, source: 'feeling', name: visit ? 'Clinic visit' : 'Medical bill', category: 'medical',
-      date: visit ?? feeling.date, time: '', cents: feeling.cents, method: feeling.method,
-    })
+      date: visit ?? feeling.date, time: '', cents: feeling.cents,
+    }, feeling)
   }
-  for (const { id, name, category, date, cents, method } of money?.expenses ?? [])
-    add({ id, source: 'expense', name, category, date, time: '', cents, method })
+  for (const expense of money?.expenses ?? []) {
+    const { id, name, category, date, cents } = expense
+    add({ id, source: 'expense', name, category, date, time: '', cents }, expense)
+  }
   return all.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || a.id.localeCompare(b.id))
 }
 

@@ -4,7 +4,7 @@ import { feelingTypes, type Feeling } from './diary'
 import { typeNames } from './feelings'
 import { TypeMark } from './FeelingList'
 import { FormFooter, saveProblem } from './FormFooter'
-import { PaidBy } from './PaidBy'
+import { PaidBy, tidyPaid } from './PaidBy'
 import type { Card } from './money'
 import { dateLabel } from './summary'
 
@@ -60,7 +60,7 @@ export function FeelingForm({ initial, editing, today, cards, viewOnly, onSignIn
       if (!visit && !answer && !editing) return setError('Is it still there, or has it gone?')
       const last = { there: today, gone: lastDay || draft.date, same: initial.last_day }[answer ?? 'same']
       await onSave({
-        ...draft,
+        ...tidyPaid(draft),
         type: draft.type,
         name: draft.name.trim(),
         medicine: draft.medicine.trim(),
@@ -259,7 +259,7 @@ export function FeelingForm({ initial, editing, today, cards, viewOnly, onSignIn
               </span>
             </label>
             <p className="ef-hint">What you paid in all, after subsidies and claims. It stays out of your food spending.</p>
-            <PaidBy value={draft.method} cards={cards} onChange={(method) => setDraft({ ...draft, method })} />
+            <PaidBy value={draft} cards={cards} onChange={(paid) => setDraft({ ...draft, ...paid })} />
             <label>
               Anything else
               <textarea

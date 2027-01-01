@@ -4,7 +4,7 @@ import { unpaid, type Entry } from './diary'
 import type { Card } from './money'
 import { localMatch, parseDescription, searchMeal } from './estimate'
 import { FormFooter, saveProblem } from './FormFooter'
-import { PaidBy } from './PaidBy'
+import { PaidBy, tidyPaid } from './PaidBy'
 import { quickMeals, Source } from './summary'
 import './entry.css'
 
@@ -139,7 +139,7 @@ export function EntryForm({ initial, editing, favourites, cards, viewOnly, onSig
       } else {
         await onSave(
           {
-            ...draft,
+            ...tidyPaid(draft),
             name: draft.name.trim(),
             source: draft.source.trim(),
             note: draft.note.trim(),
@@ -288,7 +288,7 @@ export function EntryForm({ initial, editing, favourites, cards, viewOnly, onSig
             </span>
           </label>
         </div>
-        <PaidBy value={draft.method} cards={cards} onChange={(method) => setDraft({ ...draft, method })} />
+        <PaidBy value={draft} cards={cards} onChange={(paid) => setDraft({ ...draft, ...paid })} />
         <div className="ef-row">
           <label>
             Date

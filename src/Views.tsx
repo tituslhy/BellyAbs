@@ -264,6 +264,7 @@ function DiaryFiles({ diary, viewOnly, restore }: Pick<SettingsProps, 'diary' | 
       </a>
       {!feelings && <p>Your feelings couldn’t be loaded, so this file leaves them out.</p>}
       {!money && <p>Your money records couldn’t be loaded, so this file leaves them out.</p>}
+      {money && !money.rates && <p>Your card rates couldn’t be loaded, so this file leaves them out.</p>}
       <input
         hidden
         ref={picker}

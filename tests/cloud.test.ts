@@ -16,7 +16,7 @@ const cough = (id: string, more: Partial<Feeling> = {}): Feeling => ({
   id, name: 'Cough', type: 'cold', level: 'mild', date: '2028-07-10', time: null, last_day: '2028-07-12',
   over: false, medicine: '', doctor: null, mc_days: null, note: '', ...more,
 })
-const nothing = { entries: [], favourites: [], preferences: blank, lines: {}, feelings: [], doctorLines: {}, kowLines: {}, coachLines: {}, money: { expenses: [], bills: [], cards: [] } }
+const nothing = { entries: [], favourites: [], preferences: blank, lines: {}, feelings: [], doctorLines: {}, kowLines: {}, coachLines: {}, money: { expenses: [], bills: [], cards: [], rates: [] } }
 let server: FakeSupabase
 let cloud: Cloud
 let storage: ReturnType<typeof memoryStorage>
@@ -320,4 +320,31 @@ test('changing a bill leaves the months it already added as they were', async ()
   assert.equal(after.bills[0].added_through, before.bills[0].added_through)
   assert.ok(after.bills[0].added_through)
   assert.deepEqual(after.expenses.map((e) => e.cents), before.expenses.map(() => 90_000))
+})
+
+const versions = [{ from: '2020-01', asOf: '2020-01-01', kind: 'miles' as const, base: 1, rules: [] }]
+const rated = () => mine().card_rates.push({ id: 'blue', details: { id: 'blue', versions } })
+
+test('card rates come with the money, and without them the books still open', async () => {
+  rated()
+  await cloud.saveMileValue('blue', 0.02, 'person-a')
+  assert.deepEqual((await cloud.read()).money!.rates, [{ id: 'blue', versions, mileValue: 0.02 }])
+  // One that can't be used means none can be trusted.
+  mine().card_rates.push({ id: 'bad', details: { id: 'bad', versions: [] } })
+  const { money } = await cloud.read()
+  assert.ok(money)
+  assert.equal(money.rates, undefined)
+  server.keepsRates = false
+  assert.deepEqual((await cloud.read()).money!.expenses, [])
+  assert.equal((await cloud.read()).money!.rates, undefined)
+})
+
+test('restoring card rates keeps the ones already there, and says if it can’t keep them', async () => {
+  rated()
+  const money = { expenses: [], bills: [], cards: [], rates: [{ id: 'blue', versions: [{ ...versions[0], base: 2 }] }, { id: 'red', versions, mileValue: 0.01 }] }
+  await cloud.addMissing({ ...nothing, money }, 'person-a')
+  const after = (await cloud.read()).money!.rates!
+  assert.deepEqual(after.map((r) => [r.id, r.versions[0].base, r.mileValue]), [['blue', 1, undefined], ['red', 1, 0.01]])
+  server.keepsRates = false
+  assert.deepEqual((await cloud.addMissing({ ...nothing, money }, 'person-a')).skipped, ['your card rates'])
 })

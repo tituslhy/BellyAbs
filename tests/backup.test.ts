@@ -27,7 +27,7 @@ const dentist: Feeling = {
   medicine: '', doctor: null, mc_days: null, cents: 0, note: '',
 }
 const diary: Diary = { entries: [drink, meal], favourites: [drink], preferences, feelings: [dentist, migraine] }
-const noMoney = { expenses: [], bills: [], cards: [] }
+const noMoney = { expenses: [], bills: [], cards: [], rates: [] }
 let server: FakeSupabase
 let storage: ReturnType<typeof memoryStorage>
 
@@ -53,7 +53,7 @@ test('a download keeps unknown values, a free drink and a leap birthday', async 
   }))
   const download = html.match(/href="data:application\/json[^,]*,([^"]+)"/)
   assert.ok(download)
-  assert.deepEqual(parseBackup(decodeURIComponent(download[1])), { ...diary, money: { expenses: [], bills: [], cards: [] } })
+  assert.deepEqual(parseBackup(decodeURIComponent(download[1])), { ...diary, money: { expenses: [], bills: [], cards: [], rates: [] } })
 })
 
 test('only diary fields survive, even inside meals, favourites and preferences', () => {

@@ -922,6 +922,48 @@ try {
   await page.getByRole('dialog').waitFor({ state: 'detached' })
   await page.locator('.kow-row').filter({ hasText: 'Day 1' }).getByText('S$30', { exact: true }).waitFor()
   await layouts('money')
+
+  // What the cards give back, worked out from made-up rules, and which to use next.
+  await button('Home').click()
+  await button('You').click()
+  await input('Card nickname').fill('Sky card')
+  await button('Add card').click()
+  await button('Rename Sky card').waitFor()
+  const books = rin
+  const rate = (name, version) => {
+    const { id } = books.cards.find((row) => row.details.name === name)
+    books.card_rates.push({ id, mile_value: null, details: { id, versions: [{ from: '2026-01', asOf: '2026-12-01', ...version }] } })
+  }
+  rate('Blue card', {
+    kind: 'cashback', base: 0.5, minSpendCents: 50_000, caps: { Delivery: 2000 },
+    rules: [{ name: 'Example Eats orders', match: { merchants: ['Example Eats'] }, earn: [{ rate: 0.5 }, { rate: 8, cap: 'Delivery', needsMin: true }], for: ['delivery'] }],
+  })
+  rate('Sky card', { kind: 'miles', base: 1.3, fxFee: 3, rules: [{ name: 'Overseas', match: { currencies: ['FOREIGN'] }, earn: [{ rate: 2 }] }] })
+  await page.reload()
+  await page.locator('.hub').waitFor()
+  await page.locator('.hub-door.money').click()
+  await visible('S$120.40 of the S$500 minimum · S$379.60 to go')
+  await button('add one by hand').click()
+  await input('What was it?').fill('Dinner delivered')
+  await input('Amount').fill('42.80')
+  await button('Fun').click()
+  assert.equal(await input('Where (optional)').count(), 0) // asked only of a card
+  await button('Blue card').click()
+  await input('Where (optional)').fill(' Example Eats ')
+  await button('Online').click()
+  await layouts('picker-shop')
+  await button('Save entry').click()
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  const saved = books.expenses.find((row) => row.details.name === 'Dinner delivered').details
+  assert.deepEqual([saved.merchant, saved.online], ['Example Eats', true])
+  await button('Food delivery').click()
+  await visible('Better at these:')
+  await visible('Only for: Example Eats orders')
+  await input('Value of a mile on Sky card').fill('0.02')
+  await button('Save').click()
+  await page.getByRole('button', { name: 'Save', exact: true }).waitFor({ state: 'detached' })
+  assert.equal(books.card_rates.find((row) => row.mile_value != null).mile_value, 0.02)
+  await layouts('rewards')
   await page.locator('.kow-month').click()
   await visible('How you paid')
   await visible('Blue card')

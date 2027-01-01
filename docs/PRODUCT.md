@@ -60,13 +60,23 @@ Har Kow’s page shows this month so far, last week’s three biggest (with the 
 - **Nothing is entered twice.** Food is read from the meals and medical bills from check-ins, as they are now. Changing or deleting one in the app or through Claude changes the money too. Neither is ever stored as a separate expense. A medical bill counts on the day of the visit, or the start if there was none. The money pages don’t say what was wrong.
 - **Categories:** Food & drinks, Home & bills, Family & kids, Transport, Groceries, Shopping, Medical bills and Fun. They are listed in one place, `src/money.ts`. Food and medical bills can’t be picked by hand.
 - **How it was paid:** PayNow, cash, NETS or a credit card, on meals, medical bills, other spending and regular bills. It is optional, and unknown stays unknown. The person can save card nicknames under You, never numbers. Renaming a card keeps what it paid for, and a removed one still names the past. A repeated meal or favourite doesn’t assume it was paid the same way.
-- **Room for rewards later:** any spend can also keep the merchant, the original currency if it wasn’t Singapore dollars and whether it was paid online. Amounts stay what was charged in Singapore dollars. Claude passes these when told and never guesses. The app has no fields for them yet.
+- **Where it was paid:** any spend can also keep the shop, whether it was paid online and the original currency if it wasn’t Singapore dollars. Amounts stay what was charged in Singapore dollars. The app asks for the shop and online or in person once a card is picked, both optional, and unknown stays unknown. Claude passes these when told and never guesses. The app has no currency field yet.
 - **Regular bills** are set up once and add themselves each month, on their day or the month’s last. Each month is added once, and a deleted month stays deleted. A new bill starts this month unless its day has passed. Logging by hand what a bill covers, or setting up a bill for what is already logged, gets a warning first. Restoring a file brings a bill back from the current month, so months since the file was made are never written as paid.
 - **Shared bills** that aren’t meals are logged as the person’s share. Meals keep the food rule: record what was actually paid.
 - **Har Kow** is cheeky and never scolding, says only what the books support and keeps to **Keep Bao quiet** and birthdays. He compares months only when the later one is over, something was logged in it and something was logged in the first week of the earlier one. Meals and regular bills don’t count as logging.
 - A meal with no price makes a total a minimum, and the page says so. If the books can’t be read, it says they are unavailable, never S$0.
 
 For example, July has a S$8 lunch, a S$45 clinic visit and S$1,000 rent: the month is S$1,053, of which food is S$8. Correct the lunch to S$9.50 and the month becomes S$1,054.50 with nothing else to change.
+
+### Get more out of the cards
+
+Har Kow estimates the cashback or miles each card gave in a month, how far it is from a minimum spend and how much of each bonus cap is used, and answers **Which card next?** for a kind of spend: eating out, food delivery, groceries, online shopping, rides, bus and MRT, petrol, overseas or anything else.
+
+- **Every figure is an estimate** from what was logged, shown with the date the rates were checked. Banks go by how a shop is registered with them and by the day a purchase posts. Spending with an unnamed card, or with no way of paying noted, counts for no card, and the page says how much.
+- **Rules live in the diary, not the code.** Each card’s rates, caps, minimums and exclusions are saved to the person’s own diary through Claude, with a month they start from, so a bank’s change doesn’t rewrite earlier months. Claude saves only rules the person gave or that were checked on the bank’s current terms. The app has one general way of reading them, and the repository holds made-up cards only.
+- **Miles against cashback:** a mile counts as S$0.015 until the person changes it, per card, and the value used is shown. A foreign transaction fee comes off what a card is worth overseas.
+- **No pushing to spend.** A card that earns more only after its minimum shows both figures and what is still needed. Har Kow’s tip says a cap is full or a minimum is reached, follows **Keep Bao quiet** and birthdays, and never asks anyone to spend more.
+- If the rates can’t be read, rewards say they are unavailable and the money pages carry on.
 
 ### See the numbers and the patterns
 
@@ -99,12 +109,12 @@ For example, with a birthday of **14 July**, a drink logged that day still contr
 
 ## Boundaries
 
-Keep the diary online behind the person's login, including spending. Without an internet connection, the person can view the diary, and logging waits until they are back online. Make it clear what leaves the device for AI processing and share only the context needed for the request. Include physical check-ins, medical bills, expenses, regular bills and card nicknames in the private diary download and restore, and in the offline view. Leave them out of online meal estimates and notifications. Meal costs come from entries. The app should work independently of bank connections and Apple Health.
+Keep the diary online behind the person's login, including spending. Without an internet connection, the person can view the diary, and logging waits until they are back online. Make it clear what leaves the device for AI processing and share only the context needed for the request. Include physical check-ins, medical bills, expenses, regular bills and card nicknames and card rates in the private diary download and restore, and in the offline view. Leave them out of online meal estimates and notifications. Meal costs come from entries. The app should work independently of bank connections and Apple Health.
 
 Mood, sleep, stress and energy check-ins, weight logging and body fat measurements are outside the first release. Fat loss is a personal goal. Meal records alone cannot establish a change in body fat.
 
 ## Open decisions
 
-- Card rewards: estimated cashback and miles for each card, and which card to use next. This comes after the money pages. No rates or rewards are worked out yet.
+- A way to note the original currency in the app, for cards that pay differently on foreign spending. Claude can already record it.
 - Which nutrition sources cover local portions and caffeine well enough for everyday use?
 - When should Bao speak up, and how much control should the person have over timing? Reminders to log a meal are settled in [the note on Claude and Bao](design/claude-and-bao.md).

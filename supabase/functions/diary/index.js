@@ -21,20 +21,20 @@ var WAITS = [300, 1e3];
 var temporary = (status = 0) => !status || status >= 500 || status === 429 || status === 402;
 function reason(status = 0, message = "") {
   if (status) return String(status);
-  const words = message.replace(/https?:\/\/[^\s)]+/g, "");
+  const words2 = message.replace(/https?:\/\/[^\s)]+/g, "");
   const known = [/dns|refused|reset|closed|certificate|tls|timed out|timeout|abort|limit/i, /connect|json/i];
-  return known.map((word) => word.exec(words)?.[0].toLowerCase()).find(Boolean) ?? "unknown";
+  return known.map((word) => word.exec(words2)?.[0].toLowerCase()).find(Boolean) ?? "unknown";
 }
 async function stranger(reply) {
   const type = reply.headers.get("Content-Type")?.split(";")[0] ?? "";
   if (type.includes("json")) return "";
   const title = /<title>([^<]{1,60})/i.exec(await reply.clone().text())?.[1] ?? "";
-  const words = [reply.status, reply.headers.get("cf-mitigated") ?? "", type, title.replace(/[^a-z ]/gi, " ")];
-  return words.join(" ").replace(/\s+/g, " ").trim();
+  const words2 = [reply.status, reply.headers.get("cf-mitigated") ?? "", type, title.replace(/[^a-z ]/gi, " ")];
+  return words2.join(" ").replace(/\s+/g, " ").trim();
 }
 var repeatable = (input, init) => (init?.method ?? "GET") === "GET" || /\/auth\/v1\/token|\/rest\/v1\/diary_keys/.test(input instanceof Request ? input.url : input.toString());
-var hash = async (text) => {
-  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+var hash = async (text2) => {
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text2)));
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 function check({ data, error, status }) {
@@ -70,9 +70,9 @@ function createLogin({ url, publicKey, email, password, key }, send) {
   );
   return {
     ask: async (work) => check(await work(await keyed)),
-    async nudge(words) {
+    async nudge(words2) {
       const headers = { "Content-Type": "application/json", "x-bellyabs-key": await diaryKey };
-      const reply = await inTime(`${url}/functions/v1/reminders`, { method: "POST", headers, body: JSON.stringify({ text: words }) }).catch(
+      const reply = await inTime(`${url}/functions/v1/reminders`, { method: "POST", headers, body: JSON.stringify({ text: words2 }) }).catch(
         (error) => {
           throw new DiaryError("offline", `nudge ${reason(0, String(error))}`);
         }
@@ -111,7 +111,7 @@ function createLogin({ url, publicKey, email, password, key }, send) {
 }
 
 // connector/tools.ts
-import { z as z2 } from "npm:zod@4.6.7";
+import { z as z3 } from "npm:zod@4.6.7";
 
 // src/diary.ts
 function unpaid({ method: _, merchant: __, currency: ___, online: ____, ...record }) {
@@ -181,9 +181,9 @@ var PLAIN_METHODS = [
   ["nets", "NETS", /^nets$/i],
   ["card", "Credit card", /^(credit )?card$/i]
 ];
-function plainMethod(text) {
-  const said = text.trim().replace(/\s+/g, " ");
-  return PLAIN_METHODS.find(([, , words]) => words.test(said))?.[0] ?? null;
+function plainMethod(text2) {
+  const said = text2.trim().replace(/\s+/g, " ");
+  return PLAIN_METHODS.find(([, , words2]) => words2.test(said))?.[0] ?? null;
 }
 var LONGEST_CARD = 40;
 var LONGEST_MERCHANT = 100;
@@ -192,18 +192,19 @@ function paidLabel(method, cards = []) {
   if (plain) return plain[1];
   return cards.find((card) => "card:" + card.id === method)?.name ?? "Credit card";
 }
-function cardName(text) {
-  const name = text.trim().replace(/\s+/g, " ");
+function cardName(text2) {
+  const name = text2.trim().replace(/\s+/g, " ");
   if (!name || name.length > LONGEST_CARD || name.replace(/\D/g, "").length >= 4) return null;
   return plainMethod(name) ? null : name;
 }
 var sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 var PRICE = new Intl.NumberFormat("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 var WHOLE = new Intl.NumberFormat("en-SG", { maximumFractionDigits: 0 });
+var dollars = (cents) => "S$" + (cents % 100 ? PRICE : WHOLE).format(cents / 100);
 var monthOf = (day) => day.slice(0, 7);
 function shiftMonth(month, months) {
-  const [year, number] = month.split("-").map(Number);
-  const index = year * 12 + number - 1 + months;
+  const [year, number2] = month.split("-").map(Number);
+  const index = year * 12 + number2 - 1 + months;
   return `${Math.floor(index / 12)}-${String(index % 12 + 1).padStart(2, "0")}`;
 }
 var monthStart = (month) => month + "-01";
@@ -216,11 +217,22 @@ function firstMonth(day, today) {
 }
 function spends({ entries, feelings = [], money }) {
   const all = [];
-  const add = (spend) => {
-    if (spend.cents) all.push({ ...spend, cents: spend.cents, method: spend.method ?? null });
+  const add = (spend, how) => {
+    if (!spend.cents) return;
+    const { merchant, currency, online } = how;
+    all.push({
+      ...spend,
+      cents: spend.cents,
+      method: how.method ?? null,
+      ...merchant && { merchant },
+      ...currency && { currency },
+      ...online != null && { online }
+    });
   };
-  for (const { id: id2, name, date: date2, time: time2, cents, method } of entries)
-    add({ id: id2, source: "meal", name, category: "food", date: date2, time: time2, cents, method });
+  for (const entry of entries) {
+    const { id: id2, name, date: date2, time: time2, cents } = entry;
+    add({ id: id2, source: "meal", name, category: "food", date: date2, time: time2, cents }, entry);
+  }
   for (const feeling of feelings) {
     const visit = visitDay(feeling);
     add({
@@ -230,12 +242,13 @@ function spends({ entries, feelings = [], money }) {
       category: "medical",
       date: visit ?? feeling.date,
       time: "",
-      cents: feeling.cents,
-      method: feeling.method
-    });
+      cents: feeling.cents
+    }, feeling);
   }
-  for (const { id: id2, name, category, date: date2, cents, method } of money?.expenses ?? [])
-    add({ id: id2, source: "expense", name, category, date: date2, time: "", cents, method });
+  for (const expense of money?.expenses ?? []) {
+    const { id: id2, name, category, date: date2, cents } = expense;
+    add({ id: id2, source: "expense", name, category, date: date2, time: "", cents }, expense);
+  }
   return all.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || a.id.localeCompare(b.id));
 }
 function tally(books, from, to) {
@@ -301,11 +314,11 @@ var inUse = (cards) => cards.filter((card) => !card.removed);
 var named = (cards) => inUse(cards).map((card) => card.name).sort((a, b) => a.localeCompare(b));
 async function methodFor(paidBy, diary) {
   if (paidBy === null || paidBy === "null") return null;
-  const text = paidBy.trim().replace(/\s+/g, " ");
-  const plain = plainMethod(text);
+  const text2 = paidBy.trim().replace(/\s+/g, " ");
+  const plain = plainMethod(text2);
   if (plain) return plain;
   const cards = await cardsOf(diary);
-  const card = inUse(cards).find((c) => sameName(c.name, text));
+  const card = inUse(cards).find((c) => sameName(c.name, text2));
   if (card) return "card:" + card.id;
   const theirs = named(cards).join(", ");
   const known = theirs ? `Their cards: ${theirs}.` : "No cards are saved yet.";
@@ -331,6 +344,7 @@ function weekPeriod(books, expenses, start, today) {
   const previous = fair ? tally(books, since, shiftDate(since, 6)) : null;
   return { picture, before: previous?.total ? previous : null };
 }
+var addDue = async ({ owner, ask, today }) => await ask((db) => db.rpc("add_due_bills", { for_user: owner, today: today.date })) ?? 0;
 function registerMoneyTools(server, answer, correct) {
   const name = z.string().trim().min(1).max(200);
   const meanings = expenseCategories.map((id2) => id2 + " is " + categories[id2]).join(", ");
@@ -348,7 +362,6 @@ function registerMoneyTools(server, answer, correct) {
   const writes = { readOnlyHint: false, openWorldHint: false };
   const reads = { readOnlyHint: true, openWorldHint: false };
   const cents = (paid) => Math.round(paid * 100);
-  const addDue = async ({ owner, ask, today }) => await ask((db) => db.rpc("add_due_bills", { for_user: owner, today: today.date })) ?? 0;
   const billsOf = async ({ owner, ask }) => (await ask(
     (db) => db.from("regular_bills").select("details,added_through").eq("user_id", owner).order("id")
   )).map(({ details, added_through }) => ({ ...details, added_through }));
@@ -630,14 +643,14 @@ function registerMoneyTools(server, answer, correct) {
     answer("list_cards", async (_, diary) => ({ cards: named(await cardsOf(diary)) }))
   );
   const nickname = z.string().max(200).describe(`A nickname of up to ${LONGEST_CARD} characters. Never a card number or any part of one.`);
-  const tidied = (text) => {
-    const card = cardName(text);
-    if (plainMethod(text)) throw new Mistake("Nothing was saved. That is already a way to pay, so pass it as paid_by. A card needs a nickname of its own.");
+  const tidied = (text2) => {
+    const card = cardName(text2);
+    if (plainMethod(text2)) throw new Mistake("Nothing was saved. That is already a way to pay, so pass it as paid_by. A card needs a nickname of its own.");
     if (!card) throw new Mistake(`Nothing was saved. Use a short nickname of up to ${LONGEST_CARD} characters with no card number in it.`);
     return card;
   };
-  const findCard = (cards, text) => {
-    const card = inUse(cards).find((c) => sameName(c.name, text));
+  const findCard = (cards, text2) => {
+    const card = inUse(cards).find((c) => sameName(c.name, text2));
     if (!card) throw new Mistake("No card is called that. Use list_cards to look.");
     return card;
   };
@@ -652,8 +665,8 @@ function registerMoneyTools(server, answer, correct) {
       inputSchema: z.strictObject({ name: nickname }),
       annotations: { ...writes, destructiveHint: false, idempotentHint: true }
     },
-    answer("add_card", async ({ name: text }, diary) => {
-      const name2 = tidied(text);
+    answer("add_card", async ({ name: text2 }, diary) => {
+      const name2 = tidied(text2);
       const cards = await cardsOf(diary);
       const same2 = cards.find((c) => sameName(c.name, name2));
       if (!same2 || same2.removed) await saveCard(diary, { id: same2?.id ?? crypto.randomUUID(), name: name2 });
@@ -668,12 +681,12 @@ function registerMoneyTools(server, answer, correct) {
       inputSchema: z.strictObject({ name: nickname.describe("Its name now"), new_name: nickname }),
       annotations: { ...writes, destructiveHint: true, idempotentHint: true }
     },
-    answer("rename_card", async ({ name: text, new_name }, diary) => {
+    answer("rename_card", async ({ name: text2, new_name }, diary) => {
       const name2 = tidied(new_name);
       const cards = await cardsOf(diary);
       const done = inUse(cards).some((c) => c.name === name2);
-      if (!done || inUse(cards).some((c) => sameName(c.name, text))) {
-        const card = findCard(cards, text);
+      if (!done || inUse(cards).some((c) => sameName(c.name, text2))) {
+        const card = findCard(cards, text2);
         if (cards.some((c) => c.id !== card.id && sameName(c.name, name2)))
           throw new Mistake("Nothing was changed. That name is taken by another card, or by one that was removed.");
         await saveCard(diary, { ...card, name: name2 });
@@ -689,12 +702,562 @@ function registerMoneyTools(server, answer, correct) {
       inputSchema: z.strictObject({ name: nickname }),
       annotations: { ...writes, destructiveHint: true, idempotentHint: true }
     },
-    answer("remove_card", async ({ name: text }, diary) => {
-      await saveCard(diary, { ...findCard(await cardsOf(diary), text), removed: true });
+    answer("remove_card", async ({ name: text2 }, diary) => {
+      await saveCard(diary, { ...findCard(await cardsOf(diary), text2), removed: true });
       return { cards: named(await cardsOf(diary)) };
     })
   );
 }
+
+// connector/rewards-tools.ts
+import { z as z2 } from "npm:zod@4.6.7";
+
+// src/rewards.ts
+var spendKinds = {
+  dining: "Eating out",
+  delivery: "Food delivery",
+  groceries: "Groceries",
+  online: "Online shopping",
+  rides: "Rides",
+  transit: "Bus & MRT",
+  petrol: "Petrol",
+  overseas: "Overseas",
+  other: "Anything else"
+};
+var MILE_VALUE = 0.015;
+var MOST_VERSIONS = 24;
+var MOST_TEXT = 1e5;
+var isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+function only(value, keys, what) {
+  if (!isObject(value)) throw new Error(`${what} must be an object.`);
+  const other = Object.keys(value).find((key) => !keys.includes(key));
+  if (other !== void 0) throw new Error(`${what} can't have “${other}”. It takes ${keys.join(", ")}.`);
+  return value;
+}
+var text = (value, most, what) => {
+  if (typeof value !== "string" || !value.trim() || value.length > most) throw new Error(`${what} needs up to ${most} characters of text.`);
+  return value.trim();
+};
+var number = (value, least, most, what) => {
+  if (typeof value !== "number" || !(value >= least && value <= most)) throw new Error(`${what} must be a number from ${least} to ${most}.`);
+  return value;
+};
+var whole = (value, what) => {
+  if (!Number.isInteger(number(value, 1, 1e12, what))) throw new Error(`${what} must be a whole number.`);
+  return value;
+};
+function list(value, most, what, read2) {
+  if (!Array.isArray(value) || value.length > most) throw new Error(`${what} must be a list of up to ${most}.`);
+  return value.map((item) => read2(item));
+}
+function oneOf(value, known, what) {
+  const found = known.find((item) => item === value);
+  if (!found) throw new Error(`${what} must be one of ${known.join(", ")}.`);
+  return found;
+}
+var merchants = (value, what) => list(value, 60, what, (item) => text(item, 60, "Each shop in " + what));
+function rateOf(value, what) {
+  const rate = number(value, 0, 100, what);
+  if (Math.abs(rate * 100 - Math.round(rate * 100)) > 1e-6) throw new Error(`${what} can have two decimals at most.`);
+  return rate;
+}
+var categoryList = (value, what) => list(value, 12, what, (item) => oneOf(item, Object.keys(categories), "A category"));
+function readMatch(value, what) {
+  const match = only(value, ["merchants", "except", "categories", "online", "currencies", "minCents"], what);
+  if (match.online !== void 0 && typeof match.online !== "boolean") throw new Error(`${what} online must be true or false.`);
+  for (const key of ["merchants", "categories", "currencies"]) {
+    const given = match[key];
+    if (Array.isArray(given) && !given.length) throw new Error(`${what} ${key} is empty, so nothing would fit. Leave it out.`);
+  }
+  const read2 = {
+    ...match.merchants !== void 0 && { merchants: merchants(match.merchants, "merchants") },
+    ...match.except !== void 0 && { except: merchants(match.except, "except") },
+    ...match.categories !== void 0 && { categories: categoryList(match.categories, "categories") },
+    ...match.online !== void 0 && { online: match.online },
+    ...match.currencies !== void 0 && {
+      currencies: list(match.currencies, 20, "currencies", (code) => {
+        if (typeof code !== "string" || !/^([A-Z]{3}|FOREIGN)$/.test(code)) throw new Error("A currency is three capitals, or FOREIGN.");
+        return code;
+      })
+    },
+    ...match.minCents !== void 0 && { minCents: whole(match.minCents, "minCents") }
+  };
+  if (!read2.merchants?.length && !read2.categories?.length && !read2.currencies?.length && read2.online === void 0)
+    throw new Error(`${what} must say what it fits. Use base for everything else.`);
+  return read2;
+}
+function readVersion(value) {
+  const v = only(value, ["from", "asOf", "kind", "base", "rules", "minSpendCents", "caps", "exclude", "rounding", "fxFee", "notes"], "The rates");
+  const from = text(v.from, 7, "from");
+  if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(from)) throw new Error("from must be a month, YYYY-MM.");
+  const asOf = text(v.asOf, 10, "asOf");
+  const checked = /^\d{4}-\d{2}-\d{2}$/.test(asOf) ? /* @__PURE__ */ new Date(asOf + "T00:00:00Z") : void 0;
+  if (!checked || Number.isNaN(checked.getTime()) || !checked.toISOString().startsWith(asOf)) throw new Error("asOf must be a real date, YYYY-MM-DD.");
+  const caps = v.caps === void 0 ? void 0 : Object.fromEntries(
+    Object.entries(only(v.caps, Object.keys(v.caps), "caps")).map(([name, most]) => [text(name, 60, "A cap name"), whole(most, "A cap")])
+  );
+  const minSpendCents = v.minSpendCents === void 0 ? void 0 : whole(v.minSpendCents, "minSpendCents");
+  const rules = list(v.rules, 40, "rules", (item) => {
+    const rule = only(item, ["name", "match", "earn", "for"], "A rule");
+    const name = text(rule.name, 60, "A rule name");
+    const earn = list(rule.earn, 4, `${name} earn`, (part) => {
+      const { rate, cap, needsMin } = only(part, ["rate", "cap", "needsMin"], `${name} earn`);
+      if (cap !== void 0 && !(typeof cap === "string" && caps && Object.hasOwn(caps, cap)))
+        throw new Error(`${name} uses a cap that caps doesn't list.`);
+      if (needsMin !== void 0 && typeof needsMin !== "boolean") throw new Error(`${name} needsMin must be true or false.`);
+      if (needsMin && !minSpendCents) throw new Error(`${name} needs a minimum, so give minSpendCents.`);
+      return { rate: rateOf(rate, "A rate"), ...cap !== void 0 && { cap }, ...needsMin === true && { needsMin } };
+    });
+    return {
+      name,
+      match: readMatch(rule.match, `${name} match`),
+      earn,
+      ...rule.for !== void 0 && { for: list(rule.for, 9, "for", (kind) => oneOf(kind, Object.keys(spendKinds), "for")) }
+    };
+  });
+  const exclude = v.exclude === void 0 ? void 0 : only(v.exclude, ["merchants", "categories"], "exclude");
+  const rounding = v.rounding === void 0 ? void 0 : only(v.rounding, ["spend", "earn"], "rounding");
+  return {
+    from,
+    asOf,
+    kind: oneOf(v.kind, ["cashback", "miles"], "kind"),
+    base: rateOf(v.base, "base"),
+    rules,
+    ...minSpendCents !== void 0 && { minSpendCents },
+    ...caps && { caps },
+    ...exclude && {
+      exclude: {
+        ...exclude.merchants !== void 0 && { merchants: merchants(exclude.merchants, "exclude.merchants") },
+        ...exclude.categories !== void 0 && { categories: categoryList(exclude.categories, "exclude.categories") }
+      }
+    },
+    ...rounding && {
+      rounding: {
+        ...rounding.spend !== void 0 && { spend: oneOf(rounding.spend, ["nearest", "down"], "rounding.spend") },
+        ...rounding.earn !== void 0 && { earn: oneOf(rounding.earn, ["nearest", "down"], "rounding.earn") }
+      }
+    },
+    ...v.fxFee !== void 0 && { fxFee: number(v.fxFee, 0, 10, "fxFee") },
+    ...v.notes !== void 0 && { notes: text(v.notes, 2e3, "notes") }
+  };
+}
+var readMileValue = (value) => number(value, 0, 1, "The value of a mile, in S$,");
+function readCardRates(value) {
+  const { id: id2, versions, mileValue } = only(value, ["id", "versions", "mileValue"], "A card’s rates");
+  if (typeof id2 !== "string" || !/^[\w-]{1,80}$/.test(id2)) throw new Error("A card’s rates need the card’s ID.");
+  const read2 = list(versions, MOST_VERSIONS, "versions", readVersion).sort((a, b) => a.from.localeCompare(b.from));
+  if (!read2.length || new Set(read2.map((v) => v.from)).size !== read2.length) throw new Error("Each version needs its own month.");
+  return { id: id2, versions: read2, ...mileValue != null && { mileValue: readMileValue(mileValue) } };
+}
+function withVersion(rates, id2, version) {
+  const versions = [...(rates?.versions ?? []).filter((v) => v.from !== version.from), version];
+  versions.sort((a, b) => a.from.localeCompare(b.from));
+  const kept = versions.slice(-MOST_VERSIONS);
+  while (kept.length > 1 && JSON.stringify(kept).length > MOST_TEXT) kept.shift();
+  if (JSON.stringify(kept).length > MOST_TEXT) throw new Error("These rules are too long to save. Use shorter lists and notes.");
+  return { ...rates, id: id2, versions: kept };
+}
+var versionFor = ({ versions }, month) => versions.filter((v) => v.from <= month).at(-1) ?? versions[0];
+var words = (value) => ` ${value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+var mentions = (value, shops = []) => {
+  if (!value) return false;
+  const said = words(value);
+  return shops.some((shop) => words(shop).trim() !== "" && said.includes(words(shop)));
+};
+var nameOf = (p) => p.category === "food" ? "" : p.name;
+var shopOf = (p) => p.merchant || nameOf(p);
+var excluded = (p, { exclude }) => !!exclude && (!!(p.category && exclude.categories?.includes(p.category)) || mentions(p.merchant, exclude.merchants) || mentions(nameOf(p), exclude.merchants));
+function fits(p, { merchants: shops, except, categories: kinds, online, currencies, minCents }) {
+  if (shops && !mentions(shopOf(p), shops)) return false;
+  if (except && mentions(shopOf(p), except)) return false;
+  if (kinds && !(p.category && kinds.includes(p.category))) return false;
+  if (online !== void 0 && (p.online ?? false) !== online) return false;
+  if (currencies && !(p.currency && (currencies.includes(p.currency) || currencies.includes("FOREIGN")))) return false;
+  return minCents === void 0 || p.cents >= minCents;
+}
+var ruleFor = (p, version) => version.rules.find((rule) => fits(p, rule.match));
+function earns(cents, rate, { rounding }) {
+  const spend = rounding?.spend === "nearest" ? Math.floor((cents + 50) / 100) * 100 : rounding?.spend === "down" ? Math.floor(cents / 100) * 100 : cents;
+  const raw = spend * Math.round(rate * 100);
+  return Math.floor((raw + (rounding?.earn === "down" ? 0 : 5e3)) / 1e4);
+}
+var partsFor = (p, version) => excluded(p, version) ? [] : ruleFor(p, version)?.earn ?? [{ rate: version.base }];
+var pot = () => ({ free: 0, capped: /* @__PURE__ */ new Map() });
+function put(into, { cap }, amount2) {
+  if (cap === void 0) into.free += amount2;
+  else into.capped.set(cap, (into.capped.get(cap) ?? 0) + amount2);
+}
+var within = ({ caps }, cap, amount2) => Math.min(amount2, caps?.[cap] ?? amount2);
+var totalOf = (version, { free, capped }) => [...capped].reduce((sum, [cap, amount2]) => sum + within(version, cap, amount2), free);
+function cardMonth(card, rates, month, paid, over, unpriced) {
+  const version = versionFor(rates, month);
+  const eligible = paid.filter((s) => !excluded(s, version));
+  const spentCents = eligible.reduce((sum, s) => sum + s.cents, 0);
+  const needed = version.minSpendCents;
+  const met = needed === void 0 || spentCents >= needed;
+  const sure = pot();
+  const reach = pot();
+  for (const spend of eligible) {
+    for (const part of partsFor(spend, version)) {
+      const amount2 = earns(spend.cents, part.rate, version);
+      put(reach, part, amount2);
+      if (met || !part.needsMin) put(sure, part, amount2);
+    }
+  }
+  const shopsMatter = version.rules.some((rule) => rule.match.merchants);
+  return {
+    card,
+    month,
+    kind: version.kind,
+    asOf: version.asOf,
+    mileValue: rates.mileValue ?? MILE_VALUE,
+    count: eligible.length,
+    spentCents,
+    left: {
+      count: paid.length - eligible.length,
+      cents: paid.reduce((sum, s) => sum + s.cents, 0) - spentCents
+    },
+    sure: totalOf(version, sure),
+    reach: totalOf(version, over ? sure : reach),
+    min: needed === void 0 ? null : { needed, met },
+    caps: Object.entries(version.caps ?? {}).map(([name, most]) => {
+      const used = within(version, name, sure.capped.get(name) ?? 0);
+      return { name, most, used, waiting: over ? 0 : within(version, name, reach.capped.get(name) ?? 0) - used };
+    }),
+    noShop: shopsMatter ? eligible.filter((s) => !s.merchant).length : 0,
+    over,
+    unpriced
+  };
+}
+var inUse2 = (cards) => cards.filter((card) => !card.removed).sort((a, b) => a.name.localeCompare(b.name));
+function rewards(books, rates, month, today) {
+  const end = monthEnd(month) < today ? monthEnd(month) : today;
+  const inside = spends(books).filter((s) => monthStart(month) <= s.date && s.date <= end);
+  const own = books.money?.cards ?? [];
+  const cards = [];
+  for (const card of [...own].sort((a, b) => a.name.localeCompare(b.name))) {
+    const set = rates.find((r) => r.id === card.id);
+    const paid = inside.filter((s) => s.method === "card:" + card.id);
+    const unpriced = [...books.entries, ...books.feelings ?? [], ...books.money?.expenses ?? []].filter(
+      (r) => r.method === "card:" + card.id && r.cents == null && monthStart(month) <= r.date && r.date <= end
+    ).length;
+    if (set && (paid.length || unpriced || !card.removed))
+      cards.push(cardMonth(card, set, month, paid, month < monthOf(today), unpriced));
+  }
+  return {
+    month,
+    cards,
+    without: inUse2(own).filter((card) => !rates.some((r) => r.id === card.id)),
+    uncounted: inside.filter((s) => s.method === null || s.method === "card").reduce((sum, s) => sum + s.cents, 0)
+  };
+}
+var typical = {
+  dining: { category: "food", online: false },
+  delivery: { category: "food", online: true },
+  groceries: { category: "groceries", online: false },
+  online: { category: "shopping", online: true },
+  rides: { category: "transport", online: true },
+  transit: { category: "transport", online: false, merchant: "BUS/MRT" },
+  petrol: { category: "transport", online: false },
+  overseas: { category: "shopping", online: false, currency: "XXX" },
+  other: { online: false }
+};
+function atShop(plain, { match }) {
+  const currency = match.currencies?.find((code) => code !== "FOREIGN");
+  const category = match.categories && !(plain.category && match.categories.includes(plain.category)) ? match.categories[0] : plain.category;
+  return {
+    ...plain,
+    category,
+    ...match.merchants && { merchant: match.merchants[0] },
+    ...currency && { currency },
+    ...match.online !== void 0 && { online: match.online }
+  };
+}
+function option(card, rates, now, p, amountGiven, shop) {
+  const version = versionFor(rates, now.month);
+  const parts = partsFor(p, version);
+  const needed = now.min?.needed ?? 0;
+  const met = !now.min || now.min.met || amountGiven && !excluded(p, version) && now.spentCents + p.cents >= needed;
+  const fee = p.currency ? Math.round(p.cents * (version.fxFee ?? 0) / 100) : 0;
+  const usedUp = /* @__PURE__ */ new Set();
+  const waitingFull = /* @__PURE__ */ new Set();
+  const releases = now.min && !now.min.met && met ? now.reach - now.sure : 0;
+  const gain = (counted, used, freed = 0) => {
+    let earned2 = 0;
+    const taken = /* @__PURE__ */ new Map();
+    for (const part of parts.filter(counted)) {
+      let amount2 = earns(p.cents, part.rate, version);
+      const cap = part.cap === void 0 ? void 0 : now.caps.find((c) => c.name === part.cap);
+      if (cap) {
+        const mine = taken.get(cap.name) ?? 0;
+        const room = Math.max(0, cap.most - used(cap) - mine);
+        if (!room) (cap.used >= cap.most || mine ? usedUp : waitingFull).add(cap.name);
+        amount2 = Math.min(amount2, room);
+        taken.set(cap.name, mine + amount2);
+      }
+      earned2 += amount2;
+    }
+    const all = earned2 + freed;
+    const worth = version.kind === "miles" ? Math.round(all * (rates.mileValue ?? MILE_VALUE) * 100) : all;
+    return { earned: earned2, value: worth - fee };
+  };
+  const everything = (cap) => cap.used + cap.waiting;
+  const sure = gain((part) => met || !part.needsMin, met ? everything : (cap) => cap.used, releases);
+  const reach = gain(() => true, everything);
+  return {
+    card,
+    kind: version.kind,
+    asOf: version.asOf,
+    ...shop && { shop },
+    sure,
+    reach,
+    togo: met || !parts.some((part) => part.needsMin) ? 0 : needed - now.spentCents,
+    fee,
+    excluded: excluded(p, version),
+    usedUp: [...usedUp],
+    waitingFull: [...waitingFull].filter((name) => !usedUp.has(name)),
+    releases
+  };
+}
+var TYPICAL_CENTS = 1e4;
+function whichCard(books, rates, today, kind, amount2) {
+  const cents = amount2 ?? TYPICAL_CENTS;
+  const plain = { name: "", cents, ...typical[kind] };
+  const month = rewards(books, rates, monthOf(today), today);
+  const anywhere = [];
+  const shops = [];
+  for (const now of month.cards) {
+    if (now.card.removed) continue;
+    const own = rates.find((r) => r.id === now.card.id);
+    anywhere.push(option(now.card, own, now, plain, amount2 !== void 0));
+    const version = versionFor(own, now.month);
+    for (const rule of version.rules) {
+      if (!rule.for?.includes(kind) || !(rule.match.merchants || rule.match.currencies)) continue;
+      const there = atShop(plain, rule);
+      if (ruleFor(there, version) !== rule) continue;
+      const found = option(now.card, own, now, there, amount2 !== void 0, rule.name);
+      shops.push(found);
+    }
+  }
+  const top = (of) => Math.max(0, ...anywhere.map((option2) => of(option2)));
+  const beats = (o) => o.sure.value > top((a) => a.sure.value) || o.reach.value > top((a) => a.reach.value);
+  const best = (a, b) => b.sure.value - a.sure.value || b.reach.value - a.reach.value || a.card.name.localeCompare(b.card.name);
+  return { kind, cents, anywhere: anywhere.sort(best), shops: shops.filter(beats).sort(best) };
+}
+
+// connector/rewards-tools.ts
+var sgd2 = (cents) => cents / 100;
+var earned = (units, kind) => kind === "miles" ? `${units} ${units === 1 ? "mile" : "miles"}` : `${dollars(units)} back`;
+var read = ({ details, mile_value }) => readCardRates({ ...details, ...mile_value != null && { mileValue: Number(mile_value) } });
+var ratesOf = async ({ owner, ask }) => (await ask(
+  (db) => db.from("card_rates").select("details,mile_value").eq("user_id", owner).order("id")
+)).map((row) => {
+  try {
+    return read(row);
+  } catch (error) {
+    throw new Mistake(`The saved rates can't be read, so no rewards can be worked out. ${error.message}`);
+  }
+});
+async function rowFor({ owner, ask }, id2) {
+  const row = (await ask(
+    (db) => db.from("card_rates").select("details,mile_value,updated_at").eq("user_id", owner).eq("id", id2)
+  ))[0];
+  if (!row) return { row, rates: void 0 };
+  try {
+    return { row, rates: read(row) };
+  } catch {
+    return { row, rates: void 0 };
+  }
+}
+async function booksFor(diary, month) {
+  const from = monthStart(month);
+  const to = monthEnd(month);
+  await addDue(diary);
+  const [entries, feelings, expenses, cards] = await Promise.all([
+    diary.between("entries", from, to),
+    // Everything, because a visit can fall outside the days it bothered them.
+    diary.between("feelings", "0001-01-01", "9999-12-31").catch(() => void 0),
+    diary.between("expenses", from, to),
+    cardsOf(diary)
+  ]);
+  const books = { entries, feelings, money: { expenses, bills: [], cards } };
+  return { books, cards, medical: !!feelings };
+}
+var names = (cards) => cards.map((card) => card.name);
+var cardNamed = (cards, text2) => {
+  const card = cards.find((c) => !c.removed && sameName(c.name, text2));
+  if (!card) throw new Mistake("Nothing was changed. No card is called that. Use list_cards to look.");
+  return card;
+};
+var shownMonth = (card) => ({
+  card: card.card.name,
+  type: card.kind,
+  rates_as_of: card.asOf,
+  purchases_counted: card.count,
+  spent_that_counts_sgd: sgd2(card.spentCents),
+  earned: earned(card.sure, card.kind),
+  ...card.reach !== card.sure && { if_minimum_met: earned(card.reach, card.kind) },
+  ...card.min && {
+    minimum: {
+      needed_sgd: sgd2(card.min.needed),
+      met: card.min.met,
+      ...!card.over && { to_go_sgd: card.min.met ? 0 : sgd2(card.min.needed - card.spentCents) }
+    }
+  },
+  ...card.unpriced && { purchases_with_no_price_so_these_are_minimums: card.unpriced },
+  ...card.caps.length && {
+    bonus_caps: card.caps.map(({ name, most, used, waiting }) => ({
+      name,
+      used: earned(used, card.kind),
+      most: earned(most, card.kind),
+      ...waiting && { waiting_on_minimum: earned(waiting, card.kind) }
+    }))
+  },
+  ...card.left.count && { earns_nothing: { purchases: card.left.count, sgd: sgd2(card.left.cents) } },
+  ...card.noShop && { purchases_with_no_shop_noted: card.noShop },
+  ...card.kind === "miles" && { mile_value_sgd: card.mileValue }
+});
+var shownOption = (option2) => ({
+  card: option2.card.name,
+  ...option2.shop && { only_at: option2.shop },
+  ...option2.excluded ? { earns_nothing_here: true } : { gets: earned(option2.sure.earned, option2.kind) },
+  worth_sgd: sgd2(option2.sure.value),
+  ...option2.togo > 0 && {
+    if_minimum_met: { gets: earned(option2.reach.earned, option2.kind), worth_sgd: sgd2(option2.reach.value), spend_still_needed_sgd: sgd2(option2.togo) }
+  },
+  ...option2.fee > 0 && { foreign_fee_sgd: sgd2(option2.fee) },
+  ...option2.usedUp.length && { caps_used_up: option2.usedUp },
+  ...option2.waitingFull.length && { caps_filled_by_what_waits_on_the_minimum: option2.waitingFull },
+  ...option2.releases > 0 && { reaching_the_minimum_also_releases: earned(option2.releases, option2.kind) },
+  rates_as_of: option2.asOf
+});
+var ESTIMATE = "These are estimates from what has been logged. Banks go by how each shop is registered with them and by the day a purchase posts. Say so, and don’t present them as certain.";
+var RULES = `An object: {"asOf": "YYYY-MM-DD" (when the bank's terms were checked), "kind": "cashback" or "miles", "base": rate when no rule fits, "rules": [...], "from": "YYYY-MM" (optional, this month if left out), "minSpendCents": monthly minimum (optional), "caps": {"name": most a month in cents of cashback or in miles} (optional), "exclude": {"merchants": [], "categories": []} (optional), "rounding": {"spend": "nearest" or "down" (to whole dollars), "earn": "nearest" or "down" (to whole cents or miles)} (optional), "fxFee": percent on foreign currency (optional), "notes": text (optional)}. A rate is a percentage for cashback, or miles for each dollar. Each rule is {"name": "...", "match": {"merchants": ["shop words"], "except": [...], "categories": ["food"|"home"|"family"|"transport"|"groceries"|"shopping"|"medical"|"fun"], "online": true or false, "currencies": ["MYR"] or ["FOREIGN"], "minCents": the smallest purchase it fits, 1 or more}, "earn": [{"rate": 1, "cap": "name from caps" (optional), "needsMin": true (optional)}], "for": [kinds of next purchase it is worth mentioning under, from ${Object.keys(spendKinds).join(", ")}]}. The first rule that fits wins. A purchase can earn several parts, such as a base part and a bonus part.`;
+function registerRewardTools(server, answer) {
+  const reads = { readOnlyHint: true, openWorldHint: false };
+  const card = z2.string().trim().min(1).max(LONGEST_CARD).describe("The card’s nickname, from list_cards");
+  server.registerTool(
+    "which_card",
+    {
+      title: "Which card to use next",
+      description: "Compares the person’s cards for their next purchase of one kind, going by what is logged so far this month. anywhere is best first by what is sure today. at_shops are better rates that only apply at that shop or currency. A card with if_minimum_met earns more only after its monthly minimum: say how much is still needed, and never suggest spending more just to reach it. Without amount_sgd it compares a S$100 purchase. cards_without_rates can’t be compared until set_card_rates.",
+      inputSchema: z2.strictObject({
+        kind: z2.enum(Object.keys(spendKinds)).describe(
+          Object.entries(spendKinds).map(([id2, label]) => `${id2} is ${label}`).join(", ")
+        ),
+        amount_sgd: z2.preprocess(fromText, z2.number().min(0.01).max(1e6)).optional()
+      }),
+      annotations: reads
+    },
+    answer("which_card", async ({ kind, amount_sgd }, diary) => {
+      const today = diary.today.date;
+      const [rates, { books, medical }] = await Promise.all([ratesOf(diary), booksFor(diary, monthOf(today))]);
+      const choice = whichCard(books, rates, today, kind, amount_sgd === void 0 ? void 0 : Math.round(amount_sgd * 100));
+      return {
+        note: ESTIMATE,
+        kind: spendKinds[kind],
+        compared_on_sgd: sgd2(choice.cents),
+        anywhere: choice.anywhere.map(shownOption),
+        at_shops: choice.shops.map(shownOption),
+        cards_without_rates: names(rewards(books, rates, monthOf(today), today).without),
+        ...!medical && { medical_bills_included: false }
+      };
+    })
+  );
+  server.registerTool(
+    "get_rewards",
+    {
+      title: "See what the cards gave back",
+      description: "Estimated cashback or miles for each card in one calendar month, with progress to minimum spends and bonus caps. Only spending logged with that card’s nickname counts. paid_by_unnamed_card_or_unknown_sgd is money that may have earned something but counts for no card.",
+      inputSchema: z2.strictObject({
+        month: z2.string().regex(/^20\d\d-(0[1-9]|1[0-2])$/, "Use YYYY-MM").optional().describe("This month if left out")
+      }),
+      annotations: reads
+    },
+    answer("get_rewards", async ({ month: given }, diary) => {
+      const today = diary.today.date;
+      const month = given ?? monthOf(today);
+      if (month > monthOf(today)) throw new Mistake(`That month hasn’t happened yet. Today is ${today}.`);
+      const [rates, { books, medical }] = await Promise.all([ratesOf(diary), booksFor(diary, month)]);
+      const found = rewards(books, rates, month, today);
+      return {
+        note: ESTIMATE,
+        month,
+        cards: found.cards.map(shownMonth),
+        paid_by_unnamed_card_or_unknown_sgd: sgd2(found.uncounted),
+        cards_without_rates: names(found.without),
+        ...!medical && { medical_bills_included: false }
+      };
+    })
+  );
+  server.registerTool(
+    "get_card_rates",
+    {
+      title: "See a card’s saved rates",
+      description: "The rules saved for one card, every version, as set_card_rates takes them. Read this before changing them.",
+      inputSchema: z2.strictObject({ card }),
+      annotations: reads
+    },
+    answer("get_card_rates", async ({ card: text2 }, diary) => {
+      const chosen = cardNamed(await cardsOf(diary), text2);
+      const { row, rates: saved } = await rowFor(diary, chosen.id);
+      if (row && !saved) throw new Mistake("What is saved for that card can’t be read. Save its rules again with set_card_rates.");
+      return { card: chosen.name, mile_value_sgd: saved?.mileValue ?? MILE_VALUE, versions: saved?.versions ?? [] };
+    })
+  );
+  server.registerTool(
+    "set_card_rates",
+    {
+      title: "Save what a card gives back",
+      description: "Saves a card’s rewards rules, or what a mile is worth to the person. Only use rules they gave you or that you checked on the bank’s own current terms, with their agreement, and never guess a rate, cap or shop. Rules apply from their from month on, so earlier months keep theirs. A version for the same month replaces it. Send the whole set of rules, not only what changed.",
+      inputSchema: z2.strictObject({
+        card,
+        rates: z2.record(z2.string(), z2.unknown()).optional().describe(RULES),
+        mile_value_sgd: z2.preprocess(fromText, z2.number().min(0).max(1)).optional().describe(`What one mile is worth in S$. ${MILE_VALUE} until set.`)
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
+    },
+    answer("set_card_rates", async ({ card: text2, rates, mile_value_sgd }, diary) => {
+      if (rates === void 0 && mile_value_sgd === void 0) throw new Mistake("Give rates, mile_value_sgd or both.");
+      const chosen = cardNamed(await cardsOf(diary), text2);
+      const id2 = chosen.id;
+      let version;
+      try {
+        if (rates !== void 0) version = readVersion({ from: monthOf(diary.today.date), ...rates });
+        if (mile_value_sgd !== void 0) readMileValue(mile_value_sgd);
+      } catch (error) {
+        throw new Mistake(`Nothing was saved. ${error.message}`);
+      }
+      const mile = mile_value_sgd !== void 0 && { mile_value: mile_value_sgd };
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const { row, rates: saved } = await rowFor(diary, id2);
+        if (!version) {
+          if (!saved) throw new Mistake("Nothing was saved. That card has no rates that can be read, so give them first.");
+          await diary.ask((db) => db.from("card_rates").update(mile).eq("user_id", diary.owner).eq("id", id2));
+          return answerWith(chosen.name, saved, mile_value_sgd);
+        }
+        let next;
+        try {
+          next = withVersion(saved, id2, version);
+        } catch (error) {
+          throw new Mistake(`Nothing was saved. ${error.message}`);
+        }
+        const values = { details: { id: id2, versions: next.versions }, updated_at: (/* @__PURE__ */ new Date()).toISOString(), ...mile };
+        const written = await diary.ask(
+          (db) => row ? db.from("card_rates").update(values).eq("user_id", diary.owner).eq("id", id2).eq("updated_at", row.updated_at).select("id") : db.from("card_rates").upsert({ user_id: diary.owner, id: id2, ...values }, { onConflict: "user_id,id", ignoreDuplicates: true }).select("id")
+        );
+        if (written?.length) return answerWith(chosen.name, next, mile_value_sgd ?? saved?.mileValue);
+      }
+      throw new Mistake("The rates changed meanwhile. Nothing was saved. Try again.");
+    })
+  );
+}
+var answerWith = (card, { versions }, mileValue) => ({
+  status: "saved",
+  card,
+  mile_value_sgd: mileValue ?? MILE_VALUE,
+  versions_from: versions.map((v) => v.from)
+});
 
 // connector/tools.ts
 var PAGE = 500;
@@ -706,20 +1269,20 @@ var LONGEST_LINE = 160;
 var NUTRIENTS = ["kcal", "protein", "carbs", "fat", "saturated_fat", "fibre", "sugar", "sodium", "cholesterol", "caffeine"];
 var Mistake = class extends Error {
 };
-var date = z2.iso.date().refine((day) => day >= "0001", "Use a real year").describe("YYYY-MM-DD, in Singapore");
-var time = z2.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM, 24-hour").describe("HH:MM, 24-hour, in Singapore");
-var id = z2.string().min(1).max(200).describe("The meal’s ID, from another tool’s reply");
+var date = z3.iso.date().refine((day) => day >= "0001", "Use a real year").describe("YYYY-MM-DD, in Singapore");
+var time = z3.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM, 24-hour").describe("HH:MM, 24-hour, in Singapore");
+var id = z3.string().min(1).max(200).describe("The meal’s ID, from another tool’s reply");
 var fromText = (value) => {
   if (typeof value !== "string") return value;
-  const text = value.trim();
-  if (text === "null") return null;
-  return /^\d+(\.\d+)?$/.test(text) ? Number(text) : value;
+  const text2 = value.trim();
+  if (text2 === "null") return null;
+  return /^\d+(\.\d+)?$/.test(text2) ? Number(text2) : value;
 };
-var amount = (what) => z2.preprocess(fromText, z2.number().min(0).max(1e5).nullable()).describe(`${what} Null if unknown.`);
+var amount = (what) => z3.preprocess(fromText, z3.number().min(0).max(1e5).nullable()).describe(`${what} Null if unknown.`);
 var mealFields = () => ({
-  name: z2.string().trim().min(1).max(200),
-  kind: z2.enum(["food", "drink"]),
-  portion: z2.preprocess(fromText, z2.number().min(0.01).max(1)).describe("How much of a full serving the person had. 0.5 is half."),
+  name: z3.string().trim().min(1).max(200),
+  kind: z3.enum(["food", "drink"]),
+  portion: z3.preprocess(fromText, z3.number().min(0.01).max(1)).describe("How much of a full serving the person had. 0.5 is half."),
   paid_sgd: amount("What the person paid, in Singapore dollars. Never scaled by portion. 0 is a treat."),
   kcal: amount("Calories in a full serving."),
   protein: amount("Grams in a full serving."),
@@ -731,24 +1294,24 @@ var mealFields = () => ({
   sodium: amount("Milligrams in a full serving."),
   cholesterol: amount("Milligrams in a full serving. Only foods from animals have it."),
   caffeine: amount("Milligrams in a full serving."),
-  source: z2.string().trim().max(300).describe("Where the numbers come from, such as a menu or your own estimate"),
-  note: z2.string().trim().max(1500),
+  source: z3.string().trim().max(300).describe("Where the numbers come from, such as a menu or your own estimate"),
+  note: z3.string().trim().max(1500),
   ...paymentFields
 });
 var bodyFields = () => ({
-  name: z2.string().trim().min(1).max(200).describe('In the person’s own words, such as "Sore throat"'),
-  type: z2.enum(feelingTypes).describe("cold covers colds, flu, fever, cough and sore throat. ache is muscles, joints and back. skin includes allergies. checkup is a visit with nothing wrong, such as a dentist."),
-  level: z2.enum(["mild", "meh", "awful"]).nullable().describe("At its worst. Null if unknown."),
-  over: z2.boolean().describe("True once it has gone."),
+  name: z3.string().trim().min(1).max(200).describe('In the person’s own words, such as "Sore throat"'),
+  type: z3.enum(feelingTypes).describe("cold covers colds, flu, fever, cough and sore throat. ache is muscles, joints and back. skin includes allergies. checkup is a visit with nothing wrong, such as a dentist."),
+  level: z3.enum(["mild", "meh", "awful"]).nullable().describe("At its worst. Null if unknown."),
+  over: z3.boolean().describe("True once it has gone."),
   last_day: date.describe("The last day it was known to be there, YYYY-MM-DD in Singapore"),
-  medicine: z2.string().trim().max(300).describe("What they took, in their words"),
+  medicine: z3.string().trim().max(300).describe("What they took, in their words"),
   doctor: date.nullable().describe("The date they saw a doctor about it. Null if they didn’t."),
-  mc_days: z2.preprocess(fromText, z2.number().int().min(0).max(365).nullable()).describe("Days of medical leave. Null if none or unknown."),
+  mc_days: z3.preprocess(fromText, z3.number().int().min(0).max(365).nullable()).describe("Days of medical leave. Null if none or unknown."),
   paid_sgd: amount("What the person paid for it in all, in Singapore dollars, after subsidies and claims. Only if they say. For a second bill, send the new total. Never part of food spending. 0 is a free visit."),
-  note: z2.string().trim().max(1500),
+  note: z3.string().trim().max(1500),
   ...paymentFields
 });
-var spoken = z2.string().transform((text) => text.trim().replace(/\s+/g, " ")).pipe(z2.string().min(1).max(LONGEST_LINE));
+var spoken = z3.string().transform((text2) => text2.trim().replace(/\s+/g, " ")).pipe(z3.string().min(1).max(LONGEST_LINE));
 var unsent = {
   off: "Notifications are off, so nothing was sent. The person can switch them on in BellyAbs on their phone, under You.",
   old: "Nothing was sent. The person’s phone needs the latest BellyAbs first: tap Update now, then open You once.",
@@ -897,14 +1460,14 @@ async function openDiary(diary) {
     feelingNow(today) {
       let timer;
       const late = new Promise((done) => timer = setTimeout(done, PATIENCE, null));
-      const read = between("feelings", newsSince(today), today).then(
+      const read2 = between("feelings", newsSince(today), today).then(
         (all) => bouts(all.filter((f) => !f.over)),
         (error) => {
           console.error(`feeling_now: ${codeOf(error)}`);
           return null;
         }
       );
-      return Promise.race([read, late]).finally(() => clearTimeout(timer));
+      return Promise.race([read2, late]).finally(() => clearTimeout(timer));
     }
   };
 }
@@ -942,15 +1505,15 @@ function registerTools(server, diary, now) {
     {
       title: "Log a meal or drink",
       description: 'Saves one meal or drink. The reply’s status is "saved", "already_saved" (this request_id was used before, so check that it is the meal you meant) or "possible_duplicate" (nothing was saved, because a meal with the same date, time and name exists). That check can miss meals sent at the same moment, so send each meal once. For a real second helping, ask the person, then send it with a new request_id and allow_duplicate. day_totals is null if the meal was saved but the totals couldn’t be read. feeling_now lists anything physical that is bothering the person now, or is null if that couldn’t be read.',
-      inputSchema: z2.strictObject({
-        request_id: z2.string().min(8).max(200).describe("A new random UUID for each meal. Use the same one only when trying the same meal again."),
+      inputSchema: z3.strictObject({
+        request_id: z3.string().min(8).max(200).describe("A new random UUID for each meal. Use the same one only when trying the same meal again."),
         name: fields.name,
         kind: fields.kind,
         date: date.optional().describe("YYYY-MM-DD, in Singapore. Defaults to today. Required if the given time is later than now in Singapore."),
         time: time.optional().describe("HH:MM, 24-hour, in Singapore. Defaults to now for today. Give a date if this time is later than now in Singapore."),
         portion: fields.portion.default(1),
-        ...z2.object(fields).omit({ name: true, kind: true, portion: true }).partial().shape,
-        allow_duplicate: z2.boolean().default(false)
+        ...z3.object(fields).omit({ name: true, kind: true, portion: true }).partial().shape,
+        allow_duplicate: z3.boolean().default(false)
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
     },
@@ -1006,10 +1569,10 @@ function registerTools(server, diary, now) {
     {
       title: "Find meals",
       description: `Lists meals and drinks, newest first. Covers the last 30 days unless you give dates. Returns at most ${MOST_MEALS}, and more is true if there are others. feeling_now lists anything physical that is bothering the person now, or is null if that couldn’t be read.`,
-      inputSchema: z2.strictObject({
+      inputSchema: z3.strictObject({
         from: date.optional(),
         to: date.optional(),
-        name: z2.string().trim().min(1).max(200).optional().describe("Part of the name")
+        name: z3.string().trim().min(1).max(200).optional().describe("Part of the name")
       }),
       annotations: { readOnlyHint: true, openWorldHint: false }
     },
@@ -1027,7 +1590,7 @@ function registerTools(server, diary, now) {
     {
       title: "Correct a meal",
       description: "Changes only the fields you give. Null makes a number unknown again. If you change nutrition, give its source too, or it is marked as your estimate.",
-      inputSchema: z2.strictObject({ id, ...z2.object({ ...fields, date, time }).partial().shape }),
+      inputSchema: z3.strictObject({ id, ...z3.object({ ...fields, date, time }).partial().shape }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
     },
     answer("update_meal", async ({ id: meal, paid_by, ...given }, diary2) => {
@@ -1044,7 +1607,7 @@ function registerTools(server, diary, now) {
     {
       title: "Delete a meal",
       description: "Deletes one meal for good and returns it, so it can be logged again. Make sure it is the right one first.",
-      inputSchema: z2.strictObject({ id }),
+      inputSchema: z3.strictObject({ id }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
     },
     answer("delete_meal", async ({ id: meal }, { remove, dayTotals, meal: shown }) => {
@@ -1058,7 +1621,7 @@ function registerTools(server, diary, now) {
     {
       title: "Add up a day or a period",
       description: "Adds up spending and nutrition for the dates given, both included. BellyAbs weeks run from Monday to Sunday. For each total, missing counts the meals with no value, so a total with missing above 0 is a minimum. A null value means nothing is known. feeling_now lists anything physical that is bothering the person now, which matters when they ask what to eat. It is null if that couldn’t be read.",
-      inputSchema: z2.strictObject({
+      inputSchema: z3.strictObject({
         from: date.optional().describe("YYYY-MM-DD, in Singapore. The same as to if left out."),
         to: date.optional().describe("YYYY-MM-DD, in Singapore. Today if left out.")
       }),
@@ -1077,14 +1640,14 @@ function registerTools(server, diary, now) {
     {
       title: "Log how the body feels",
       description: 'Saves one bout of something physical, such as a headache, a stomachache or a cold, or a check-up. Not moods, such as a bad day. One bout runs from start to finish, so a cough that lasts five days is logged once and then kept up to date with update_feeling. The reply’s status is "saved", "already_saved" (this request_id was used before) or "possible_duplicate" (nothing was saved, because something of the same type is still going or was there on the same days). If it is the same bout, use update_feeling. If it is a new one, send it with a new request_id and allow_duplicate, and if the old one has gone, set its over to true.',
-      inputSchema: z2.strictObject({
-        request_id: z2.string().min(8).max(200).describe("A new random UUID for each bout. Use the same one only when trying the same bout again."),
+      inputSchema: z3.strictObject({
+        request_id: z3.string().min(8).max(200).describe("A new random UUID for each bout. Use the same one only when trying the same bout again."),
         name: feelingFields.name,
         type: feelingFields.type,
         date: date.optional().describe("When it started, YYYY-MM-DD in Singapore. Today if left out. For an earlier day, give over as well."),
         time: time.optional().describe("When it started, HH:MM, 24-hour, in Singapore. If you leave out the date as well, it is now. With a date and no time, the time stays unknown."),
-        ...z2.object(feelingFields).omit({ name: true, type: true }).partial().shape,
-        allow_duplicate: z2.boolean().default(false)
+        ...z3.object(feelingFields).omit({ name: true, type: true }).partial().shape,
+        allow_duplicate: z3.boolean().default(false)
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
     },
@@ -1139,9 +1702,9 @@ function registerTools(server, diary, now) {
     {
       title: "Update how the body feels",
       description: "Changes only the fields you give. Still there today: set last_day to today. Gone: set over to true, and last_day only if they say when it last bothered them. Worse than before: raise the level. A bill: set paid_sgd to what they have paid for it in all. Null makes level, doctor, mc_days or paid_sgd unknown again.",
-      inputSchema: z2.strictObject({
-        id: z2.string().min(1).max(200).describe("The bout’s ID, from another tool’s reply"),
-        ...z2.object({ ...feelingFields, date, time: time.nullable() }).partial().shape
+      inputSchema: z3.strictObject({
+        id: z3.string().min(1).max(200).describe("The bout’s ID, from another tool’s reply"),
+        ...z3.object({ ...feelingFields, date, time: time.nullable() }).partial().shape
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
     },
@@ -1162,11 +1725,11 @@ function registerTools(server, diary, now) {
     {
       title: "Find how the body felt",
       description: `Lists headaches, colds, check-ups and so on that were there, or had a doctor’s visit, on any of the dates, newest first. Covers the last year unless you give dates. Returns at most ${MOST_FEELINGS}, and more is true if there are others. counts covers all of them, by type. medical_bills adds up what was paid in those dates, by the day of the visit, or the day it started if there was none, and says how many have a bill. It is null if none has one. Keep it apart from food spending. To see what came before one, use find_meals for that day and the day before. A few meals before a stomachache are suspects, not proof, and a day with nothing logged isn’t proof that the person was well.`,
-      inputSchema: z2.strictObject({
+      inputSchema: z3.strictObject({
         from: date.optional(),
         to: date.optional(),
-        type: z2.enum(feelingTypes).optional(),
-        name: z2.string().trim().min(1).max(200).optional().describe("Part of the name")
+        type: z3.enum(feelingTypes).optional(),
+        name: z3.string().trim().min(1).max(200).optional().describe("Part of the name")
       }),
       annotations: { readOnlyHint: true, openWorldHint: false }
     },
@@ -1196,7 +1759,7 @@ function registerTools(server, diary, now) {
     {
       title: "Delete how the body felt",
       description: "Deletes one bout for good and returns it, so it can be logged again. For something that has gone away, use update_feeling instead. Make sure it is the right one first.",
-      inputSchema: z2.strictObject({ id: z2.string().min(1).max(200).describe("The bout’s ID, from another tool’s reply") }),
+      inputSchema: z3.strictObject({ id: z3.string().min(1).max(200).describe("The bout’s ID, from another tool’s reply") }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
     },
     answer("delete_feeling", async ({ id: bout }, { remove, bout: shown }) => {
@@ -1210,7 +1773,7 @@ function registerTools(server, diary, now) {
     {
       title: "List favourites",
       description: "Lists the person’s saved favourites, with their usual cost and nutrition. Change favourites in BellyAbs.",
-      inputSchema: z2.strictObject({}),
+      inputSchema: z3.strictObject({}),
       annotations: { readOnlyHint: true, openWorldHint: false }
     },
     answer("list_favourites", async (_, { owner }) => {
@@ -1254,18 +1817,18 @@ function registerTools(server, diary, now) {
       {
         title,
         description: `Stores ${what} for one date. At most ${LONGEST_LINE} characters. Each date has one line, and a new one replaces it.` + rules,
-        inputSchema: z2.strictObject({
+        inputSchema: z3.strictObject({
           text: spoken,
           date: date.optional().describe("YYYY-MM-DD, in Singapore. Today if left out.")
         }),
         annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
       },
-      answer(tool, async ({ text, date: given }, { owner, today }) => {
+      answer(tool, async ({ text: text2, date: given }, { owner, today }) => {
         const day = given ?? today.date;
         await diary.ask(
-          (db) => db.from(table).upsert({ user_id: owner, day, line: text, updated_at: now().toISOString() }, { onConflict: "user_id,day" }).select("day,line")
+          (db) => db.from(table).upsert({ user_id: owner, day, line: text2, updated_at: now().toISOString() }, { onConflict: "user_id,day" }).select("day,line")
         );
-        return { date: day, text };
+        return { date: day, text: text2 };
       })
     );
   server.registerTool(
@@ -1273,13 +1836,13 @@ function registerTools(server, diary, now) {
     {
       title: "Send a notification now",
       description: `Sends one notification from Bao to the person’s phone, straight away. Only when they ask for it. At most ${LONGEST_LINE} characters. Others can see a lock screen, so leave out food, health and spending details unless the person gave you the words.`,
-      inputSchema: z2.strictObject({ text: spoken }),
+      inputSchema: z3.strictObject({ text: spoken }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
     },
-    answer("send_nudge", async ({ text }) => {
-      const result = await diary.nudge(text);
+    answer("send_nudge", async ({ text: text2 }) => {
+      const result = await diary.nudge(text2);
       if (result !== "sent") throw new Mistake(unsent[result] ?? unsent.unsure);
-      return { status: "sent", text };
+      return { status: "sent", text: text2 };
     })
   );
   server.registerTool(
@@ -1287,10 +1850,10 @@ function registerTools(server, diary, now) {
     {
       title: "Change Bao’s reminder lines",
       description: `Adds or removes lines for the notification Bao sends 2 hours after a meal time when that meal isn’t logged, and returns all of that meal’s lines. With neither add nor remove, it only lists them. Bao uses one a day, in turn. While a meal has none, he uses the lines built into the app. Keep them funny and kind, never pushy, with no swearing, food details or numbers, because others can see a lock screen. At most ${LONGEST_LINE} characters each.`,
-      inputSchema: z2.strictObject({
-        meal: z2.enum(["breakfast", "lunch", "dinner"]),
-        add: z2.array(spoken).max(20).default([]),
-        remove: z2.array(z2.uuid()).max(100).default([]).describe("IDs from an earlier reply")
+      inputSchema: z3.strictObject({
+        meal: z3.enum(["breakfast", "lunch", "dinner"]),
+        add: z3.array(spoken).max(20).default([]),
+        remove: z3.array(z3.uuid()).max(100).default([]).describe("IDs from an earlier reply")
       }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
     },
@@ -1307,15 +1870,16 @@ function registerTools(server, diary, now) {
       const lines = await diary.ask(
         (db) => db.from("nudge_lines").select("id,line").eq("user_id", owner).eq("meal", meal).order("id")
       );
-      return { meal, lines: lines.map(({ id: line, line: text }) => ({ id: line, text })) };
+      return { meal, lines: lines.map(({ id: line, line: text2 }) => ({ id: line, text: text2 })) };
     })
   );
   registerMoneyTools(server, answer, correct);
+  registerRewardTools(server, answer);
 }
 
 // connector/server.ts
 var SHORTEST_KEY = 32;
-var digest = async (text) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+var digest = async (text2) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text2)));
 async function same(a, b) {
   const [x, y] = await Promise.all([digest(a), digest(b)]);
   return x.reduce((difference, byte, i) => difference | byte ^ y[i], 0) === 0;

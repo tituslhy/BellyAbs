@@ -3,12 +3,12 @@ import { createHash, randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { steadyFetch } from '../src/cloud'
 
-type Row = { id: string; details: Record<string, unknown>; updated_at?: string; added_through?: string | null }
+type Row = { id: string; details: Record<string, unknown>; updated_at?: string; added_through?: string | null; mile_value?: number | null }
 type Person = {
   entries: Row[]; feelings: Row[]; favourites: Row[]; preferences: Row[]; bao_lines: Row[]; doctor_lines: Row[]; kow_lines: Row[]; coach_lines: Row[] // a line's ID is its day
-  expenses: Row[]; regular_bills: Row[]; cards: Row[]
+  expenses: Row[]; regular_bills: Row[]; cards: Row[]; card_rates: Row[]
 }
-const MONEY = new Set(['expenses', 'regular_bills', 'cards'])
+const MONEY = new Set(['expenses', 'regular_bills', 'cards', 'card_rates'])
 /** Tables with a time of last change. */
 const stamped = (table: string) => table === 'entries' || table === 'feelings' || MONEY.has(table)
 type Table = keyof Person
@@ -31,6 +31,8 @@ export class FakeSupabase {
   mode: 'online' | 'offline' | 'hanging' = 'online'
   /** False is a database that hasn't had the money update. */
   keepsMoney = true
+  /** And one without the card rates update, which came later. */
+  keepsRates = true
   /** The database's own day, when a test fixes the clock. */
   today?: string
   /** Answer a request yourself, or return undefined to let it through. */
@@ -47,7 +49,7 @@ export class FakeSupabase {
 
   addPerson(id: string, email: string, password: string) {
     this.passwords.set(email, { id, password })
-    this.people.set(id, { entries: [], feelings: [], favourites: [], preferences: [], bao_lines: [], doctor_lines: [], kow_lines: [], coach_lines: [], expenses: [], regular_bills: [], cards: [] })
+    this.people.set(id, { entries: [], feelings: [], favourites: [], preferences: [], bao_lines: [], doctor_lines: [], kow_lines: [], coach_lines: [], expenses: [], regular_bills: [], cards: [], card_rates: [] })
     return this.people.get(id)!
   }
 
@@ -143,11 +145,11 @@ export class FakeSupabase {
       const person = body.for_user === caller || body.for_user === linked ? this.people.get(body.for_user) : undefined
       return json(person ? addDueBills(person, body.today ?? this.today ?? singaporeDay()) : 0)
     }
-    if (!this.keepsMoney && MONEY.has(name)) return json({ code: 'PGRST205', message: 'Could not find the table' }, 404)
+    if ((!this.keepsMoney && MONEY.has(name)) || (!this.keepsRates && name === 'card_rates')) return json({ code: 'PGRST205', message: 'Could not find the table' }, 404)
     // As the row rules have it: your own rows, and what a helper may do with its owner's.
     const helps =
       name === 'entries' || name === 'feelings' || request.method === 'GET' || (name.endsWith('_lines') && request.method !== 'DELETE') ||
-      (MONEY.has(name) && (name !== 'cards' || request.method !== 'DELETE'))
+      (MONEY.has(name) && (!['cards', 'card_rates'].includes(name) || request.method !== 'DELETE'))
     const reach = [...(caller ? [caller] : []), ...(linked && helps ? [linked] : [])]
     const owner = [body].flat()[0]?.user_id ?? self
     if ([body].flat().some((r) => (r?.user_id ?? self) !== owner) || !reach.includes(owner))
@@ -159,7 +161,7 @@ export class FakeSupabase {
     const put = (table: Table, row: Row) => {
       if (stamped(table)) row.updated_at = this.nextEntryTimestamp()
       const before = person[table].find((r) => r.id === row.id) // an upsert leaves columns it doesn't name
-      person[table] = [...person[table].filter((r) => r.id !== row.id), table === 'regular_bills' ? { ...before, ...row } : row]
+      person[table] = [...person[table].filter((r) => r.id !== row.id), table === 'regular_bills' || table === 'card_rates' ? { ...before, ...row } : row]
     }
     if (name === 'rpc/save_meal') {
       const { meal, favourite_id } = body
@@ -194,10 +196,11 @@ export class FakeSupabase {
       return wantsRows ? json(gone) : json(null, 204)
     }
     if (request.method === 'PATCH') {
-      if (this.refuses({ id: '', details: body.details })) return refused()
+      if (body.details && this.refuses({ id: '', details: body.details })) return refused()
       const changed = within.flatMap((p) => p[table].filter(chosen))
       for (const row of changed) {
-        row.details = body.details
+        if (body.details) row.details = body.details
+        if (body.mile_value !== undefined) row.mile_value = body.mile_value
         if (dated) row.updated_at = this.nextEntryTimestamp()
       }
       return json(changed)
@@ -210,6 +213,7 @@ export class FakeSupabase {
       id: r.id ?? 'profile',
       details: r.details,
       ...(r.added_through !== undefined && { added_through: r.added_through }),
+      ...(r.mile_value !== undefined && { mile_value: r.mile_value }),
     }))
     if (rows.some(this.refuses)) return refused()
     const ignore = request.headers.get('Prefer')?.includes('ignore-duplicates')

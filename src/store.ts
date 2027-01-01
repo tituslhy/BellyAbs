@@ -64,14 +64,21 @@ async function keepRemoved(id: string, owner: string): Promise<void> {
 
 /** What a read couldn't get stays in the copy as it was, so one bad read doesn't wipe it. */
 async function keepCopy(owner: string, diary: Diary): Promise<void> {
-  const complete = diary.feelings && diary.doctorLines && diary.kowLines && diary.coachLines && diary.money
+  const complete = diary.feelings && diary.doctorLines && diary.kowLines && diary.coachLines && diary.money?.rates
   const last = complete ? undefined : await readCopy()
   // A part the read left out has no key at all, so the spread keeps the copy's.
   const { feelings, doctorLines, kowLines, coachLines, money } = (last?.owner === owner && last.diary) || {}
   const kept = Object.fromEntries(
     Object.entries({ feelings, doctorLines, kowLines, coachLines, money }).filter(([, part]) => part),
   ) as Partial<Diary>
-  await writeCopy({ owner, savedAt: new Date().toISOString(), diary: { ...kept, ...diary } })
+  await writeCopy({
+    owner,
+    savedAt: new Date().toISOString(),
+    diary: {
+      ...kept, ...diary,
+      ...(diary.money && !diary.money.rates && money?.rates && { money: { ...diary.money, rates: money.rates } }),
+    },
+  })
 }
 
 /** `copySavedAt` is there only when this is the device copy, which can be viewed but not changed. */
@@ -195,6 +202,15 @@ export async function putCard(card: Card): Promise<void> {
   await save(
     (owner) => cloud.saveCard(card, owner),
     (diary) => withMoney(diary, ({ cards }) => ({ cards: [...without(cards, card.id), card] })),
+  )
+}
+
+export async function putMileValue(cardId: string, value: number): Promise<void> {
+  await save(
+    (owner) => cloud.saveMileValue(cardId, value, owner),
+    (diary) => withMoney(diary, ({ rates }) => ({
+      ...(rates && { rates: rates.map((r) => (r.id === cardId ? { ...r, mileValue: value } : r)) }),
+    })),
   )
 }
 

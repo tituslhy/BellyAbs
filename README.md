@@ -38,6 +38,10 @@ Tap **Money** on Home, or **+** and then **I spent something**, for Har Kow’s 
 
 Meals, medical bills and other spending can record PayNow, cash, NETS or a credit card. Save your cards’ nicknames under You, never their numbers.
 
+**Card rewards:** tell Claude what each card gives back, and Money shows an estimate of the cashback or miles so far, progress to a minimum spend, bonus caps and which card to use next. Only what you log with that card counts. When you pick a card, noting the shop and whether you paid online makes the estimate better.
+
+Card rewards also need `supabase/migrations/20270101200000_add_card_rates.sql` and the new connector. Without them the money pages work as before.
+
 Money needs `supabase/migrations/20270101180000_add_money.sql`. Until it is applied, the rest of the app works as before and the money pages say they are unavailable. If you use the Claude connector, deploy the new `supabase/functions/diary/index.js` as well.
 
 ## Where the diary lives
@@ -46,7 +50,7 @@ The diary is online, behind your login. The database gives each login its own ro
 
 - **No internet:** BellyAbs shows the copy saved on the device, and when it was saved. You can look back but not log. Signing out clears that copy.
 - **Meals from the older, browser-only version:** they are copied online once, the first time you sign in. This has to happen in the same browser, at the same address. The originals stay in that browser.
-- **Backups:** the free Supabase plan has none. Under You, download a JSON copy now and then. It includes feelings, medical bills, expenses, regular bills and card nicknames when available. Keep it private. Older meal-only files still work. **Restore from a file** adds whatever is missing and never replaces or deletes anything.
+- **Backups:** the free Supabase plan has none. Under You, download a JSON copy now and then. It includes feelings, medical bills, expenses, regular bills, card nicknames and card rates when available. Keep it private. Older meal-only files still work. **Restore from a file** adds whatever is missing and never replaces or deletes anything.
 - **Pausing:** the free plan pauses a project after about a week with little activity. Your meals are kept, and BellyAbs is view only until you wake the project from the Supabase dashboard.
 
 ## Put it online
@@ -82,7 +86,7 @@ The section stays hidden until the sender is set up:
 
 ## The Claude connector
 
-The connector lets the Claude app log, find, correct and delete meals, add up spending and nutrition, list favourites, leave a line for Bao, send a notification and change the lines of Bao's reminders. It can also log and look up how the body feels, such as a headache or a cold, and leave a line for Dr. Siew Mai. For money it can log, find, correct and delete other spending, manage regular bills and card nicknames, and sum up a month or a week. It can leave a line for Har Kow and for Coach Cheong Fun too. Dr. Siew Mai says her line on her page and on Home. Bao says his on his page and on Home, Har Kow on the money page and on Home, and the Coach from the basket. Keeping the friends quiet or a birthday wins over all of them. The connector doesn't take photos yet.
+The connector lets the Claude app log, find, correct and delete meals, add up spending and nutrition, list favourites, leave a line for Bao, send a notification and change the lines of Bao's reminders. It can also log and look up how the body feels, such as a headache or a cold, and leave a line for Dr. Siew Mai. For money it can log, find, correct and delete other spending, manage regular bills and card nicknames, sum up a month or a week, save what each card gives back and say which to use next. It can leave a line for Har Kow and for Coach Cheong Fun too. Dr. Siew Mai says her line on her page and on Home. Bao says his on his page and on Home, Har Kow on the money page and on Home, and the Coach from the basket. Keeping the friends quiet or a birthday wins over all of them. The connector doesn't take photos yet.
 
 It runs as a Supabase function called `diary`. The source is in `connector/`, and `npm run build:connector` bundles it into the file that Supabase runs. Claude has signed in through it on a real Supabase project. It hasn't been tried in the Claude phone app yet.
 

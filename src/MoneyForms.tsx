@@ -8,7 +8,7 @@ import {
 } from './money'
 import { newRecord } from './diary'
 import { monthName } from './kow'
-import { PaidBy } from './PaidBy'
+import { PaidBy, tidyPaid } from './PaidBy'
 
 export type ExpenseDraft = Omit<Expense, 'category' | 'cents'> & { category?: ExpenseCategory; cents: number | null }
 export type BillDraft = Omit<Bill, 'category' | 'cents' | 'day' | 'from'> &
@@ -107,7 +107,7 @@ export function ExpenseForm({ initial, editing, cards, bills, viewOnly, onSignIn
     const { category } = draft
     if (!category) return setError('Pick a category first.')
     void persist('save', () => onSave({
-      ...draft, category, name: draft.name.trim(), note: draft.note.trim(), cents: Math.round(Number(amount) * 100),
+      ...tidyPaid(draft), category, name: draft.name.trim(), note: draft.note.trim(), cents: Math.round(Number(amount) * 100),
     }))
   }
 
@@ -147,7 +147,7 @@ export function ExpenseForm({ initial, editing, cards, bills, viewOnly, onSignIn
           </p>
         )}
         <p className="ef-hint">Meals go in the food diary and medical bills in “Feeling something”. Both show up here by themselves.</p>
-        <PaidBy value={draft.method} cards={cards} onChange={(method) => setDraft({ ...draft, method })} />
+        <PaidBy value={draft} cards={cards} onChange={(paid) => setDraft({ ...draft, ...paid })} />
         <label>
           Notes{' '}
           <textarea rows={2} maxLength={1500} value={draft.note} onChange={(event) => setDraft({ ...draft, note: event.target.value })} />
@@ -188,7 +188,7 @@ export function BillForm({ initial, editing, today, cards, expenses, viewOnly, o
     const { category } = draft
     if (!category) return setError('Pick a category first.')
     void persist('save', () => onSave({
-      ...draft, category, from, name: draft.name.trim(), day: Number(day), cents: Math.round(Number(amount) * 100),
+      ...tidyPaid(draft), category, from, name: draft.name.trim(), day: Number(day), cents: Math.round(Number(amount) * 100),
     }))
   }
 
@@ -239,7 +239,7 @@ export function BillForm({ initial, editing, today, cards, expenses, viewOnly, o
           </p>
         )}
         <Categories value={draft.category} choose={(category) => { setError(''); setDraft({ ...draft, category }) }} />
-        <PaidBy value={draft.method} cards={cards} onChange={(method) => setDraft({ ...draft, method })} />
+        <PaidBy value={draft} cards={cards} onChange={(paid) => setDraft({ ...draft, ...paid })} />
         <p className="ef-hint">
           {editing
             ? 'Changes apply to months not added yet. Deleting stops it, and months already added stay.'

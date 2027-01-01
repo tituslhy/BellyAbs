@@ -1,6 +1,7 @@
 // What Har Kow, CPA says. Cheeky, never scolding, and nothing the books can't back up.
 import type { Diary, Preferences } from './diary'
 import { biggest, categories, dollars, lastWeek, monday, monthOf, monthStart, ranked, share, tally, type MonthPicture } from './money'
+import type { CardMonth } from './rewards'
 
 const MONTH_ONLY: Intl.DateTimeFormatOptions = { month: 'long' }
 export const monthName = (month: string, options = MONTH_ONLY) =>
@@ -46,4 +47,16 @@ export function monthLine(picture: MonthPicture, { preferences, money }: Diary, 
   if (!picture.finished) return `So far, ${part} on ${what}. The month isn’t over.`
   if (category === 'medical') return `${part} went on medical bills. Look after yourself first.`
   return category === 'food' ? `Wah, ${part} on food. Can eat cheaper or not?` : `Wah, ${part} on ${what}. That’s the big one.`
+}
+
+/** A short word on the cards. It never asks anyone to spend more. */
+export function kowTip(cards: CardMonth[], preferences: Preferences, today: string): string | undefined {
+  if (hush(preferences, today)) return
+  const mine = cards.filter(({ card }) => !card.removed)
+  for (const { card, caps } of mine) {
+    const full = caps.find((cap) => cap.used >= cap.most)
+    if (full) return `${card.name}’s ${full.name} bonus is full for the month. Try “Which card next?”.`
+  }
+  const met = mine.find(({ min }) => min?.met)
+  if (met) return `${met.card.name} has passed its minimum, so its bonus is on.`
 }

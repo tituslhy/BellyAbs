@@ -4,6 +4,7 @@ import { type Entry, type Feeling, feelingTypes, shiftDate, summarise, unpaid, v
 import { DiaryError, type Login } from './diary-login'
 import type { Bill, Card, Expense } from '../src/money'
 import { cardsFor, methodFor, paymentFields, paymentShown, registerMoneyTools } from './money-tools'
+import { registerRewardTools } from './rewards-tools'
 
 const PAGE = 500
 const MOST_MEALS = 100
@@ -781,4 +782,5 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
   )
 
   registerMoneyTools(server, answer, correct)
+  registerRewardTools(server, answer)
 }

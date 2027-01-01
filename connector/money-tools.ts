@@ -106,6 +106,10 @@ function weekPeriod(books: Books, expenses: Expense[], start: string, today: str
   return { picture, before: previous?.total ? previous : null }
 }
 
+/** Writes the months that have come due. The database adds each one only once, whoever asks. */
+export const addDue = async ({ owner, ask, today }: Diary) =>
+  (await ask<number | null>((db) => db.rpc('add_due_bills', { for_user: owner, today: today.date }))) ?? 0
+
 export function registerMoneyTools(server: McpServer, answer: Answer, correct: Correct): void {
   const name = z.string().trim().min(1).max(200)
   const meanings = expenseCategories.map((id) => id + ' is ' + categories[id]).join(', ')
@@ -125,10 +129,6 @@ export function registerMoneyTools(server: McpServer, answer: Answer, correct: C
   const writes = { readOnlyHint: false, openWorldHint: false }
   const reads = { readOnlyHint: true, openWorldHint: false }
   const cents = (paid: number) => Math.round(paid * 100)
-
-  /** Writes the months that have come due. The database adds each one only once, whoever asks. */
-  const addDue = async ({ owner, ask, today }: Diary) =>
-    (await ask<number | null>((db) => db.rpc('add_due_bills', { for_user: owner, today: today.date }))) ?? 0
 
   const billsOf = async ({ owner, ask }: Diary) =>
     (await ask<{ details: Bill; added_through: string | null }[] | null>((db) =>
