@@ -84,6 +84,7 @@ function CardLine({ card, viewOnly, saveMileValue }: { card: CardMonth; viewOnly
           <p className="kow-rate-line">
             {min.met
               ? `Minimum of ${dollars(min.needed)} reached`
+              : card.over ? `Minimum of ${dollars(min.needed)} not reached, with ${dollars(card.spentCents)} counted`
               : `${dollars(card.spentCents)} of the ${dollars(min.needed)} minimum · ${dollars(min.needed - card.spentCents)} to go`}
           </p>
         </>
@@ -94,9 +95,12 @@ function CardLine({ card, viewOnly, saveMileValue }: { card: CardMonth; viewOnly
         {card.count === 1 ? '1 purchase' : card.count + ' purchases'} counted, {dollars(card.spentCents)}
         {card.left.count > 0 && ` · ${dollars(card.left.cents)} earns nothing on this card`}
       </p>
+      {card.unpriced > 0 && (
+        <p className="kow-rate-line">{card.unpriced} with no price noted, so these figures are at least this much.</p>
+      )}
       {card.noShop > 0 && (
         <p className="kow-rate-line">
-          {card.noShop === 1 ? '1 has' : card.noShop + ' have'} no shop noted, so no shop bonus is counted unless the name says it.
+          {card.noShop === 1 ? '1 has' : card.noShop + ' have'} no shop noted, so a shop bonus may be missing.
         </p>
       )}
       {kind === 'miles' && (saveMileValue
@@ -174,6 +178,12 @@ function Choice({ option, best }: { option: Option; best?: boolean }) {
         </p>
       )}
       {option.usedUp.length > 0 && <p className="kow-rate-line">{option.usedUp.join(', ')} bonus is used up</p>}
+      {option.waitingFull.length > 0 && (
+        <p className="kow-rate-line">{option.waitingFull.join(', ')} bonus is already full, waiting on the minimum</p>
+      )}
+      {option.releases > 0 && (
+        <p className="kow-rate-line">Reaches the minimum, which also releases {earned(option.releases, kind)} already waiting</p>
+      )}
       <p className="kow-rate-line">Rates as of {checked(option.asOf)}</p>
     </li>
   )

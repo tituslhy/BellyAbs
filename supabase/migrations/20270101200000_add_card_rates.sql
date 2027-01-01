@@ -5,7 +5,7 @@ create table public.card_rates (
   id text not null check (char_length(id) between 1 and 80),
   details jsonb not null check (
     jsonb_typeof(details) = 'object'
-    and octet_length(details::text) <= 32768
+    and octet_length(details::text) <= 262144
     and coalesce(details->>'id' = id, false)
     and coalesce(jsonb_typeof(details->'versions') = 'array', false)
   ),

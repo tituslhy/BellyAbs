@@ -17,7 +17,7 @@ export function PaidBy({ value, cards, onChange }: {
   // A card that was since removed stays on what it paid for.
   if (method && !choices.includes(method)) choices.push(method)
   // The shop and where it was paid matter for what a card gives back, so they are asked only then.
-  const detail = !!method?.startsWith('card') || !!merchant || online != null
+  const detail = !!method?.startsWith('card') || merchant != null || online != null
   return (
     <>
       <div role="group" aria-label="Paid by">

@@ -51,6 +51,7 @@ export type RateVersion = {
 export type CardRates = { id: string; versions: RateVersion[]; mileValue?: number }
 
 const MOST_VERSIONS = 24
+const MOST_TEXT = 100_000 // of one card's whole history, well inside what the database takes
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -84,12 +85,22 @@ function oneOf<T extends string>(value: unknown, known: readonly T[], what: stri
 }
 
 const merchants = (value: unknown, what: string) => list(value, 60, what, (item) => text(item, 60, 'Each shop in ' + what))
+/** Rates are worked in hundredths, so a finer one would be rounded without anyone knowing. */
+function rateOf(value: unknown, what: string): number {
+  const rate = number(value, 0, 100, what)
+  if (Math.abs(rate * 100 - Math.round(rate * 100)) > 1e-6) throw new Error(`${what} can have two decimals at most.`)
+  return rate
+}
 const categoryList = (value: unknown, what: string) =>
   list(value, 12, what, (item) => oneOf(item, Object.keys(categories) as CategoryId[], 'A category'))
 
 function readMatch(value: unknown, what: string): Match {
   const match = only(value, ['merchants', 'except', 'categories', 'online', 'currencies', 'minCents'], what)
   if (match.online !== undefined && typeof match.online !== 'boolean') throw new Error(`${what} online must be true or false.`)
+  for (const key of ['merchants', 'categories', 'currencies']) {
+    const given = match[key]
+    if (Array.isArray(given) && !given.length) throw new Error(`${what} ${key} is empty, so nothing would fit. Leave it out.`)
+  }
   const read: Match = {
     ...(match.merchants !== undefined && { merchants: merchants(match.merchants, 'merchants') }),
     ...(match.except !== undefined && { except: merchants(match.except, 'except') }),
@@ -115,7 +126,8 @@ export function readVersion(value: unknown): RateVersion {
   const from = text(v.from, 7, 'from')
   if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(from)) throw new Error('from must be a month, YYYY-MM.')
   const asOf = text(v.asOf, 10, 'asOf')
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf)) throw new Error('asOf must be a date, YYYY-MM-DD.')
+  const checked = /^\d{4}-\d{2}-\d{2}$/.test(asOf) ? new Date(asOf + 'T00:00:00Z') : undefined
+  if (!checked || Number.isNaN(checked.getTime()) || !checked.toISOString().startsWith(asOf)) throw new Error('asOf must be a real date, YYYY-MM-DD.')
   const caps = v.caps === undefined ? undefined : Object.fromEntries(
     Object.entries(only(v.caps, Object.keys(v.caps as object), 'caps')).map(([name, most]) => [text(name, 60, 'A cap name'), whole(most, 'A cap')]),
   )
@@ -129,7 +141,7 @@ export function readVersion(value: unknown): RateVersion {
         throw new Error(`${name} uses a cap that caps doesn't list.`)
       if (needsMin !== undefined && typeof needsMin !== 'boolean') throw new Error(`${name} needsMin must be true or false.`)
       if (needsMin && !minSpendCents) throw new Error(`${name} needs a minimum, so give minSpendCents.`)
-      return { rate: number(rate, 0, 100, 'A rate'), ...(cap !== undefined && { cap: cap as string }), ...(needsMin === true && { needsMin }) }
+      return { rate: rateOf(rate, 'A rate'), ...(cap !== undefined && { cap: cap as string }), ...(needsMin === true && { needsMin }) }
     })
     return {
       name,
@@ -144,7 +156,7 @@ export function readVersion(value: unknown): RateVersion {
     from,
     asOf,
     kind: oneOf(v.kind, ['cashback', 'miles'] as const, 'kind'),
-    base: number(v.base, 0, 100, 'base'),
+    base: rateOf(v.base, 'base'),
     rules,
     ...(minSpendCents !== undefined && { minSpendCents }),
     ...(caps && { caps }),
@@ -179,7 +191,10 @@ export function readCardRates(value: unknown): CardRates {
 export function withVersion(rates: CardRates | undefined, id: string, version: RateVersion): CardRates {
   const versions = [...(rates?.versions ?? []).filter((v) => v.from !== version.from), version]
   versions.sort((a, b) => a.from.localeCompare(b.from))
-  return { ...rates, id, versions: versions.slice(-MOST_VERSIONS) }
+  const kept = versions.slice(-MOST_VERSIONS)
+  while (kept.length > 1 && JSON.stringify(kept).length > MOST_TEXT) kept.shift()
+  if (JSON.stringify(kept).length > MOST_TEXT) throw new Error('These rules are too long to save. Use shorter lists and notes.')
+  return { ...rates, id, versions: kept }
 }
 
 /** The rates that apply in a month. Months before the first are worked out with the first. */
@@ -197,7 +212,7 @@ export type Purchase = {
 }
 
 const words = (value: string) => ` ${value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `
-/** Whole words only, so SAM isn't found in Samsung. */
+/** Whole words only, so CAB isn't found in Cabbage. */
 const mentions = (value: string | null | undefined, shops: string[] = []) => {
   if (!value) return false
   const said = words(value)
@@ -263,9 +278,11 @@ export type CardMonth = {
   min: { needed: number; met: boolean } | null
   caps: CapUse[]
   noShop: number // purchases with no shop noted, where a shop could earn more
+  over: boolean // the month has ended, so nothing is waiting any more
+  unpriced: number // paid with this card but no price noted, so the figures are at least these
 }
 
-function cardMonth(card: Card, rates: CardRates, month: string, paid: Spend[]): CardMonth {
+function cardMonth(card: Card, rates: CardRates, month: string, paid: Spend[], over: boolean, unpriced: number): CardMonth {
   const version = versionFor(rates, month)
   const eligible = paid.filter((s) => !excluded(s, version))
   const spentCents = eligible.reduce((sum, s) => sum + s.cents, 0)
@@ -294,13 +311,15 @@ function cardMonth(card: Card, rates: CardRates, month: string, paid: Spend[]): 
       cents: paid.reduce((sum, s) => sum + s.cents, 0) - spentCents,
     },
     sure: totalOf(version, sure),
-    reach: totalOf(version, reach),
+    reach: totalOf(version, over ? sure : reach),
     min: needed === undefined ? null : { needed, met },
     caps: Object.entries(version.caps ?? {}).map(([name, most]) => {
       const used = within(version, name, sure.capped.get(name) ?? 0)
-      return { name, most, used, waiting: within(version, name, reach.capped.get(name) ?? 0) - used }
+      return { name, most, used, waiting: over ? 0 : within(version, name, reach.capped.get(name) ?? 0) - used }
     }),
     noShop: shopsMatter ? eligible.filter((s) => !s.merchant).length : 0,
+    over,
+    unpriced,
   }
 }
 
@@ -322,8 +341,12 @@ export function rewards(books: Books, rates: CardRates[], month: string, today: 
   for (const card of [...own].sort((a, b) => a.name.localeCompare(b.name))) {
     const set = rates.find((r) => r.id === card.id)
     const paid = inside.filter((s) => s.method === 'card:' + card.id)
+    const unpriced = [...books.entries, ...(books.feelings ?? []), ...(books.money?.expenses ?? [])].filter(
+      (r) => r.method === 'card:' + card.id && r.cents == null && monthStart(month) <= r.date && r.date <= end,
+    ).length
     // A removed card stays in the months it paid for.
-    if (set && (paid.length || !card.removed)) cards.push(cardMonth(card, set, month, paid))
+    if (set && (paid.length || unpriced || !card.removed))
+      cards.push(cardMonth(card, set, month, paid, month < monthOf(today), unpriced))
   }
   return {
     month,
@@ -345,6 +368,8 @@ export type Option = {
   fee: number // cents of foreign fee
   excluded: boolean
   usedUp: string[] // caps that have no more to give
+  waitingFull: string[] // caps already filled by what is waiting on the minimum
+  releases: number // waiting from earlier purchases that this one would set free, by reaching the minimum
 }
 
 const typical: Record<SpendKind, Partial<Purchase>> = {
@@ -369,7 +394,6 @@ function atShop(plain: Purchase, { match }: Rule): Purchase {
     ...(match.merchants && { merchant: match.merchants[0] }),
     ...(currency && { currency }),
     ...(match.online !== undefined && { online: match.online }),
-    cents: Math.max(plain.cents, match.minCents ?? 0),
   }
 }
 
@@ -381,33 +405,44 @@ function option(card: Card, rates: CardRates, now: CardMonth, p: Purchase, amoun
   const met = !now.min || now.min.met || (amountGiven && !excluded(p, version) && now.spentCents + p.cents >= needed)
   const fee = p.currency ? Math.round((p.cents * (version.fxFee ?? 0)) / 100) : 0
   const usedUp = new Set<string>()
-  const gain = (counted: (part: Part) => boolean, used: (cap: CapUse) => number): Gain => {
+  const waitingFull = new Set<string>()
+  // A purchase that reaches the minimum also sets free what earlier ones had waiting.
+  const releases = now.min && !now.min.met && met ? now.reach - now.sure : 0
+  const gain = (counted: (part: Part) => boolean, used: (cap: CapUse) => number, freed = 0): Gain => {
     let earned = 0
+    const taken = new Map<string, number>() // by this purchase itself, when two parts share a cap
     for (const part of parts.filter(counted)) {
       let amount = earns(p.cents, part.rate, version)
       const cap = part.cap === undefined ? undefined : now.caps.find((c) => c.name === part.cap)
       if (cap) {
-        const room = Math.max(0, cap.most - used(cap))
-        if (!room) usedUp.add(cap.name)
+        const mine = taken.get(cap.name) ?? 0
+        const room = Math.max(0, cap.most - used(cap) - mine)
+        if (!room) (cap.used >= cap.most || mine ? usedUp : waitingFull).add(cap.name)
         amount = Math.min(amount, room)
+        taken.set(cap.name, mine + amount)
       }
       earned += amount
     }
-    const worth = version.kind === 'miles' ? Math.round(earned * (rates.mileValue ?? MILE_VALUE) * 100) : earned
+    const all = earned + freed
+    const worth = version.kind === 'miles' ? Math.round(all * (rates.mileValue ?? MILE_VALUE) * 100) : all
     return { earned, value: worth - fee }
   }
   const everything = (cap: CapUse) => cap.used + cap.waiting
+  const sure = gain((part) => met || !part.needsMin, met ? everything : (cap) => cap.used, releases)
+  const reach = gain(() => true, everything)
   return {
     card,
     kind: version.kind,
     asOf: version.asOf,
     ...(shop && { shop }),
-    sure: gain((part) => met || !part.needsMin, met ? everything : (cap) => cap.used),
-    reach: gain(() => true, everything),
+    sure,
+    reach,
     togo: met || !parts.some((part) => part.needsMin) ? 0 : needed - now.spentCents,
     fee,
     excluded: excluded(p, version),
     usedUp: [...usedUp],
+    waitingFull: [...waitingFull].filter((name) => !usedUp.has(name)),
+    releases,
   }
 }
 
@@ -430,8 +465,7 @@ export function whichCard(books: Books, rates: CardRates[], today: string, kind:
   for (const now of month.cards) {
     if (now.card.removed) continue
     const own = rates.find((r) => r.id === now.card.id)!
-    const general = option(now.card, own, now, plain, amount !== undefined)
-    anywhere.push(general)
+    anywhere.push(option(now.card, own, now, plain, amount !== undefined))
     const version = versionFor(own, now.month)
     for (const rule of version.rules) {
       if (!rule.for?.includes(kind) || !(rule.match.merchants || rule.match.currencies)) continue
@@ -439,10 +473,12 @@ export function whichCard(books: Books, rates: CardRates[], today: string, kind:
       // An earlier rule may catch the purchase first, and then this one never applies.
       if (ruleFor(there, version) !== rule) continue
       const found = option(now.card, own, now, there, amount !== undefined, rule.name)
-      const rate = (gain: Gain) => gain.value / there.cents
-      if (rate(found.reach) > general.reach.value / plain.cents) shops.push(found)
+      shops.push(found)
     }
   }
+  // Worth listing only if it beats the best there is anywhere.
+  const top = (of: (o: Option) => number) => Math.max(0, ...anywhere.map(of))
+  const beats = (o: Option) => o.sure.value > top((a) => a.sure.value) || o.reach.value > top((a) => a.reach.value)
   const best = (a: Option, b: Option) => b.sure.value - a.sure.value || b.reach.value - a.reach.value || a.card.name.localeCompare(b.card.name)
-  return { kind, cents, anywhere: anywhere.sort(best), shops: shops.sort(best) }
+  return { kind, cents, anywhere: anywhere.sort(best), shops: shops.filter(beats).sort(best) }
 }

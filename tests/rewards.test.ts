@@ -18,7 +18,7 @@ const town: RateVersion = readVersion({
   base: 0.5,
   minSpendCents: 50_000,
   caps: { Food: 1500, Grocer: 200, Ringgit: 1000 },
-  exclude: { merchants: ['SAM', 'utilities'] },
+  exclude: { merchants: ['CAB', 'utilities'] },
   rules: [
     {
       name: 'Eating in ringgit', match: { categories: ['food'], currencies: ['MYR'], online: false },
@@ -103,16 +103,16 @@ test('each purchase is rounded the way its card says', () => {
     rewards(diary([], [spend('a', '2028-03-02', cents, { method: 'card:' + id })]), rates, '2028-03', '2028-03-31')
       .cards.find((c) => c.card.id === id)!.sure
   // 19.50 rounds to 20, and 19.49 to 19. The cashback is then cut, not rounded.
-  assert.equal(total('flat', 1950), 28)
-  assert.equal(total('flat', 1949), 26)
+  assert.equal(total('flat', 1250), 18)
+  assert.equal(total('flat', 1249), 16)
   // The cents are dropped, then 45 × 1.1 = 49.5 rounds to 50 miles.
   assert.equal(total('sky', 4590), 50)
 })
 
 test('what a card excludes earns nothing and doesn’t count to the minimum', () => {
   const books = diary([], [
-    spend('SAM kiosk', '2028-03-02', 9_000, { category: 'home' }),
-    spend('Samsung phone', '2028-03-03', 9_000, { category: 'shopping' }),
+    spend('CAB kiosk', '2028-03-02', 9_000, { category: 'home' }),
+    spend('Cabbage phone', '2028-03-03', 9_000, { category: 'shopping' }),
     spend('phone bill', '2028-03-04', 1_000, { category: 'home', merchant: 'City Utilities' }),
   ])
   const found = march(books)
@@ -197,4 +197,67 @@ test('rules that would mislead are refused', () => {
   assert.throws(() => readVersion({ ...good, base: 150 }), /base/)
   assert.throws(() => readCardRates({ id: 'town', versions: [] }))
   assert.throws(() => readCardRates({ id: 'town', versions: [good, good] }), /own month/)
+})
+
+test('a purchase that reaches the minimum is ranked with what it releases', () => {
+  const near: RateVersion = readVersion({
+    from: '2028-01', asOf: '2028-01-05', kind: 'cashback', base: 0.5, minSpendCents: 50_000, caps: { F: 1000 },
+    rules: [{ name: 'All shopping', match: { categories: ['shopping'] }, earn: [{ rate: 5, cap: 'F', needsMin: true }] }],
+  })
+  const plainer: RateVersion = readVersion({ from: '2028-01', asOf: '2028-01-05', kind: 'cashback', base: 1, rules: [] })
+  const books = diary([], [spend('before', '2028-03-02', 45_000, { category: 'shopping' })])
+  const choice = whichCard(books, [{ id: 'town', versions: [near] }, { id: 'flat', versions: [plainer] }], '2028-03-10', 'online', 5_000)
+  assert.equal(choice.anywhere[0].card.id, 'town')
+  assert.equal(choice.anywhere[0].sure.earned, 0) // the cap is already full of what waited
+  assert.equal(choice.anywhere[0].releases, 1000)
+  assert.equal(choice.anywhere[0].sure.value, 1000)
+  assert.deepEqual(choice.anywhere[0].waitingFull, ['F'])
+  assert.deepEqual(choice.anywhere[0].usedUp, [])
+})
+
+test('a finished month has nothing waiting, and a price not noted makes the figures minimums', () => {
+  const books = diary([meal('lunch', '2028-03-02', 2_000), { ...meal('unpriced', '2028-03-03', 0), cents: null }])
+  const past = rewards(books, rates, '2028-03', '2028-06-01').cards.find((c) => c.card.id === 'town')!
+  assert.equal(past.over, true)
+  assert.equal(past.reach, past.sure)
+  assert.ok(past.caps.every((cap) => cap.waiting === 0))
+  assert.equal(past.unpriced, 1)
+})
+
+test('a rule’s smallest purchase never inflates the amount, and a worse shop isn’t offered', () => {
+  const big: RateVersion = readVersion({
+    from: '2028-01', asOf: '2028-01-05', kind: 'cashback', base: 0.5,
+    rules: [{ name: 'Big Shop', match: { merchants: ['Big Shop'], minCents: 15_000 }, earn: [{ rate: 3 }], for: ['other'] }],
+  })
+  const better: RateVersion = readVersion({ from: '2028-01', asOf: '2028-01-05', kind: 'cashback', base: 4, rules: [] })
+  assert.deepEqual(whichCard(diary(), [{ id: 'town', versions: [big] }], '2028-03-10', 'other', 1_000).shops, [])
+  assert.equal(whichCard(diary(), [{ id: 'town', versions: [big] }], '2028-03-10', 'other', 20_000).shops.length, 1)
+  const both = [{ id: 'town', versions: [big] }, { id: 'flat', versions: [better] }]
+  assert.deepEqual(whichCard(diary(), both, '2028-03-10', 'other', 20_000).shops, [])
+})
+
+test('one rule naming a cap twice stays within it, and unclear rules are refused', () => {
+  const twice: RateVersion = readVersion({
+    from: '2028-01', asOf: '2028-01-05', kind: 'cashback', base: 0, caps: { One: 500 },
+    rules: [{ name: 'Online', match: { online: true }, earn: [{ rate: 5, cap: 'One' }, { rate: 5, cap: 'One' }] }],
+  })
+  assert.equal(whichCard(diary(), [{ id: 'town', versions: [twice] }], '2028-03-10', 'online').anywhere[0].sure.earned, 500)
+  const good = { from: '2028-01', asOf: '2028-01-05', kind: 'cashback', base: 1, rules: [] }
+  assert.throws(() => readVersion({ ...good, asOf: '2028-02-30' }), /real date/)
+  assert.throws(() => readVersion({ ...good, asOf: '2028-13-01' }), /real date/)
+  assert.throws(() => readVersion({ ...good, base: 1.125 }), /two decimals/)
+  assert.throws(() => readVersion({ ...good, rules: [{ name: 'x', match: { merchants: [], online: true }, earn: [] }] }), /empty/)
+})
+
+test('a very long history drops its oldest months rather than failing to save', () => {
+  const long = (month: string) => readVersion({
+    from: month, asOf: '2028-01-05', kind: 'cashback', base: 1,
+    rules: Array.from({ length: 40 }, (_, i) => ({
+      name: 'rule ' + i, match: { merchants: Array.from({ length: 20 }, (_, j) => `a shop with a long name ${j}`) }, earn: [{ rate: 1 }],
+    })),
+  })
+  let saved: CardRates | undefined
+  for (let month = 1; month <= 12; month++) saved = withVersion(saved, 'town', long(`2028-${String(month).padStart(2, '0')}`))
+  assert.ok(JSON.stringify(saved!.versions).length <= 100_000)
+  assert.equal(saved!.versions.at(-1)!.from, '2028-12')
 })

@@ -344,6 +344,7 @@ function weekPeriod(books, expenses, start, today) {
   const previous = fair ? tally(books, since, shiftDate(since, 6)) : null;
   return { picture, before: previous?.total ? previous : null };
 }
+var addDue = async ({ owner, ask, today }) => await ask((db) => db.rpc("add_due_bills", { for_user: owner, today: today.date })) ?? 0;
 function registerMoneyTools(server, answer, correct) {
   const name = z.string().trim().min(1).max(200);
   const meanings = expenseCategories.map((id2) => id2 + " is " + categories[id2]).join(", ");
@@ -361,7 +362,6 @@ function registerMoneyTools(server, answer, correct) {
   const writes = { readOnlyHint: false, openWorldHint: false };
   const reads = { readOnlyHint: true, openWorldHint: false };
   const cents = (paid) => Math.round(paid * 100);
-  const addDue = async ({ owner, ask, today }) => await ask((db) => db.rpc("add_due_bills", { for_user: owner, today: today.date })) ?? 0;
   const billsOf = async ({ owner, ask }) => (await ask(
     (db) => db.from("regular_bills").select("details,added_through").eq("user_id", owner).order("id")
   )).map(({ details, added_through }) => ({ ...details, added_through }));
@@ -726,6 +726,7 @@ var spendKinds = {
 };
 var MILE_VALUE = 0.015;
 var MOST_VERSIONS = 24;
+var MOST_TEXT = 1e5;
 var isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 function only(value, keys, what) {
   if (!isObject(value)) throw new Error(`${what} must be an object.`);
@@ -745,9 +746,9 @@ var whole = (value, what) => {
   if (!Number.isInteger(number(value, 1, 1e12, what))) throw new Error(`${what} must be a whole number.`);
   return value;
 };
-function list(value, most, what, read) {
+function list(value, most, what, read2) {
   if (!Array.isArray(value) || value.length > most) throw new Error(`${what} must be a list of up to ${most}.`);
-  return value.map(read);
+  return value.map(read2);
 }
 function oneOf(value, known, what) {
   const found = known.find((item) => item === value);
@@ -755,11 +756,20 @@ function oneOf(value, known, what) {
   return found;
 }
 var merchants = (value, what) => list(value, 60, what, (item) => text(item, 60, "Each shop in " + what));
+function rateOf(value, what) {
+  const rate = number(value, 0, 100, what);
+  if (Math.abs(rate * 100 - Math.round(rate * 100)) > 1e-6) throw new Error(`${what} can have two decimals at most.`);
+  return rate;
+}
 var categoryList = (value, what) => list(value, 12, what, (item) => oneOf(item, Object.keys(categories), "A category"));
 function readMatch(value, what) {
   const match = only(value, ["merchants", "except", "categories", "online", "currencies", "minCents"], what);
   if (match.online !== void 0 && typeof match.online !== "boolean") throw new Error(`${what} online must be true or false.`);
-  const read = {
+  for (const key of ["merchants", "categories", "currencies"]) {
+    const given = match[key];
+    if (Array.isArray(given) && !given.length) throw new Error(`${what} ${key} is empty, so nothing would fit. Leave it out.`);
+  }
+  const read2 = {
     ...match.merchants !== void 0 && { merchants: merchants(match.merchants, "merchants") },
     ...match.except !== void 0 && { except: merchants(match.except, "except") },
     ...match.categories !== void 0 && { categories: categoryList(match.categories, "categories") },
@@ -772,16 +782,17 @@ function readMatch(value, what) {
     },
     ...match.minCents !== void 0 && { minCents: whole(match.minCents, "minCents") }
   };
-  if (!read.merchants?.length && !read.categories?.length && !read.currencies?.length && read.online === void 0)
+  if (!read2.merchants?.length && !read2.categories?.length && !read2.currencies?.length && read2.online === void 0)
     throw new Error(`${what} must say what it fits. Use base for everything else.`);
-  return read;
+  return read2;
 }
 function readVersion(value) {
   const v = only(value, ["from", "asOf", "kind", "base", "rules", "minSpendCents", "caps", "exclude", "rounding", "fxFee", "notes"], "The rates");
   const from = text(v.from, 7, "from");
   if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(from)) throw new Error("from must be a month, YYYY-MM.");
   const asOf = text(v.asOf, 10, "asOf");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf)) throw new Error("asOf must be a date, YYYY-MM-DD.");
+  const checked = /^\d{4}-\d{2}-\d{2}$/.test(asOf) ? /* @__PURE__ */ new Date(asOf + "T00:00:00Z") : void 0;
+  if (!checked || Number.isNaN(checked.getTime()) || !checked.toISOString().startsWith(asOf)) throw new Error("asOf must be a real date, YYYY-MM-DD.");
   const caps = v.caps === void 0 ? void 0 : Object.fromEntries(
     Object.entries(only(v.caps, Object.keys(v.caps), "caps")).map(([name, most]) => [text(name, 60, "A cap name"), whole(most, "A cap")])
   );
@@ -795,7 +806,7 @@ function readVersion(value) {
         throw new Error(`${name} uses a cap that caps doesn't list.`);
       if (needsMin !== void 0 && typeof needsMin !== "boolean") throw new Error(`${name} needsMin must be true or false.`);
       if (needsMin && !minSpendCents) throw new Error(`${name} needs a minimum, so give minSpendCents.`);
-      return { rate: number(rate, 0, 100, "A rate"), ...cap !== void 0 && { cap }, ...needsMin === true && { needsMin } };
+      return { rate: rateOf(rate, "A rate"), ...cap !== void 0 && { cap }, ...needsMin === true && { needsMin } };
     });
     return {
       name,
@@ -810,7 +821,7 @@ function readVersion(value) {
     from,
     asOf,
     kind: oneOf(v.kind, ["cashback", "miles"], "kind"),
-    base: number(v.base, 0, 100, "base"),
+    base: rateOf(v.base, "base"),
     rules,
     ...minSpendCents !== void 0 && { minSpendCents },
     ...caps && { caps },
@@ -834,14 +845,17 @@ var readMileValue = (value) => number(value, 0, 1, "The value of a mile, in S$,"
 function readCardRates(value) {
   const { id: id2, versions, mileValue } = only(value, ["id", "versions", "mileValue"], "A card’s rates");
   if (typeof id2 !== "string" || !/^[\w-]{1,80}$/.test(id2)) throw new Error("A card’s rates need the card’s ID.");
-  const read = list(versions, MOST_VERSIONS, "versions", readVersion).sort((a, b) => a.from.localeCompare(b.from));
-  if (!read.length || new Set(read.map((v) => v.from)).size !== read.length) throw new Error("Each version needs its own month.");
-  return { id: id2, versions: read, ...mileValue != null && { mileValue: readMileValue(mileValue) } };
+  const read2 = list(versions, MOST_VERSIONS, "versions", readVersion).sort((a, b) => a.from.localeCompare(b.from));
+  if (!read2.length || new Set(read2.map((v) => v.from)).size !== read2.length) throw new Error("Each version needs its own month.");
+  return { id: id2, versions: read2, ...mileValue != null && { mileValue: readMileValue(mileValue) } };
 }
 function withVersion(rates, id2, version) {
   const versions = [...(rates?.versions ?? []).filter((v) => v.from !== version.from), version];
   versions.sort((a, b) => a.from.localeCompare(b.from));
-  return { ...rates, id: id2, versions: versions.slice(-MOST_VERSIONS) };
+  const kept = versions.slice(-MOST_VERSIONS);
+  while (kept.length > 1 && JSON.stringify(kept).length > MOST_TEXT) kept.shift();
+  if (JSON.stringify(kept).length > MOST_TEXT) throw new Error("These rules are too long to save. Use shorter lists and notes.");
+  return { ...rates, id: id2, versions: kept };
 }
 var versionFor = ({ versions }, month) => versions.filter((v) => v.from <= month).at(-1) ?? versions[0];
 var words = (value) => ` ${value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
@@ -875,7 +889,7 @@ function put(into, { cap }, amount2) {
 }
 var within = ({ caps }, cap, amount2) => Math.min(amount2, caps?.[cap] ?? amount2);
 var totalOf = (version, { free, capped }) => [...capped].reduce((sum, [cap, amount2]) => sum + within(version, cap, amount2), free);
-function cardMonth(card, rates, month, paid) {
+function cardMonth(card, rates, month, paid, over, unpriced) {
   const version = versionFor(rates, month);
   const eligible = paid.filter((s) => !excluded(s, version));
   const spentCents = eligible.reduce((sum, s) => sum + s.cents, 0);
@@ -904,13 +918,15 @@ function cardMonth(card, rates, month, paid) {
       cents: paid.reduce((sum, s) => sum + s.cents, 0) - spentCents
     },
     sure: totalOf(version, sure),
-    reach: totalOf(version, reach),
+    reach: totalOf(version, over ? sure : reach),
     min: needed === void 0 ? null : { needed, met },
     caps: Object.entries(version.caps ?? {}).map(([name, most]) => {
       const used = within(version, name, sure.capped.get(name) ?? 0);
-      return { name, most, used, waiting: within(version, name, reach.capped.get(name) ?? 0) - used };
+      return { name, most, used, waiting: over ? 0 : within(version, name, reach.capped.get(name) ?? 0) - used };
     }),
-    noShop: shopsMatter ? eligible.filter((s) => !s.merchant).length : 0
+    noShop: shopsMatter ? eligible.filter((s) => !s.merchant).length : 0,
+    over,
+    unpriced
   };
 }
 var inUse2 = (cards) => cards.filter((card) => !card.removed).sort((a, b) => a.name.localeCompare(b.name));
@@ -922,7 +938,11 @@ function rewards(books, rates, month, today) {
   for (const card of [...own].sort((a, b) => a.name.localeCompare(b.name))) {
     const set = rates.find((r) => r.id === card.id);
     const paid = inside.filter((s) => s.method === "card:" + card.id);
-    if (set && (paid.length || !card.removed)) cards.push(cardMonth(card, set, month, paid));
+    const unpriced = [...books.entries, ...books.feelings ?? [], ...books.money?.expenses ?? []].filter(
+      (r) => r.method === "card:" + card.id && r.cents == null && monthStart(month) <= r.date && r.date <= end
+    ).length;
+    if (set && (paid.length || unpriced || !card.removed))
+      cards.push(cardMonth(card, set, month, paid, month < monthOf(today), unpriced));
   }
   return {
     month,
@@ -950,8 +970,7 @@ function atShop(plain, { match }) {
     category,
     ...match.merchants && { merchant: match.merchants[0] },
     ...currency && { currency },
-    ...match.online !== void 0 && { online: match.online },
-    cents: Math.max(plain.cents, match.minCents ?? 0)
+    ...match.online !== void 0 && { online: match.online }
   };
 }
 function option(card, rates, now, p, amountGiven, shop) {
@@ -961,33 +980,43 @@ function option(card, rates, now, p, amountGiven, shop) {
   const met = !now.min || now.min.met || amountGiven && !excluded(p, version) && now.spentCents + p.cents >= needed;
   const fee = p.currency ? Math.round(p.cents * (version.fxFee ?? 0) / 100) : 0;
   const usedUp = /* @__PURE__ */ new Set();
-  const gain = (counted, used) => {
+  const waitingFull = /* @__PURE__ */ new Set();
+  const releases = now.min && !now.min.met && met ? now.reach - now.sure : 0;
+  const gain = (counted, used, freed = 0) => {
     let earned2 = 0;
+    const taken = /* @__PURE__ */ new Map();
     for (const part of parts.filter(counted)) {
       let amount2 = earns(p.cents, part.rate, version);
       const cap = part.cap === void 0 ? void 0 : now.caps.find((c) => c.name === part.cap);
       if (cap) {
-        const room = Math.max(0, cap.most - used(cap));
-        if (!room) usedUp.add(cap.name);
+        const mine = taken.get(cap.name) ?? 0;
+        const room = Math.max(0, cap.most - used(cap) - mine);
+        if (!room) (cap.used >= cap.most || mine ? usedUp : waitingFull).add(cap.name);
         amount2 = Math.min(amount2, room);
+        taken.set(cap.name, mine + amount2);
       }
       earned2 += amount2;
     }
-    const worth = version.kind === "miles" ? Math.round(earned2 * (rates.mileValue ?? MILE_VALUE) * 100) : earned2;
+    const all = earned2 + freed;
+    const worth = version.kind === "miles" ? Math.round(all * (rates.mileValue ?? MILE_VALUE) * 100) : all;
     return { earned: earned2, value: worth - fee };
   };
   const everything = (cap) => cap.used + cap.waiting;
+  const sure = gain((part) => met || !part.needsMin, met ? everything : (cap) => cap.used, releases);
+  const reach = gain(() => true, everything);
   return {
     card,
     kind: version.kind,
     asOf: version.asOf,
     ...shop && { shop },
-    sure: gain((part) => met || !part.needsMin, met ? everything : (cap) => cap.used),
-    reach: gain(() => true, everything),
+    sure,
+    reach,
     togo: met || !parts.some((part) => part.needsMin) ? 0 : needed - now.spentCents,
     fee,
     excluded: excluded(p, version),
-    usedUp: [...usedUp]
+    usedUp: [...usedUp],
+    waitingFull: [...waitingFull].filter((name) => !usedUp.has(name)),
+    releases
   };
 }
 var TYPICAL_CENTS = 1e4;
@@ -1000,37 +1029,50 @@ function whichCard(books, rates, today, kind, amount2) {
   for (const now of month.cards) {
     if (now.card.removed) continue;
     const own = rates.find((r) => r.id === now.card.id);
-    const general = option(now.card, own, now, plain, amount2 !== void 0);
-    anywhere.push(general);
+    anywhere.push(option(now.card, own, now, plain, amount2 !== void 0));
     const version = versionFor(own, now.month);
     for (const rule of version.rules) {
       if (!rule.for?.includes(kind) || !(rule.match.merchants || rule.match.currencies)) continue;
       const there = atShop(plain, rule);
       if (ruleFor(there, version) !== rule) continue;
       const found = option(now.card, own, now, there, amount2 !== void 0, rule.name);
-      const rate = (gain) => gain.value / there.cents;
-      if (rate(found.reach) > general.reach.value / plain.cents) shops.push(found);
+      shops.push(found);
     }
   }
+  const top = (of) => Math.max(0, ...anywhere.map(of));
+  const beats = (o) => o.sure.value > top((a) => a.sure.value) || o.reach.value > top((a) => a.reach.value);
   const best = (a, b) => b.sure.value - a.sure.value || b.reach.value - a.reach.value || a.card.name.localeCompare(b.card.name);
-  return { kind, cents, anywhere: anywhere.sort(best), shops: shops.sort(best) };
+  return { kind, cents, anywhere: anywhere.sort(best), shops: shops.filter(beats).sort(best) };
 }
 
 // connector/rewards-tools.ts
 var sgd2 = (cents) => cents / 100;
 var earned = (units, kind) => kind === "miles" ? `${units} ${units === 1 ? "mile" : "miles"}` : `${dollars(units)} back`;
+var read = ({ details, mile_value }) => readCardRates({ ...details, ...mile_value != null && { mileValue: Number(mile_value) } });
 var ratesOf = async ({ owner, ask }) => (await ask(
   (db) => db.from("card_rates").select("details,mile_value").eq("user_id", owner).order("id")
-)).map(({ details, mile_value }) => {
+)).map((row) => {
   try {
-    return readCardRates({ ...details, ...mile_value != null && { mileValue: Number(mile_value) } });
+    return read(row);
   } catch (error) {
     throw new Mistake(`The saved rates can't be read, so no rewards can be worked out. ${error.message}`);
   }
 });
+async function rowFor({ owner, ask }, id2) {
+  const row = (await ask(
+    (db) => db.from("card_rates").select("details,mile_value,updated_at").eq("user_id", owner).eq("id", id2)
+  ))[0];
+  if (!row) return { row, rates: void 0 };
+  try {
+    return { row, rates: read(row) };
+  } catch {
+    return { row, rates: void 0 };
+  }
+}
 async function booksFor(diary, month) {
   const from = monthStart(month);
   const to = monthEnd(month);
+  await addDue(diary);
   const [entries, feelings, expenses, cards] = await Promise.all([
     diary.between("entries", from, to),
     // Everything, because a visit can fall outside the days it bothered them.
@@ -1059,9 +1101,10 @@ var shownMonth = (card) => ({
     minimum: {
       needed_sgd: sgd2(card.min.needed),
       met: card.min.met,
-      to_go_sgd: card.min.met ? 0 : sgd2(card.min.needed - card.spentCents)
+      ...!card.over && { to_go_sgd: card.min.met ? 0 : sgd2(card.min.needed - card.spentCents) }
     }
   },
+  ...card.unpriced && { purchases_with_no_price_so_these_are_minimums: card.unpriced },
   ...card.caps.length && {
     bonus_caps: card.caps.map(({ name, most, used, waiting }) => ({
       name,
@@ -1084,10 +1127,12 @@ var shownOption = (option2) => ({
   },
   ...option2.fee > 0 && { foreign_fee_sgd: sgd2(option2.fee) },
   ...option2.usedUp.length && { caps_used_up: option2.usedUp },
+  ...option2.waitingFull.length && { caps_filled_by_what_waits_on_the_minimum: option2.waitingFull },
+  ...option2.releases > 0 && { reaching_the_minimum_also_releases: earned(option2.releases, option2.kind) },
   rates_as_of: option2.asOf
 });
 var ESTIMATE = "These are estimates from what has been logged. Banks go by how each shop is registered with them and by the day a purchase posts. Say so, and don’t present them as certain.";
-var RULES = `An object: {"asOf": "YYYY-MM-DD" (when the bank's terms were checked), "kind": "cashback" or "miles", "base": rate when no rule fits, "rules": [...], "from": "YYYY-MM" (optional, this month if left out), "minSpendCents": monthly minimum (optional), "caps": {"name": most a month in cents of cashback or in miles} (optional), "exclude": {"merchants": [], "categories": []} (optional), "rounding": {"spend": "nearest" or "down" (to whole dollars), "earn": "nearest" or "down" (to whole cents or miles)} (optional), "fxFee": percent on foreign currency (optional), "notes": text (optional)}. A rate is a percentage for cashback, or miles for each dollar. Each rule is {"name": "...", "match": {"merchants": ["shop words"], "except": [...], "categories": ["food"|"home"|"family"|"transport"|"groceries"|"shopping"|"medical"|"fun"], "online": true or false, "currencies": ["MYR"] or ["FOREIGN"], "minCents": 0}, "earn": [{"rate": 1, "cap": "name from caps" (optional), "needsMin": true (optional)}], "for": [kinds of next purchase it is worth mentioning under, from ${Object.keys(spendKinds).join(", ")}]}. The first rule that fits wins. A purchase can earn several parts, such as a base part and a bonus part.`;
+var RULES = `An object: {"asOf": "YYYY-MM-DD" (when the bank's terms were checked), "kind": "cashback" or "miles", "base": rate when no rule fits, "rules": [...], "from": "YYYY-MM" (optional, this month if left out), "minSpendCents": monthly minimum (optional), "caps": {"name": most a month in cents of cashback or in miles} (optional), "exclude": {"merchants": [], "categories": []} (optional), "rounding": {"spend": "nearest" or "down" (to whole dollars), "earn": "nearest" or "down" (to whole cents or miles)} (optional), "fxFee": percent on foreign currency (optional), "notes": text (optional)}. A rate is a percentage for cashback, or miles for each dollar. Each rule is {"name": "...", "match": {"merchants": ["shop words"], "except": [...], "categories": ["food"|"home"|"family"|"transport"|"groceries"|"shopping"|"medical"|"fun"], "online": true or false, "currencies": ["MYR"] or ["FOREIGN"], "minCents": the smallest purchase it fits, 1 or more}, "earn": [{"rate": 1, "cap": "name from caps" (optional), "needsMin": true (optional)}], "for": [kinds of next purchase it is worth mentioning under, from ${Object.keys(spendKinds).join(", ")}]}. The first rule that fits wins. A purchase can earn several parts, such as a base part and a bonus part.`;
 function registerRewardTools(server, answer) {
   const reads = { readOnlyHint: true, openWorldHint: false };
   const card = z2.string().trim().min(1).max(LONGEST_CARD).describe("The card’s nickname, from list_cards");
@@ -1155,7 +1200,8 @@ function registerRewardTools(server, answer) {
     },
     answer("get_card_rates", async ({ card: text2 }, diary) => {
       const chosen = cardNamed(await cardsOf(diary), text2);
-      const saved = (await ratesOf(diary)).find((r) => r.id === chosen.id);
+      const { row, rates: saved } = await rowFor(diary, chosen.id);
+      if (row && !saved) throw new Mistake("What is saved for that card can’t be read. Save its rules again with set_card_rates.");
       return { card: chosen.name, mile_value_sgd: saved?.mileValue ?? MILE_VALUE, versions: saved?.versions ?? [] };
     })
   );
@@ -1174,7 +1220,7 @@ function registerRewardTools(server, answer) {
     answer("set_card_rates", async ({ card: text2, rates, mile_value_sgd }, diary) => {
       if (rates === void 0 && mile_value_sgd === void 0) throw new Mistake("Give rates, mile_value_sgd or both.");
       const chosen = cardNamed(await cardsOf(diary), text2);
-      const saved = (await ratesOf(diary)).find((r) => r.id === chosen.id);
+      const id2 = chosen.id;
       let version;
       try {
         if (rates !== void 0) version = readVersion({ from: monthOf(diary.today.date), ...rates });
@@ -1182,29 +1228,36 @@ function registerRewardTools(server, answer) {
       } catch (error) {
         throw new Mistake(`Nothing was saved. ${error.message}`);
       }
-      if (!version && !saved) throw new Mistake("Nothing was saved. That card has no rates yet, so give them first.");
-      const { id: id2, versions } = version ? withVersion(saved, chosen.id, version) : saved;
-      await diary.ask(
-        (db) => db.from("card_rates").upsert(
-          {
-            user_id: diary.owner,
-            id: id2,
-            details: { id: id2, versions },
-            updated_at: (/* @__PURE__ */ new Date()).toISOString(),
-            ...mile_value_sgd !== void 0 && { mile_value: mile_value_sgd }
-          },
-          { onConflict: "user_id,id" }
-        )
-      );
-      return {
-        status: "saved",
-        card: chosen.name,
-        mile_value_sgd: mile_value_sgd ?? saved?.mileValue ?? MILE_VALUE,
-        versions_from: versions.map((v) => v.from)
-      };
+      const mile = mile_value_sgd !== void 0 && { mile_value: mile_value_sgd };
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const { row, rates: saved } = await rowFor(diary, id2);
+        if (!version) {
+          if (!saved) throw new Mistake("Nothing was saved. That card has no rates that can be read, so give them first.");
+          await diary.ask((db) => db.from("card_rates").update(mile).eq("user_id", diary.owner).eq("id", id2));
+          return answerWith(chosen.name, saved, mile_value_sgd);
+        }
+        let next;
+        try {
+          next = withVersion(saved, id2, version);
+        } catch (error) {
+          throw new Mistake(`Nothing was saved. ${error.message}`);
+        }
+        const values = { details: { id: id2, versions: next.versions }, updated_at: (/* @__PURE__ */ new Date()).toISOString(), ...mile };
+        const written = await diary.ask(
+          (db) => row ? db.from("card_rates").update(values).eq("user_id", diary.owner).eq("id", id2).eq("updated_at", row.updated_at).select("id") : db.from("card_rates").upsert({ user_id: diary.owner, id: id2, ...values }, { onConflict: "user_id,id", ignoreDuplicates: true }).select("id")
+        );
+        if (written?.length) return answerWith(chosen.name, next, mile_value_sgd ?? saved?.mileValue);
+      }
+      throw new Mistake("The rates changed meanwhile. Nothing was saved. Try again.");
     })
   );
 }
+var answerWith = (card, { versions }, mileValue) => ({
+  status: "saved",
+  card,
+  mile_value_sgd: mileValue ?? MILE_VALUE,
+  versions_from: versions.map((v) => v.from)
+});
 
 // connector/tools.ts
 var PAGE = 500;
@@ -1407,14 +1460,14 @@ async function openDiary(diary) {
     feelingNow(today) {
       let timer;
       const late = new Promise((done) => timer = setTimeout(done, PATIENCE, null));
-      const read = between("feelings", newsSince(today), today).then(
+      const read2 = between("feelings", newsSince(today), today).then(
         (all) => bouts(all.filter((f) => !f.over)),
         (error) => {
           console.error(`feeling_now: ${codeOf(error)}`);
           return null;
         }
       );
-      return Promise.race([read, late]).finally(() => clearTimeout(timer));
+      return Promise.race([read2, late]).finally(() => clearTimeout(timer));
     }
   };
 }

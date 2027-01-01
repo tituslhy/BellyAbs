@@ -1198,3 +1198,32 @@ test('without the rates update, money still works and rewards are unavailable', 
     assert.match(reply.text, /unavailable/, tool)
   }
 })
+
+test('a bill that has just come due is counted whichever is asked first', async () => {
+  const { call } = await open()
+  await call('add_card', { name: 'Blue card' })
+  await call('set_card_rates', { card: 'Blue card', rates: townRules })
+  await call('add_regular_bill', { request_id: 'request-0600', name: 'Phone plan', category: 'home', paid_sgd: 600, day: 1, paid_by: 'Blue card', first_month: '2028-07' })
+  person.expenses = person.expenses.filter((row) => !row.id.startsWith('bill-'))
+  for (const row of person.regular_bills) delete row.added_through
+  const month = (await call('get_rewards')).body
+  assert.equal(month.cards[0].purchases_counted, 1)
+  assert.equal(month.cards[0].minimum.met, true)
+})
+
+test('a mile’s value is saved without writing the rules back, and an unreadable card can be replaced', async () => {
+  const { call } = await open()
+  await call('add_card', { name: 'Blue card' })
+  await call('add_card', { name: 'Sky card' })
+  await call('set_card_rates', { card: 'Blue card', rates: townRules })
+  await call('set_card_rates', { card: 'Sky card', rates: townRules })
+  const before = server.requests.length
+  await call('set_card_rates', { card: 'Blue card', mile_value_sgd: 0.02 })
+  assert.ok(server.requests.slice(before).every((r) => !(r.method === 'POST' && r.path.includes('/card_rates'))))
+  const broken = person.card_rates.find((row) => row.mile_value == null)!
+  broken.details = { id: broken.id, versions: [] }
+  assert.equal((await call('get_card_rates', { card: 'Blue card' })).failed, false)
+  assert.match((await call('get_card_rates', { card: 'Sky card' })).text, /set_card_rates/)
+  assert.equal((await call('set_card_rates', { card: 'Sky card', rates: townRules })).failed, false)
+  assert.equal((await call('get_rewards')).failed, false)
+})

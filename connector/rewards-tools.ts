@@ -7,28 +7,46 @@ import {
   MILE_VALUE, readCardRates, readMileValue, readVersion, rewards, spendKinds, whichCard, withVersion,
   type CardRates, type CardMonth, type Option, type RateVersion, type SpendKind,
 } from '../src/rewards'
-import { cardsOf } from './money-tools'
+import { addDue, cardsOf } from './money-tools'
 import { fromText, Mistake, type Answer, type Diary } from './tools'
 
 const sgd = (cents: number) => cents / 100
 const earned = (units: number, kind: RateVersion['kind']) =>
   kind === 'miles' ? `${units} ${units === 1 ? 'mile' : 'miles'}` : `${dollars(units)} back`
 
+type RatesRow = { details: object; mile_value: number | null; updated_at?: string }
+const read = ({ details, mile_value }: RatesRow) =>
+  readCardRates({ ...details, ...(mile_value != null && { mileValue: Number(mile_value) }) })
+
 const ratesOf = async ({ owner, ask }: Diary): Promise<CardRates[]> =>
-  (await ask<{ details: object; mile_value: number | null }[] | null>((db) =>
+  (await ask<RatesRow[] | null>((db) =>
     db.from('card_rates').select('details,mile_value').eq('user_id', owner).order('id'),
-  ))!.map(({ details, mile_value }) => {
+  ))!.map((row) => {
     try {
-      return readCardRates({ ...details, ...(mile_value != null && { mileValue: Number(mile_value) }) })
+      return read(row)
     } catch (error) {
       throw new Mistake(`The saved rates can't be read, so no rewards can be worked out. ${(error as Error).message}`)
     }
   })
 
+/** One card's row. rates is left out if what is saved can't be read, so that new rules can replace it. */
+async function rowFor({ owner, ask }: Diary, id: string) {
+  const row = (await ask<RatesRow[] | null>((db) =>
+    db.from('card_rates').select('details,mile_value,updated_at').eq('user_id', owner).eq('id', id),
+  ))![0]
+  if (!row) return { row, rates: undefined }
+  try {
+    return { row, rates: read(row) }
+  } catch {
+    return { row, rates: undefined }
+  }
+}
+
 /** The books for one month. Medical bills that can't be read are left out, and said to be. */
 async function booksFor(diary: Diary, month: string): Promise<{ books: Books; cards: Card[]; medical: boolean }> {
   const from = monthStart(month)
   const to = monthEnd(month)
+  await addDue(diary) // as get_money does, so a bill due today is counted whichever is asked first
   const [entries, feelings, expenses, cards] = await Promise.all([
     diary.between('entries', from, to),
     // Everything, because a visit can fall outside the days it bothered them.
@@ -59,9 +77,10 @@ const shownMonth = (card: CardMonth) => ({
     minimum: {
       needed_sgd: sgd(card.min.needed),
       met: card.min.met,
-      to_go_sgd: card.min.met ? 0 : sgd(card.min.needed - card.spentCents),
+      ...(!card.over && { to_go_sgd: card.min.met ? 0 : sgd(card.min.needed - card.spentCents) }),
     },
   }),
+  ...(card.unpriced && { purchases_with_no_price_so_these_are_minimums: card.unpriced }),
   ...(card.caps.length && {
     bonus_caps: card.caps.map(({ name, most, used, waiting }) => ({
       name,
@@ -85,13 +104,15 @@ const shownOption = (option: Option) => ({
   }),
   ...(option.fee > 0 && { foreign_fee_sgd: sgd(option.fee) }),
   ...(option.usedUp.length && { caps_used_up: option.usedUp }),
+  ...(option.waitingFull.length && { caps_filled_by_what_waits_on_the_minimum: option.waitingFull }),
+  ...(option.releases > 0 && { reaching_the_minimum_also_releases: earned(option.releases, option.kind) }),
   rates_as_of: option.asOf,
 })
 
 const ESTIMATE =
   'These are estimates from what has been logged. Banks go by how each shop is registered with them and by the day a purchase posts. Say so, and don’t present them as certain.'
 
-const RULES = `An object: {"asOf": "YYYY-MM-DD" (when the bank's terms were checked), "kind": "cashback" or "miles", "base": rate when no rule fits, "rules": [...], "from": "YYYY-MM" (optional, this month if left out), "minSpendCents": monthly minimum (optional), "caps": {"name": most a month in cents of cashback or in miles} (optional), "exclude": {"merchants": [], "categories": []} (optional), "rounding": {"spend": "nearest" or "down" (to whole dollars), "earn": "nearest" or "down" (to whole cents or miles)} (optional), "fxFee": percent on foreign currency (optional), "notes": text (optional)}. A rate is a percentage for cashback, or miles for each dollar. Each rule is {"name": "...", "match": {"merchants": ["shop words"], "except": [...], "categories": ["food"|"home"|"family"|"transport"|"groceries"|"shopping"|"medical"|"fun"], "online": true or false, "currencies": ["MYR"] or ["FOREIGN"], "minCents": 0}, "earn": [{"rate": 1, "cap": "name from caps" (optional), "needsMin": true (optional)}], "for": [kinds of next purchase it is worth mentioning under, from ${Object.keys(spendKinds).join(', ')}]}. The first rule that fits wins. A purchase can earn several parts, such as a base part and a bonus part.`
+const RULES = `An object: {"asOf": "YYYY-MM-DD" (when the bank's terms were checked), "kind": "cashback" or "miles", "base": rate when no rule fits, "rules": [...], "from": "YYYY-MM" (optional, this month if left out), "minSpendCents": monthly minimum (optional), "caps": {"name": most a month in cents of cashback or in miles} (optional), "exclude": {"merchants": [], "categories": []} (optional), "rounding": {"spend": "nearest" or "down" (to whole dollars), "earn": "nearest" or "down" (to whole cents or miles)} (optional), "fxFee": percent on foreign currency (optional), "notes": text (optional)}. A rate is a percentage for cashback, or miles for each dollar. Each rule is {"name": "...", "match": {"merchants": ["shop words"], "except": [...], "categories": ["food"|"home"|"family"|"transport"|"groceries"|"shopping"|"medical"|"fun"], "online": true or false, "currencies": ["MYR"] or ["FOREIGN"], "minCents": the smallest purchase it fits, 1 or more}, "earn": [{"rate": 1, "cap": "name from caps" (optional), "needsMin": true (optional)}], "for": [kinds of next purchase it is worth mentioning under, from ${Object.keys(spendKinds).join(', ')}]}. The first rule that fits wins. A purchase can earn several parts, such as a base part and a bonus part.`
 
 export function registerRewardTools(server: McpServer, answer: Answer): void {
   const reads = { readOnlyHint: true, openWorldHint: false }
@@ -165,7 +186,8 @@ export function registerRewardTools(server: McpServer, answer: Answer): void {
     },
     answer('get_card_rates', async ({ card: text }, diary) => {
       const chosen = cardNamed(await cardsOf(diary), text)
-      const saved = (await ratesOf(diary)).find((r) => r.id === chosen.id)
+      const { row, rates: saved } = await rowFor(diary, chosen.id)
+      if (row && !saved) throw new Mistake('What is saved for that card can’t be read. Save its rules again with set_card_rates.')
       return { card: chosen.name, mile_value_sgd: saved?.mileValue ?? MILE_VALUE, versions: saved?.versions ?? [] }
     }),
   )
@@ -186,7 +208,7 @@ export function registerRewardTools(server: McpServer, answer: Answer): void {
     answer('set_card_rates', async ({ card: text, rates, mile_value_sgd }, diary) => {
       if (rates === undefined && mile_value_sgd === undefined) throw new Mistake('Give rates, mile_value_sgd or both.')
       const chosen = cardNamed(await cardsOf(diary), text)
-      const saved = (await ratesOf(diary)).find((r) => r.id === chosen.id)
+      const id = chosen.id
       let version: RateVersion | undefined
       try {
         if (rates !== undefined) version = readVersion({ from: monthOf(diary.today.date), ...rates })
@@ -194,23 +216,38 @@ export function registerRewardTools(server: McpServer, answer: Answer): void {
       } catch (error) {
         throw new Mistake(`Nothing was saved. ${(error as Error).message}`)
       }
-      if (!version && !saved) throw new Mistake('Nothing was saved. That card has no rates yet, so give them first.')
-      const { id, versions } = version ? withVersion(saved, chosen.id, version) : saved!
-      await diary.ask((db) =>
-        db.from('card_rates').upsert(
-          {
-            user_id: diary.owner, id, details: { id, versions }, updated_at: new Date().toISOString(),
-            ...(mile_value_sgd !== undefined && { mile_value: mile_value_sgd }),
-          },
-          { onConflict: 'user_id,id' },
-        ),
-      )
-      return {
-        status: 'saved',
-        card: chosen.name,
-        mile_value_sgd: mile_value_sgd ?? saved?.mileValue ?? MILE_VALUE,
-        versions_from: versions.map((v) => v.from),
+      const mile = mile_value_sgd !== undefined && { mile_value: mile_value_sgd }
+      // Saved only over what was read, so that a change made meanwhile is read again rather than lost.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const { row, rates: saved } = await rowFor(diary, id)
+        if (!version) {
+          if (!saved) throw new Mistake('Nothing was saved. That card has no rates that can be read, so give them first.')
+          // The value of a mile alone never writes the rules back.
+          await diary.ask((db) => db.from('card_rates').update(mile as { mile_value: number }).eq('user_id', diary.owner).eq('id', id))
+          return answerWith(chosen.name, saved, mile_value_sgd)
+        }
+        let next: CardRates
+        try {
+          next = withVersion(saved, id, version)
+        } catch (error) {
+          throw new Mistake(`Nothing was saved. ${(error as Error).message}`)
+        }
+        const values = { details: { id, versions: next.versions }, updated_at: new Date().toISOString(), ...mile }
+        const written = await diary.ask<unknown[] | null>((db) =>
+          row
+            ? db.from('card_rates').update(values).eq('user_id', diary.owner).eq('id', id).eq('updated_at', row.updated_at!).select('id')
+            : db.from('card_rates').upsert({ user_id: diary.owner, id, ...values }, { onConflict: 'user_id,id', ignoreDuplicates: true }).select('id'),
+        )
+        if (written?.length) return answerWith(chosen.name, next, mile_value_sgd ?? saved?.mileValue)
       }
+      throw new Mistake('The rates changed meanwhile. Nothing was saved. Try again.')
     }),
   )
 }
+
+const answerWith = (card: string, { versions }: CardRates, mileValue?: number) => ({
+  status: 'saved',
+  card,
+  mile_value_sgd: mileValue ?? MILE_VALUE,
+  versions_from: versions.map((v) => v.from),
+})

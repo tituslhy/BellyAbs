@@ -580,7 +580,7 @@ test('money: broken rows and card numbers are refused, and a card is never delet
 })
 
 test('card rates: broken rows are refused, none is deleted, and the value of a mile stays on its own', async () => {
-  for (const details of [{}, { versions: 'all' }, { versions: [], id: 'other' }, { versions: [], pad: 'x'.repeat(33_000) }])
+  for (const details of [{}, { versions: 'all' }, { versions: [], id: 'other' }, { versions: [], pad: 'x'.repeat(263_000) }])
     await assert.rejects(record('card_rates', 'x', details, A, A), /check constraint/)
   await record('card_rates', 'blue', { versions: [] }, A, A)
   await assert.rejects(as(A, 'update public.card_rates set mile_value = 2'), /check constraint/)

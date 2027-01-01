@@ -66,6 +66,8 @@ Har Kow’s page shows this month so far, last week’s three biggest (with the 
 - **Har Kow** is cheeky and never scolding, says only what the books support and keeps to **Keep Bao quiet** and birthdays. He compares months only when the later one is over, something was logged in it and something was logged in the first week of the earlier one. Meals and regular bills don’t count as logging.
 - A meal with no price makes a total a minimum, and the page says so. If the books can’t be read, it says they are unavailable, never S$0.
 
+For example, July has a S$8 lunch, a S$45 clinic visit and S$1,000 rent: the month is S$1,053, of which food is S$8. Correct the lunch to S$9.50 and the month becomes S$1,054.50 with nothing else to change.
+
 ### Get more out of the cards
 
 Har Kow estimates the cashback or miles each card gave in a month, how far it is from a minimum spend and how much of each bonus cap is used, and answers **Which card next?** for a kind of spend: eating out, food delivery, groceries, online shopping, rides, bus and MRT, petrol, overseas or anything else.
@@ -75,8 +77,6 @@ Har Kow estimates the cashback or miles each card gave in a month, how far it is
 - **Miles against cashback:** a mile counts as S$0.015 until the person changes it, per card, and the value used is shown. A foreign transaction fee comes off what a card is worth overseas.
 - **No pushing to spend.** A card that earns more only after its minimum shows both figures and what is still needed. Har Kow’s tip says a cap is full or a minimum is reached, follows **Keep Bao quiet** and birthdays, and never asks anyone to spend more.
 - If the rates can’t be read, rewards say they are unavailable and the money pages carry on.
-
-For example, July has a S$8 lunch, a S$45 clinic visit and S$1,000 rent: the month is S$1,053, of which food is S$8. Correct the lunch to S$9.50 and the month becomes S$1,054.50 with nothing else to change.
 
 ### See the numbers and the patterns
 

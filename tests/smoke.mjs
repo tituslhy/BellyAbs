@@ -928,7 +928,7 @@ try {
     kind: 'cashback', base: 0.5, minSpendCents: 50_000, caps: { Delivery: 2000 },
     rules: [{ name: 'Example Eats orders', match: { merchants: ['Example Eats'] }, earn: [{ rate: 0.5 }, { rate: 8, cap: 'Delivery', needsMin: true }], for: ['delivery'] }],
   })
-  rate('Sky card', { kind: 'miles', base: 1.2, fxFee: 3, rules: [{ name: 'Overseas', match: { currencies: ['FOREIGN'] }, earn: [{ rate: 2 }] }] })
+  rate('Sky card', { kind: 'miles', base: 1.3, fxFee: 3, rules: [{ name: 'Overseas', match: { currencies: ['FOREIGN'] }, earn: [{ rate: 2 }] }] })
   await page.reload()
   await page.locator('.hub').waitFor()
   await page.locator('.hub-door.money').click()
