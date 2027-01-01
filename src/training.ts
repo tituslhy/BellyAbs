@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { Training } from '../supabase/functions/dadband/handler'
-import type { Diary } from './diary'
-import { covers, isGoing } from './feelings'
+import { COACH_TURNS } from './device-copy'
+import { shiftDate, type Diary, type Feeling } from './diary'
+import { daysBetween, isGoing } from './feelings'
 import { readTraining } from './store'
 
 export type TrainingState = 'loading' | 'offline' | 'setup' | 'error' | Training
@@ -37,17 +38,6 @@ export function setsText({ sets, best_set_only }: Move) {
   return best_set_only ? 'Best set: ' + setText(best_set_only) : ''
 }
 
-export function coachLine(diary: Diary, today: string, days: number | null) {
-  if (diary.preferences.quiet || diary.preferences.birthday === today.slice(5)) return ''
-  if (!diary.feelings) return ''
-  if (diary.feelings.some(f => f.type !== 'checkup' && f.date <= today && (isGoing(f, today) || covers(f, today))))
-    return 'Rest up. My whistle can wait.'
-  if (days === null) return 'I’m here when you’re ready.'
-  if (days === 0) return 'Good to see you today!'
-  if (days < 3) return 'I’ve saved your spot.'
-  return 'Sigh. I miss our little workouts.'
-}
-
 /** His pose in the basket. Three take turns, one day each, and the proud one is earned by training today. */
 export function coachPicture(today: string, training: TrainingState) {
   if (typeof training !== 'string' && training.days === 0) return '/cheong-fun-proud.webp'
@@ -55,14 +45,146 @@ export function coachPicture(today: string, training: TrainingState) {
   return `/cheong-fun${poses[(Date.parse(today) / 86_400_000) % poses.length]}.webp`
 }
 
-/** What the Coach says from the basket when tapped. */
-export function coachSays(diary: Diary, today: string, training: TrainingState) {
-  // Claude's line for the day wins, unless the friends are being kept quiet or it's a birthday.
+/** Today where Dad Band and Claude keep their dates. Singapore never changes its clocks. */
+export const singaporeDay = (now: Date) => new Date(now.getTime() + 8 * 3_600_000).toISOString().slice(0, 10)
+
+/** The Coach's own lines, by situation. The first situation that fits is the one he speaks to. */
+export const builtInLines = {
+  unwell: [
+    'Rest up. My whistle can wait.',
+    'Today’s workout: blanket. Three sets.',
+    'Even noodles need to lie flat sometimes.',
+    'Get better first. The dumbbells aren’t going anywhere. I checked.',
+  ],
+  trained: [
+    'Good work. I almost smiled.',
+    'Done already? Fine. I’m proud. Don’t tell Bao.',
+    'You did the thing. Now go sit like a king.',
+    'The dumbbells asked for a break. You win.',
+  ],
+  resting: [
+    'Rest day also counts. I’m the coach, I decide.',
+    'Muscles are cooking. Don’t open the lid.',
+    'The little one thinks you can carry a house. Sounds about right.',
+  ],
+  nudge: [
+    'That meeting could have been an email. Not your workout.',
+    'Ten minutes. I’ll hold the whistle, you hold the dumbbell.',
+    'Your sofa called. I told it you’re busy.',
+    'Small one today? Small one still counts.',
+  ],
+  welcome: [
+    'Oh good, you’re here. I saved your spot.',
+    'Life happened. Come, we start light.',
+    'No speech. Just one set, and we see how.',
+  ],
+  first: ['First one’s the hardest. After that, only the stairs are.'],
+}
+export type Group = keyof typeof builtInLines
+/** Which line of each group came up last, and on what day. */
+export type Turns = Partial<Record<Group, { day: string; at: number }>>
+
+/** Something wrong now, or within the last 2 days. A check-up isn't. */
+const unwellBy = (f: Feeling, day: string) =>
+  f.type !== 'checkup' && f.date <= day && (isGoing(f, day) || f.last_day >= shiftDate(day, -2))
+
+function situation(diary: Diary, day: string, training: TrainingState): Group | undefined {
+  // Feelings that can't be read might be hiding a cold, so then he says nothing of his own.
+  if (!diary.feelings) return
+  if (diary.feelings.some((f) => unwellBy(f, day))) return 'unwell'
+  if (typeof training === 'string') return
+  if (training.days === null) return 'first'
+  // Dad Band's count is as of its own today, which may have been just before midnight.
+  const days = training.days + daysBetween(training.today, day)
+  if (days <= 0) return 'trained'
+  if (days <= 3) return 'resting'
+  return days <= 9 ? 'nudge' : 'welcome'
+}
+
+/** What the Coach says from the basket when tapped, and whose turn that was if the line is his own. */
+export function coachSays(diary: Diary, day: string, training: TrainingState, turns: Turns = {}) {
   const { quiet, birthday } = diary.preferences
-  const left = diary.coachLines?.[today]
-  if (left && !quiet && birthday !== today.slice(5)) return left
-  if (typeof training === 'string') return trainingStatus[training]
-  return coachLine(diary, today, training.days) || 'I’m here when you’re ready.'
+  const idle: { line: string; turn?: { group: Group; at: number } } = {
+    line: typeof training === 'string' ? trainingStatus[training] : 'I’m here when you’re ready.',
+  }
+  if (quiet || birthday === day.slice(5)) return idle
+  // Claude's line for the day wins, unless something physical was logged after it.
+  const left = diary.coachLines?.[day]
+  const news = diary.newerThanCoach?.[day]
+  if (left && !diary.feelings?.some((f) => news?.includes(f.id) && unwellBy(f, day))) return { line: left }
+  const group = situation(diary, day, training)
+  if (!group) return idle
+  const last = turns[group]
+  // The same line all day, then the next one along, so none comes back before the others have had a go.
+  const at = last ? (last.at + (last.day === day ? 0 : 1)) % builtInLines[group].length : 0
+  return { line: builtInLines[group][at], turn: { group, at } }
+}
+
+// Whose turn it is stays on this device. It is only which joke came up, not what was done.
+type Store = Pick<Storage, 'getItem' | 'setItem'>
+
+export function readTurns(storage?: Store): Turns {
+  try {
+    const kept = JSON.parse((storage ?? localStorage).getItem(COACH_TURNS) ?? '{}')
+    return kept && typeof kept === 'object' ? kept : {}
+  } catch {
+    return {}
+  }
+}
+
+export function keepTurn(day: string, { group, at }: { group: Group; at: number }, storage?: Store) {
+  try {
+    const store = storage ?? localStorage
+    store.setItem(COACH_TURNS, JSON.stringify({ ...readTurns(store), [group]: { day, at } }))
+  } catch {
+    // A full or blocked store only means he may repeat himself.
+  }
+}
+
+/** Dad Band's own focus groups, in its order. */
+export const areas = ['legs', 'arms', 'chest', 'shoulders', 'back', 'core'] as const
+export type Area = (typeof areas)[number]
+
+type Workout = Exclude<TrainingState, string>['workouts'][number]
+const isOuting = (w: Workout) => w.type === 'walk' || w.type === 'bike'
+/** Walks and rides have a row of their own, so a ride's “legs” doesn't count as training them. */
+const trained = (area: Area) => (w: Workout) => !isOuting(w) && w.areas.includes(area)
+const daysOf = (workouts: Workout[]) => new Set(workouts.map((w) => w.date))
+
+/** The body parts with the most days among these workouts, or nothing if none was trained. */
+export function mostWorked(workouts: Workout[]) {
+  const counts = areas.map((area) => ({ area, days: daysOf(workouts.filter(trained(area))).size }))
+  const days = Math.max(...counts.map((c) => c.days))
+  return days ? { areas: counts.filter((c) => c.days === days).map((c) => c.area), days } : null
+}
+
+const SHOWN = 14
+
+/** Two weeks of training, `page` two-week steps back from Dad Band's today. */
+export function grid(training: Exclude<TrainingState, string>, page: number) {
+  const { today, workouts, earlier } = training
+  const history = earlier ? [...workouts, ...earlier] : workouts
+  const end = shiftDate(today, -SHOWN * page)
+  const days = Array.from({ length: SHOWN }, (_, i) => shiftDate(end, i + 1 - SHOWN))
+  const row = (match: (w: Workout) => boolean) => {
+    const dates = [...daysOf(history.filter(match))].filter((d) => d <= today).sort()
+    const shown = new Set(dates.filter((d) => d >= days[0] && d <= end))
+    const last = dates.at(-1)
+    // null is “not yet”. undefined is not knowing, when only the last 30 days came.
+    let since: number | null | undefined = earlier || training.days === null ? null : undefined
+    if (last) since = daysBetween(last, today)
+    return { days: shown, count: shown.size, since }
+  }
+  const rows = areas.map((area) => ({ area, ...row(trained(area)) }))
+  // Most days first, then the more recently trained.
+  rows.sort((a, b) => b.count - a.count || (a.since ?? Infinity) - (b.since ?? Infinity))
+  return {
+    days,
+    rows,
+    outings: row(isOuting),
+    // Without the older ones, don't step back past the 30 days that came.
+    older: history.some((w) => w.date < days[0]) && (!!earlier || shiftDate(days[0], -SHOWN) >= shiftDate(today, -29)),
+  }
 }
 
 // Only the open Home screen and its week sheet share this read. Never put it in a Diary.

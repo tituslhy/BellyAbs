@@ -52,6 +52,7 @@ try {
   const training = {
     days: 3,
     today: '2026-12-31',
+    earlier: [],
     workouts: [
       { date: '2026-12-28', type: 'gym', minutes_actual: 22.5, knee: 'grumbly', areas: ['legs', 'back', 'arms', 'shoulders', 'core'], moves: [
         { name: 'One-arm dumbbell row', sets: [{ reps_per_side: 8, kg: 7 }, { reps_per_side: 8, kg: 7 }] },
@@ -203,16 +204,24 @@ try {
   assert.equal(await button('Home').getAttribute('aria-current'), 'page')
   await visible('No entries logged today')
   await visible('Nothing to report')
-  await visible('No sick days this week.')
+  await visible('No aches this week.')
   await shown('.hub-friend.coach img[src^="/cheong-fun"]')
   await button('Hear from Coach Cheong Fun').click()
-  await page.locator('.hub-speech').getByText('Sigh. I miss our little workouts.').waitFor()
+  await page.locator('.hub-speech').getByText('Rest day also counts. I’m the coach, I decide.').waitFor()
   await button('Hear from Bao').click()
   await visible('3 days ago')
-  await visible('3 workouts')
-  await visible('Knee grumbly')
+  await visible('Most: legs')
   assert.deepEqual(await page.locator('.hub-dot.training b').allTextContents(), ['1', '2'])
-  assert.equal(await page.locator('.hub-workouts li').count(), 4)
+  // Back is level with arms and the rest on days, and legs has the most.
+  assert.deepEqual(await page.locator('.hub-grid-name strong').allTextContents(),
+    ['Legs', 'Arms', 'Shoulders', 'Back', 'Core', 'Chest', 'Walk & bike'])
+  assert.equal(await page.locator('.hub-grid-day').count(), 14)
+  await button('Mon 28 Dec: 2 workouts').click()
+  await visible('Knee grumbly')
+  await visible('Best set: 20 s × 10 kg each hand')
+  assert.equal(await page.locator('.hub-workouts li').count(), 2)
+  await layouts('home-grid-day')
+  await button('Mon 28 Dec: 2 workouts').click()
   assert.equal(await page.locator('.hub-door.training').getAttribute('href'), 'https://dad-band.vercel.app/')
   await layouts('home-empty')
   await setOffline(true)
@@ -233,10 +242,6 @@ try {
   await visible('No workouts in Dad Band yet')
   await visible('Dad Band is on another date')
   await layouts('home-training')
-  await page.locator('.hub-workouts summary').first().click()
-  await visible('Best set: 20 s × 10 kg each hand')
-  await layouts('home-training-open')
-  await page.locator('.hub-workouts summary').first().click()
   Object.assign(training, { days: 3, today: '2026-12-31' })
   await focus()
   await visible('3 days ago')

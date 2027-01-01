@@ -15,7 +15,7 @@ export const typeNames: Record<Feeling['type'], string> = {
 }
 
 const noon = (day: string) => Date.parse(day + 'T12:00:00Z')
-const daysBetween = (from: string, to: string) => Math.round((noon(to) - noon(from)) / 86_400_000)
+export const daysBetween = (from: string, to: string) => Math.round((noon(to) - noon(from)) / 86_400_000)
 
 export const isGoing = (feeling: Feeling, today: string) =>
   !feeling.over && feeling.type !== 'checkup' && feeling.last_day >= shiftDate(today, 1 - STILL_GOING)

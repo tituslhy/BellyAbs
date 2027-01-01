@@ -77,6 +77,9 @@ async function open(handle = connector()) {
 
 // The door
 
+/** A line as it was stored, leaving out when. */
+const said = (rows: { id: string; details: unknown }[]) => rows.map(({ id, details }) => ({ id, details }))
+
 test('without the right key there is no answer, and nothing is read or asked', async () => {
   const doors = [
     ['no key', settings, {}],
@@ -702,7 +705,7 @@ test('Bao gets one line a day, and a new one replaces it', async () => {
   await call('set_bao_line', { text: 'Kopi first.' })
   const { body } = await call('set_bao_line', { text: 'Soup\n day!' })
   assert.deepEqual(body, { date: '2028-07-14', text: 'Soup day!' })
-  assert.deepEqual(person.bao_lines, [{ id: '2028-07-14', details: { line: 'Soup day!' } }])
+  assert.deepEqual(said(person.bao_lines), [{ id: '2028-07-14', details: { line: 'Soup day!' } }])
   assert.ok((await call('set_bao_line', { text: 'x'.repeat(161) })).failed)
   assert.ok((await call('set_bao_line', { text: ' ' })).failed)
 })
@@ -713,13 +716,14 @@ test('Doctor Siu Mai has a line of her own, and Bao keeps his', async () => {
   await call('set_doctor_line', { text: 'Rest. Doctor’s orders.' })
   const { body } = await call('set_doctor_line', { text: 'Ice cream?\n With that throat?' })
   assert.deepEqual(body, { date: '2028-07-14', text: 'Ice cream? With that throat?' })
-  assert.deepEqual(person.doctor_lines, [{ id: '2028-07-14', details: { line: 'Ice cream? With that throat?' } }])
-  assert.deepEqual(person.bao_lines, [{ id: '2028-07-14', details: { line: 'Soup day!' } }])
+  assert.deepEqual(said(person.doctor_lines), [{ id: '2028-07-14', details: { line: 'Ice cream? With that throat?' } }])
+  assert.deepEqual(said(person.bao_lines), [{ id: '2028-07-14', details: { line: 'Soup day!' } }])
   assert.ok((await call('set_doctor_line', { text: 'x'.repeat(161) })).failed)
   await call('set_kow_line', { text: 'I have seen the receipts.' })
   await call('set_coach_line', { text: 'Stretch when you like.', date: '2028-07-15' })
-  assert.deepEqual(person.kow_lines, [{ id: '2028-07-14', details: { line: 'I have seen the receipts.' } }])
-  assert.deepEqual(person.coach_lines, [{ id: '2028-07-15', details: { line: 'Stretch when you like.' } }])
+  assert.deepEqual(said(person.kow_lines), [{ id: '2028-07-14', details: { line: 'I have seen the receipts.' } }])
+  assert.deepEqual(said(person.coach_lines), [{ id: '2028-07-15', details: { line: 'Stretch when you like.' } }])
+  assert.ok(person.coach_lines[0].updated_at) // the app weighs it against what was logged since
   assert.ok((await call('set_kow_line', { text: ' ' })).failed)
 })
 

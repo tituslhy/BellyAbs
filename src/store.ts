@@ -67,9 +67,13 @@ async function keepCopy(owner: string, diary: Diary): Promise<void> {
   const complete = diary.feelings && diary.doctorLines && diary.kowLines && diary.coachLines && diary.money?.rates
   const last = complete ? undefined : await readCopy()
   // A part the read left out has no key at all, so the spread keeps the copy's.
-  const { feelings, doctorLines, kowLines, coachLines, money } = (last?.owner === owner && last.diary) || {}
+  const { feelings, doctorLines, kowLines, coachLines, money, newerThanCoach } = (last?.owner === owner && last.diary) || {}
   const kept = Object.fromEntries(
-    Object.entries({ feelings, doctorLines, kowLines, coachLines, money }).filter(([, part]) => part),
+    Object.entries({
+      feelings, doctorLines, kowLines, coachLines, money,
+      // Worked out from both, so the old answer only stands while one of them is the old one too.
+      ...((!diary.feelings || !diary.coachLines) && { newerThanCoach }),
+    }).filter(([, part]) => part),
   ) as Partial<Diary>
   await writeCopy({
     owner,

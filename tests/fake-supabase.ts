@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { steadyFetch } from '../src/cloud'
 
-type Row = { id: string; details: Record<string, unknown>; updated_at?: string; added_through?: string | null; mile_value?: number | null }
+type Row = { id: string; details: Record<string, unknown>; updated_at?: string; created_at?: string; added_through?: string | null; mile_value?: number | null }
 type Person = {
   entries: Row[]; feelings: Row[]; favourites: Row[]; preferences: Row[]; bao_lines: Row[]; doctor_lines: Row[]; kow_lines: Row[]; coach_lines: Row[] // a line's ID is its day
   expenses: Row[]; regular_bills: Row[]; cards: Row[]; card_rates: Row[]
@@ -161,6 +161,7 @@ export class FakeSupabase {
     const put = (table: Table, row: Row) => {
       if (stamped(table)) row.updated_at = this.nextEntryTimestamp()
       const before = person[table].find((r) => r.id === row.id) // an upsert leaves columns it doesn't name
+      if (table === 'feelings') row.created_at = before?.created_at ?? row.updated_at
       person[table] = [...person[table].filter((r) => r.id !== row.id), table === 'regular_bills' || table === 'card_rates' ? { ...before, ...row } : row]
     }
     if (name === 'rpc/save_meal') {
@@ -187,7 +188,15 @@ export class FakeSupabase {
       const rows = within.flatMap((p) => p[table].filter(chosen))
       if (url.searchParams.get('order') === 'id.asc') rows.sort(byId)
       const page = rows.slice(0, limit)
-      if (/_lines$/.test(table)) return json(page.map(({ id, details }) => ({ day: id, line: details.line })))
+      // A line or a feeling comes back with the times only when they are asked for.
+      const asked = url.searchParams.get('select')?.split(',') ?? []
+      if (/_lines$/.test(table)) {
+        return json(page.map(({ id, details, updated_at }) =>
+          ({ day: id, line: details.line, ...(asked.includes('updated_at') && { updated_at: updated_at ?? seededAt }) })))
+      }
+      if (asked.includes('created_at')) {
+        return json(page.map((row) => ({ ...row, created_at: row.created_at ?? seededAt, updated_at: row.updated_at ?? seededAt })))
+      }
       return json(dated ? page.map((row) => ({ ...row, updated_at: row.updated_at ?? seededAt })) : page)
     }
     if (request.method === 'DELETE') {
@@ -206,7 +215,7 @@ export class FakeSupabase {
       return json(changed)
     }
     if (/_lines$/.test(table)) {
-      put(table, { id: body.day, details: { line: body.line } })
+      put(table, { id: body.day, details: { line: body.line }, updated_at: body.updated_at })
       return json([{ day: body.day, line: body.line }], 201)
     }
     const rows: Row[] = [body].flat().map((r: Row) => ({

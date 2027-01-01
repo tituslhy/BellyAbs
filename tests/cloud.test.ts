@@ -348,3 +348,23 @@ test('restoring card rates keeps the ones already there, and says if it can’t 
   server.keepsRates = false
   assert.deepEqual((await cloud.addMissing({ ...nothing, money }, 'person-a')).skipped, ['your card rates'])
 })
+
+test('a line for the Coach is marked once something is logged, or confirmed, after it was left', async () => {
+  const line = (id: string, updated_at: string) => ({ id, details: { line: 'Off you go.' }, updated_at })
+  const felt = (id: string, created_at: string, updated_at = created_at, more: Partial<Feeling> = {}) =>
+    ({ id, details: cough(id, more), created_at, updated_at })
+  mine().coach_lines = [line('2028-07-14', '2028-07-14T08:00:00+00:00')]
+  mine().feelings = [
+    felt('before', '2028-07-14T07:00:00+00:00'),
+    felt('after', '2028-07-14T09:00:00+00:00'),
+    felt('still-there', '2028-07-10T07:00:00+00:00', '2028-07-14T10:00:00+00:00'),
+    // “Better” changes the row too, but nothing new is wrong.
+    felt('gone', '2028-07-10T07:00:00+00:00', '2028-07-14T10:00:00+00:00', { over: true }),
+  ]
+  const read = await cloud.read()
+  assert.deepEqual(read.newerThanCoach, { '2028-07-14': ['after', 'still-there'] })
+  assert.equal(read.feelings!.length, 4)
+  // A newer line from Claude has the last word again.
+  mine().coach_lines = [line('2028-07-14', '2028-07-14T11:00:00+00:00')]
+  assert.equal((await cloud.read()).newerThanCoach, undefined)
+})

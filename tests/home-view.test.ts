@@ -8,6 +8,7 @@ import { baoNow } from '../src/friends'
 import { kowLine } from '../src/kow'
 import { coachPicture, coachSays, type TrainingState } from '../src/training'
 import { Home, WeekTotals } from '../src/HomeView'
+import { WorkoutLine } from '../src/TrainingGrid'
 
 const today = '2027-01-01'
 const now = new Date('2027-01-01T04:00:00Z') // noon in Singapore
@@ -51,7 +52,7 @@ test('a bout with no news is never shown as clear days or as a week without sick
   // Long quiet, or still going on with no day in this week: neither is a well week.
   for (const day of ['2026-12-10', '2026-12-22']) {
     assert.match(text(page(day)), /No news on the cough this week\..*Body No news/)
-    assert.doesNotMatch(page(day), /days clear|No sick days|0 sick days/)
+    assert.doesNotMatch(page(day), /days clear|No aches|0 aches/)
   }
 })
 
@@ -59,7 +60,7 @@ test('feelings that could not be loaded never look like being well', () => {
   const page = text(home({ feelings: undefined }))
   assert.match(page, /Your feelings couldn’t be loaded/)
   assert.match(page, /Couldn’t load your feelings/)
-  assert.doesNotMatch(page, /days clear|Nothing to report|No sick days|0 sick/)
+  assert.doesNotMatch(page, /days clear|Nothing to report|No aches|0 aches/)
   // Today's column is marked in every row, with or without feelings.
   for (const markup of [home(), home({ feelings: undefined })]) assert.equal(markup.match(/ today"/g)?.length, 5)
   assert.match(renderToStaticMarkup(createElement(WeekTotals, { diary: { ...diary, feelings: undefined }, today, training: 'loading' })), /<td>\?<\/td>/)
@@ -117,32 +118,51 @@ test('Coach uses the Dad Band count, and training counts every workout in these 
   assert.match(page, /href="https:\/\/dad-band\.vercel\.app\/"/)
   assert.match(text(page), /Training 3 days ago Last workout, in Dad Band/)
   assert.match(page, /Hear from Coach Cheong Fun/)
-  assert.match(text(page), /Training 3 workouts 1 2/)
-  assert.match(text(page), /29 Dec Gym 9 min Knee angry 29 Dec Walk 9 min Knee unknown/)
-  assert.match(text(page), /26 Dec With kids \? min Knee good 25 Dec Bike 12 min Knee unknown/)
+  assert.match(text(page), /Training 3 workouts 1 2/) // no body parts named, so the count it is
   const table = renderToStaticMarkup(createElement(WeekTotals, { diary, today, training: data }))
   assert.match(table, /<td>2<\/td>/)
-  assert.equal(coachSays(diary, today, data), 'Sigh. I miss our little workouts.')
-  assert.equal(coachSays({ ...diary, feelings: [cough] }, today, data), 'Rest up. My whistle can wait.')
+  const well = { ...diary, feelings: [] }
+  assert.equal(coachSays(well, today, data).line, 'Rest day also counts. I’m the coach, I decide.')
+  assert.equal(coachSays({ ...diary, feelings: [cough] }, today, data).line, 'Rest up. My whistle can wait.')
   for (const changes of [{ feelings: [cough] }, { feelings: undefined },
     { preferences: { ...diary.preferences, quiet: true } }, { preferences: { ...diary.preferences, birthday: '01-01' } }])
-    assert.doesNotMatch(coachSays({ ...diary, ...changes }, today, data), /Sigh/)
+    assert.doesNotMatch(coachSays({ ...well, ...changes }, today, data).line, /Rest day/)
 })
 
 test('a workout says what was done and opens to every set, with older ones marked as best sets', () => {
-  const data: TrainingState = { days: 0, today, workouts: [
-    { date: today, type: 'gym', minutes_actual: 15.1, knee: 'good', areas: ['legs', 'back'], moves: [
-      { name: 'Made-up row', sets: [{ reps_per_side: 8, kg: 5 }, { reps_per_side: 7, kg: 5, cut_short: true }] },
-      { name: 'Made-up carry', sets: [{ seconds: 20, kg_per_hand: 10 }] },
-      { name: 'Made-up press', best_set_only: { reps: 10 } },
-      { name: 'Made-up stretch' },
-    ] },
+  const workout = { date: today, type: 'gym' as const, minutes_actual: 15.1, knee: 'good' as const, areas: ['legs', 'back'], moves: [
+    { name: 'Made-up row', sets: [{ reps_per_side: 8, kg: 5 }, { reps_per_side: 7, kg: 5, cut_short: true }] },
+    { name: 'Made-up carry', sets: [{ seconds: 20, kg_per_hand: 10 }] },
+    { name: 'Made-up press', best_set_only: { reps: 10 } },
+    { name: 'Made-up stretch' },
   ] }
-  const page = text(home({}, data))
+  const page = text(renderToStaticMarkup(createElement(WorkoutLine, { workout })))
   assert.match(page, /15 min Knee good Legs · Back Made-up row, Made-up carry \+1 more/)
   assert.match(page, /Made-up row 8 a side × 5 kg, 7 a side × 5 kg \(cut short\)/)
   assert.match(page, /Made-up carry 20 s × 10 kg each hand Made-up press Best set: 10 reps Also Made-up stretch/)
   assert.doesNotMatch(page, /15\.1/)
+})
+
+test('the grid names each body part, most trained first, with days trained and days since', () => {
+  const gym = (date: string, areas: string[]) => ({ date, type: 'gym' as const, minutes_actual: 15, knee: null, areas, moves: [] })
+  const data: TrainingState = { days: 0, today, workouts: [gym(today, ['back']), gym('2026-12-28', ['back', 'legs'])], earlier: [gym('2026-11-30', ['core'])] }
+  const page = text(home({}, data))
+  assert.match(page, /Dad Band Last 2 weeks/)
+  assert.match(page, /Back 2 days last today Legs 1 day last 4 days ago Core last 32 days ago Arms not yet Chest not yet Shoulders not yet Walk &amp; bike not yet/)
+  assert.match(page, /Tap a day to see the workout/)
+  assert.equal(home({}, data).match(/aria-label="[^"]*\d (Dec|Jan)[^"]*"/g)!.length, 14)
+  assert.match(home({}, data), /aria-label="Fri 1 Jan: 1 workout"/)
+  assert.match(home({}, data), /aria-label="Thu 31 Dec: no workout"/)
+  // No streaks, targets or scores.
+  assert.doesNotMatch(page, /streak|target|score|goal/i)
+})
+
+test('the week says which body parts were worked most, and how evenly', () => {
+  const gym = (date: string, areas: string[]) => ({ date, type: 'gym' as const, minutes_actual: 15, knee: null, areas, moves: [] })
+  const week = (...workouts: ReturnType<typeof gym>[]) => text(home({}, { days: 0, today, workouts, earlier: [] }))
+  assert.match(week(gym(today, ['back', 'legs']), gym('2026-12-29', ['legs'])), /Training Most: legs/)
+  assert.match(week(gym(today, ['back', 'legs'])), /Training Most: legs, back/)
+  assert.match(week(gym(today, ['back', 'legs', 'core'])), /Training 3 areas, 1 day each/)
 })
 
 test('Coach distinguishes today, no history, an older workout and an unavailable read', () => {
@@ -150,7 +170,7 @@ test('Coach distinguishes today, no history, an older workout and an unavailable
     const page = home({}, state)
     assert.doesNotMatch(page, /Last workout|0 days ago|No workouts|0 workouts|Sigh/)
     assert.match(page, /Training/)
-    assert.match(coachSays(diary, today, state), /Dad Band|online/)
+    assert.match(coachSays({ ...diary, feelings: [] }, today, state).line, /Dad Band|online/)
   }
   assert.match(text(home({}, { days: 0, today, workouts: [] })), /Training Today Last workout/)
   assert.match(text(home({}, { days: 1, today, workouts: [] })), /Training 1 day ago Last workout/)
@@ -171,12 +191,12 @@ test('the Coach takes turns between three poses, and is only proud on a day with
 test('a line Claude left for the day wins for Har Kow and the Coach, but not over quiet or a birthday', () => {
   const left = { ...diary, kowLines: { [today]: 'Kow line.' }, coachLines: { [today]: 'Coach line.' }, feelings: [cough] }
   assert.equal(kowLine(left, today), 'Kow line.')
-  assert.equal(coachSays(left, today, 'offline'), 'Coach line.')
+  assert.equal(coachSays(left, today, 'offline').line, 'Coach line.')
   assert.notEqual(kowLine(left, '2027-01-02'), 'Kow line.')
-  assert.notEqual(coachSays(left, '2027-01-02', 'offline'), 'Coach line.')
+  assert.notEqual(coachSays(left, '2027-01-02', 'offline').line, 'Coach line.')
   for (const preferences of [{ ...diary.preferences, quiet: true }, { ...diary.preferences, birthday: today.slice(5) }]) {
     assert.notEqual(kowLine({ ...left, preferences }, today), 'Kow line.')
-    assert.notEqual(coachSays({ ...left, preferences }, today, 'offline'), 'Coach line.')
+    assert.notEqual(coachSays({ ...left, preferences }, today, 'offline').line, 'Coach line.')
   }
 })
 
@@ -186,7 +206,7 @@ test('a Dad Band date that differs from this phone is never counted as a week wi
   ] }
   const page = text(home({}, ahead))
   assert.match(page, /Dad Band is on another date/)
-  assert.match(page, /2 Jan Gym 9 min Knee unknown/)
+  assert.match(page, /Dad Band Last 2 weeks/)
   assert.doesNotMatch(page, /0 workouts/)
   const table = renderToStaticMarkup(createElement(WeekTotals, { diary, today, training: ahead }))
   assert.match(text(table), /so training isn’t counted by day/)

@@ -1,6 +1,6 @@
 // The page the app opens on: four friends, four doors and one shared week.
-import { useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowUpRight, CalendarDays, ChevronDown, ChevronRight, Dumbbell, Expand, Hand, HeartPulse, Soup, Wallet } from 'lucide-react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { ArrowUpRight, CalendarDays, ChevronRight, Dumbbell, Expand, Hand, HeartPulse, Soup, Wallet } from 'lucide-react'
 import { version } from '../package.json'
 import { baoPicture } from './bao'
 import { doctorMessage, doctorPicture } from './clinic'
@@ -9,7 +9,10 @@ import { baoNow } from './friends'
 import { kowLine } from './kow'
 import { dollars as sgd, monthOf, monthStart, tally } from './money'
 import { bodyNow, foodToday, sickLine, week, type Body } from './home'
-import { coachPicture, coachSays, setsText, trainingStatus, workoutTypes, type Move, type TrainingState } from './training'
+import {
+  coachPicture, coachSays, keepTurn, mostWorked, readTurns, singaporeDay, trainingStatus, type TrainingState,
+} from './training'
+import { TrainingGrid } from './TrainingGrid'
 import { dateLabel, displayTime, money, totalText } from './summary'
 
 const KOW = '/har-kow.webp'
@@ -30,11 +33,21 @@ function Friends({ diary, today, now, training }: Readonly<CoachProps & { now: D
   const [speaker, setSpeaker] = useState(0)
   const [hopping, setHopping] = useState<number>()
   const bao = baoNow(diary, today, today, now)
+  // The Coach keeps Singapore's date, like Dad Band and Claude's line for him.
+  const day = singaporeDay(now)
+  const coach = coachSays(diary, day, training, readTurns())
+  // A turn is taken only once the line has been on screen.
+  const heard = speaker === 3 ? coach.turn : undefined
+  const group = heard?.group
+  const at = heard?.at
+  useEffect(() => {
+    if (group !== undefined && at !== undefined) keepTurn(day, { group, at })
+  }, [day, group, at])
   const friends = [
     { name: 'Bao', ...bao },
     { name: 'Dr. Siew Mai', picture: doctorPicture(diary, today), line: doctorMessage(diary, today) ?? 'I’m here if you need me.' },
     { name: 'Har Kow, CPA', picture: KOW, line: kowLine(diary, today) },
-    { name: 'Coach Cheong Fun', picture: coachPicture(today, training), line: coachSays(diary, today, training) },
+    { name: 'Coach Cheong Fun', picture: coachPicture(today, training), line: coach.line },
   ]
   // The poorly picture already has the doctor in it, so it takes both places and she isn't drawn twice.
   const together = bao.picture === '/bao-unwell.webp'
@@ -222,81 +235,6 @@ function TrainingDoor({ training }: Readonly<{ training: TrainingState }>) {
   )
 }
 
-/** The first couple of lifts, so a closed line already says what was done. */
-function highlights(moves: Move[]) {
-  const main = moves.filter((m) => setsText(m))
-  const more = main.length > 2 ? ` +${main.length - 2} more` : ''
-  return main.slice(0, 2).map((m) => m.name).join(', ') + more
-}
-
-function Moves({ moves }: Readonly<{ moves: Move[] }>) {
-  const rest = moves.filter((m) => !setsText(m)).map((m) => m.name)
-  return (
-    <dl>
-      {moves.filter((m) => setsText(m)).map((m) => (
-        <div key={m.name}>
-          <dt>{m.name}</dt>
-          <dd>{setsText(m)}</dd>
-        </div>
-      ))}
-      {rest.length > 0 && (
-        <div>
-          <dt>Also</dt>
-          <dd>{rest.join(', ')}</dd>
-        </div>
-      )}
-    </dl>
-  )
-}
-
-function WorkoutLine({ workout }: Readonly<{ workout: Exclude<TrainingState, string>['workouts'][number] }>) {
-  const { date, type, minutes_actual, knee, areas, moves } = workout
-  const done = highlights(moves)
-  const line = (
-    <>
-      <time dateTime={date}>{dateLabel(date, { day: 'numeric', month: 'short' })}</time>
-      <strong>{workoutTypes[type]}</strong>
-      <span>{minutes_actual === null ? '?' : Math.max(1, Math.round(minutes_actual))} min</span>
-      <span>Knee {knee ?? 'unknown'}</span>
-      {areas.length > 0 && <em>{areas.map((a) => a[0].toUpperCase() + a.slice(1)).join(' · ')}</em>}
-      {done && <em className="hub-moves">{done}</em>}
-    </>
-  )
-  if (!moves.length) return <div className="hub-workout">{line}</div>
-  return (
-    <details>
-      <summary className="hub-workout">
-        {line}
-        <ChevronDown size={16} aria-hidden="true" />
-      </summary>
-      <Moves moves={moves} />
-    </details>
-  )
-}
-
-function Workouts({ training }: Readonly<{ training: TrainingState }>) {
-  if (typeof training === 'string' || !training.workouts.length) return null
-  const seen: Record<string, number> = {}
-  // Workouts come without an ID, so two of a kind on one day are told apart by counting them.
-  const rows = training.workouts.map((w) => {
-    const kind = w.date + ' ' + w.type
-    seen[kind] = (seen[kind] ?? 0) + 1
-    return { workout: w, id: kind + ' ' + seen[kind] }
-  })
-  return (
-    <section className="hub-workouts training" aria-labelledby="workouts-title">
-      <h2 id="workouts-title">Dad Band <small>Last 30 days</small></h2>
-      <ul>
-        {rows.map(({ id, workout }) => (
-          <li key={id}>
-            <WorkoutLine workout={workout} />
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
-
 const sessions = (training: Exclude<TrainingState, string>, date: string) =>
   training.workouts.filter(w => w.date === date).length
 
@@ -313,13 +251,21 @@ function weekTraining(training: TrainingState, today: string, days: Week['days']
   return plural(days.reduce((sum, d) => sum + sessions(training, d.date), 0), 'workout', 'workouts')
 }
 
+/** “Most: legs, back”, or how even it was when more than two came level. Nothing if no body part was trained. */
+function worked(training: Exclude<TrainingState, string>, days: Week['days']) {
+  const most = mostWorked(training.workouts.filter((w) => days.some((d) => d.date === w.date)))
+  if (!most) return ''
+  if (most.areas.length <= 2) return 'Most: ' + most.areas.join(', ')
+  return `${most.areas.length} areas, ${plural(most.days, 'day', 'days')} each`
+}
+
 function TrainingRow({ days, today, training }: Readonly<{ days: Week['days']; today: string; training: TrainingState }>) {
   const dated = byDay(training, today)
   const words = weekTraining(training, today, days)
   const key = (
     <span className="hub-key training">
       Training
-      {dated && <small>{words}</small>}
+      {dated && <small>{worked(dated, days) || words}</small>}
     </span>
   )
   if (!dated) {
@@ -354,7 +300,7 @@ function trainingNote(training: TrainingState, today: string) {
 }
 
 function Chart({ data, today, training }: Readonly<{ data: Week; today: string; training: TrainingState }>) {
-  const { days, average, averageMissing, spent, sickDays, unsettled } = data
+  const { days, average, averageMissing, spent, aches, unsettled } = data
   const peak = (values: (number | null)[]) => Math.max(1, ...values.map((v) => v ?? 0))
   const kcalPeak = peak(days.map((d) => d.kcal))
   const centsPeak = peak(days.map((d) => d.cents))
@@ -368,15 +314,16 @@ function Chart({ data, today, training }: Readonly<{ data: Week; today: string; 
       <i style={{ height: value === null ? 0 : Math.round((44 * value) / top) }} />
     </>
   )
-  // Something not marked as gone, with no day this week, isn't a week without sick days.
-  const sick = sickDays === null ? 'Not loaded' : !sickDays && unsettled ? 'No news' : plural(sickDays, 'sick day', 'sick days')
+  // Something not marked as gone, with no day this week, isn't a week without aches.
+  const sick = aches === null ? 'Not loaded' : !aches && unsettled ? 'No news' : plural(aches, 'ache', 'aches')
   const trained = weekTraining(training, today, days)
+  const dated = byDay(training, today)
   const summary = [
     'The last seven days.',
     eaten ? `${eaten} kcal a day before today${averageMissing ? ', with some values missing' : ''}.` : 'No daily average yet.',
-    sickDays === null || (!sickDays && unsettled) ? sickLine(data, today) : sick + '.',
+    aches === null || (!aches && unsettled) ? sickLine(data, today) : sick + '.',
     total ? `${total} spent on food.` : 'No food prices this week.',
-    'Training. ' + trained + '.',
+    'Training. ' + [trained, dated && worked(dated, days)].filter(Boolean).join('. ') + '.',
     'Open daily totals for details.',
   ].join(' ')
   return (
@@ -401,7 +348,7 @@ function Chart({ data, today, training }: Readonly<{ data: Week; today: string; 
         Body
         <small>{sick}</small>
       </span>
-      {sickDays === null ? (
+      {aches === null ? (
         <>
           <span className="hub-unread">Couldn’t load your feelings</span>
           <span className="hub-unread today" />
@@ -489,7 +436,7 @@ export function Home({ diary, today, training, now, notices, nav, goHome, openFo
           <Chart data={data} today={today} training={training} />
           {partial && <small className="hub-note">? means not known. * means some are missing.</small>}
         </section>
-        <Workouts training={training} />
+        <TrainingGrid training={training} />
       </main>
       {nav}
     </div>

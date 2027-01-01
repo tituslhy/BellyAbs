@@ -471,15 +471,80 @@ dialog.warm :focus-visible {
   width: 23px;
   height: 23px;
 }
-.hub-workouts h2 {
+.hub-pager {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin: 0 2px 8px;
+  gap: 8px;
 }
-.hub-workouts small {
-  font: 800 13px Nunito, sans-serif;
+.hub-week-heading button:disabled {
+  opacity: 0.4;
+}
+/* A column for each day, and for each body part a line of words over a line of dots. */
+.hub-grid {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  margin-bottom: 8px;
+}
+/* The whole column is the thing to tap, under the words and dots. */
+.hub .hub-grid-day {
+  grid-row: 1 / -1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 3px 0 0;
+  border-radius: 10px;
+  background: none;
+  font: 850 11px/1.25 Nunito, sans-serif;
   color: var(--muted);
+}
+.hub-grid-day b {
+  font-size: 13px;
+  color: var(--ink);
+}
+.hub .hub-grid-day.today {
+  background: #fff1d6;
+}
+/* A tint only: a line down the column would cut through the words it passes under. */
+.hub .hub-grid-day[aria-pressed='true'] {
+  background: var(--tint);
+}
+.hub-grid-day[aria-pressed='true'] b {
+  min-width: 100%;
+  border-radius: 6px;
+  background: var(--tone);
+  color: white;
+}
+.hub-grid-line {
+  display: contents;
+}
+.hub .hub-grid-name,
+.hub-grid i {
+  z-index: 1;
+  pointer-events: none;
+}
+.hub .hub-grid-name {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+  border-top: 1px solid #efdcca;
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+.hub-grid-name strong {
+  font: 600 15px var(--display);
+  color: var(--tone);
+}
+.hub-grid i {
+  place-self: center;
+  width: min(13px, 70%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--tone);
 }
 .hub-workouts ul {
   padding: 0;
