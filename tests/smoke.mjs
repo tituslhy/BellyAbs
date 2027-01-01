@@ -204,7 +204,7 @@ try {
   await visible('No entries logged today')
   await visible('Nothing to report')
   await visible('No sick days this week.')
-  await shown('.hub-friend img[src="/cheong-fun.webp"]')
+  await shown('.hub-friend.coach img[src^="/cheong-fun"]')
   await button('Hear from Coach Cheong Fun').click()
   await page.locator('.hub-speech').getByText('Sigh. I miss our little workouts.').waitFor()
   await button('Hear from Bao').click()

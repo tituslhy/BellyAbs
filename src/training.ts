@@ -48,6 +48,13 @@ export function coachLine(diary: Diary, today: string, days: number | null) {
   return 'Sigh. I miss our little workouts.'
 }
 
+/** His pose in the basket. Three take turns, one day each, and the proud one is earned by training today. */
+export function coachPicture(today: string, training: TrainingState) {
+  if (typeof training !== 'string' && training.days === 0) return '/cheong-fun-proud.webp'
+  const poses = ['', '-folded', '-whistle']
+  return `/cheong-fun${poses[(Date.parse(today) / 86_400_000) % poses.length]}.webp`
+}
+
 /** What the Coach says from the basket when tapped. */
 export function coachSays(diary: Diary, today: string, training: TrainingState) {
   if (typeof training === 'string') return trainingStatus[training]

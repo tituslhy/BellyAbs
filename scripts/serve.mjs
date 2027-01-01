@@ -35,6 +35,9 @@ const types = {
   '/doctor-siu-mai-unimpressed.webp': 'image/webp',
   '/doctor-siu-mai-celebrating.webp': 'image/webp',
   '/cheong-fun.webp': 'image/webp',
+  '/cheong-fun-folded.webp': 'image/webp',
+  '/cheong-fun-whistle.webp': 'image/webp',
+  '/cheong-fun-proud.webp': 'image/webp',
   '/har-kow.webp': 'image/webp',
   '/food.webp': 'image/webp',
 }
