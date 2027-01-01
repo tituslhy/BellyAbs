@@ -47,9 +47,9 @@ type Panel =
   | { title: 'Add expense' | 'Edit expense'; expense: ExpenseDraft }
   | { title: 'Add regular bill' | 'Edit regular bill'; bill: BillDraft }
   | { title: 'Ask Bao' | 'Daily details' | 'What happened?' | 'Your week' }
-const warmSheets: Panel['title'][] = [
+const warmSheets = new Set<Panel['title']>([
   'What happened?', 'Your week', 'Add expense', 'Edit expense', 'Add regular bill', 'Edit regular bill',
-]
+])
 const tabs = [
   ['Home', House],
   ['Journal', BookOpen],
@@ -106,7 +106,7 @@ function Sheet({
   return (
     <dialog
       ref={ref}
-      className={warmSheets.includes(panel.title) ? 'warm' : undefined}
+      className={warmSheets.has(panel.title) ? 'warm' : undefined}
       aria-labelledby="sheet-title"
       onCancel={(event) => dismiss ? dismiss() : event.preventDefault()}
       // Browsers close a dialog on a second Escape whatever the page says.
@@ -457,6 +457,29 @@ export function App() {
     </>
   )
   const bao = diary && baoNow(diary, day, today, now)
+  // Har Kow's two pages. They keep Home's bottom bar.
+  const moneyPage = (diary: Diary) => {
+    const nav = <Navigation page="Home" go={go} viewOnly={viewOnly} add={() => setPanel({ title: 'What happened?' })} />
+    if (page === 'Month')
+      return <MonthPage diary={diary} month={month} today={today} notices={notices} nav={nav} back={() => go('Money')} openMonth={openMonth} />
+    return (
+      <MoneyPage
+        diary={diary}
+        today={today}
+        notices={notices}
+        nav={nav}
+        viewOnly={viewOnly}
+        add={addExpense}
+        open={openSpend}
+        addBill={() => setPanel({
+          title: 'Add regular bill',
+          bill: { id: newRecord(today).id, name: '', cents: null, day: null, from: null },
+        })}
+        openBill={(bill) => setPanel({ title: 'Edit regular bill', bill })}
+        openMonth={openMonth}
+      />
+    )
+  }
   const content = diary && bao && (page === 'Home' ? (
     <Home
       diary={diary}
@@ -471,28 +494,7 @@ export function App() {
       openWeek={() => setPanel({ title: 'Your week' })}
     />
   ) : money ? (
-    (() => {
-      const nav = <Navigation page="Home" go={go} viewOnly={viewOnly} add={() => setPanel({ title: 'What happened?' })} />
-      return page === 'Money' ? (
-        <MoneyPage
-          diary={diary}
-          today={today}
-          notices={notices}
-          nav={nav}
-          viewOnly={viewOnly}
-          add={addExpense}
-          open={openSpend}
-          addBill={() => setPanel({
-            title: 'Add regular bill',
-            bill: { id: newRecord(today).id, name: '', cents: null, day: null, from: null },
-          })}
-          openBill={(bill) => setPanel({ title: 'Edit regular bill', bill })}
-          openMonth={openMonth}
-        />
-      ) : (
-        <MonthPage diary={diary} month={month} today={today} notices={notices} nav={nav} back={() => go('Money')} openMonth={openMonth} />
-      )
-    })()
+    moneyPage(diary)
   ) : (
     <>
       <header className="top">

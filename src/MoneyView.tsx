@@ -9,7 +9,7 @@ import type { Diary } from './diary'
 import { kowLine, monthLine, monthName } from './kow'
 import {
   biggest, categories, dollars, lastWeek, monthOf, monthPicture, monthsWithSpending, monthStart, origin, paidLabel, share,
-  spends, tally, type Bill, type Card, type CategoryId, type Spend,
+  spends, tally, type Bill, type Card, type CategoryId, type MonthPicture, type Spend,
 } from './money'
 import { dateLabel } from './summary'
 import './money.css'
@@ -52,8 +52,11 @@ function Tile({ category }: { category: CategoryId }) {
 }
 
 const dayMonth = (day: string) => dateLabel(day, { day: 'numeric', month: 'short' })
-const range = (from: string, to: string) =>
-  from === to ? dayMonth(from) : monthOf(from) === monthOf(to) ? `${Number(from.slice(8))}–${dayMonth(to)}` : `${dayMonth(from)} – ${dayMonth(to)}`
+function range(from: string, to: string) {
+  if (from === to) return dayMonth(from)
+  if (monthOf(from) === monthOf(to)) return `${Number(from.slice(8))}–${dayMonth(to)}`
+  return `${dayMonth(from)} – ${dayMonth(to)}`
+}
 
 function Row({ spend, cards, today, tag, open }: {
   spend: Spend
@@ -280,6 +283,94 @@ export function MoneyPage({ diary, today, notices, nav, viewOnly, add, open, add
   )
 }
 
+/** The month's total beside the one before, only when that is fair. */
+function Compared({ picture: { before, total, finished } }: { picture: MonthPicture }) {
+  if (!before) {
+    return <p>{finished ? 'No fully tracked month before it to compare with' : 'The month isn’t over, so no comparison yet'}</p>
+  }
+  const name = monthName(monthOf(before.from))
+  const difference = total - before.total
+  if (difference === 0) return <p>The same as {name}’s <b>{dollars(before.total)}</b></p>
+  return (
+    <p>
+      <b>{dollars(Math.abs(difference))} {difference < 0 ? 'less' : 'more'}</b> than {name}’s <b>{dollars(before.total)}</b>
+    </p>
+  )
+}
+
+/** The earlier month can be a minimum too. */
+function EarlierGap({ before }: { before: MonthPicture['before'] }) {
+  if (!before?.unpriced) return null
+  const meals = before.unpriced === 1 ? 'a meal' : before.unpriced + ' meals'
+  return (
+    <p className="kow-gap">
+      {monthName(monthOf(before.from))} has {meals} with no price too, so it was at least that.
+    </p>
+  )
+}
+
+function Moved({ cents, was }: { cents: number; was: number }) {
+  if (cents === was) return 'same'
+  if (cents > was) return <><MoveUp size={14} /> up {dollars(cents - was)}</>
+  return <><MoveDown size={14} /> down {dollars(was - cents)}</>
+}
+
+function Change({ month, cents, was }: { month: string; cents: number; was: number }) {
+  return (
+    <div className="kow-change">
+      <span>{monthName(month, { month: 'short' })} {dollars(was)}</span>
+      <b>
+        <Moved cents={cents} was={was} />
+      </b>
+    </div>
+  )
+}
+
+function HowPaid({ picture: { byMethod, total }, cards }: { picture: MonthPicture; cards: Card[] }) {
+  if (!byMethod.length) return null
+  return (
+    <section className="kow-card">
+      <h2>How you paid</h2>
+      <ul className="kow-methods">
+        {byMethod.map(({ method, cents }) => (
+          <li key={method ?? ''}>
+            <span>{method ? paidLabel(method, cards) : 'Not noted'}</span>
+            <b>{share(cents, total)}</b>
+            <strong>{dollars(cents)}</strong>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** To the months either side that have something in them. */
+function MonthSteps({ diary, month, today, openMonth }: {
+  diary: Diary
+  month: string
+  today: string
+  openMonth: (month: string) => void
+}) {
+  const months = [...new Set([...monthsWithSpending(diary, today), monthOf(today)])].sort((a, b) => a.localeCompare(b))
+  const earlier = months.filter((m) => m < month).at(-1)
+  const later = months.find((m) => m > month)
+  if (!earlier && !later) return null
+  return (
+    <div className="kow-months">
+      {earlier ? (
+        <button onClick={() => openMonth(earlier)}>
+          <ChevronLeft size={17} /> {monthName(earlier, { month: 'short', year: 'numeric' })}
+        </button>
+      ) : <span />}
+      {later && (
+        <button onClick={() => openMonth(later)}>
+          {monthName(later, { month: 'short', year: 'numeric' })} <ChevronRight size={17} />
+        </button>
+      )}
+    </div>
+  )
+}
+
 export function MonthPage({ diary, month, today, notices, nav, back, openMonth }: {
   diary: Diary
   month: string
@@ -291,15 +382,10 @@ export function MonthPage({ diary, month, today, notices, nav, back, openMonth }
 }) {
   const picture = monthPicture(diary, month, today)
   const { before, total } = picture
-  const beforeName = before && monthName(monthOf(before.from))
-  const difference = before ? total - before.total : 0
   const rows = (Object.keys(categories) as CategoryId[])
     .map((id) => ({ id, cents: picture.byCategory[id], was: before?.byCategory[id] ?? 0 }))
     .filter((row) => row.cents || row.was)
     .sort((a, b) => b.cents - a.cents)
-  const months = [...new Set([...monthsWithSpending(diary, today), monthOf(today)])].sort()
-  const earlier = months.filter((m) => m < month).at(-1)
-  const later = months.find((m) => m > month)
   return (
     <div className="hub kow">
       <main>
@@ -321,27 +407,9 @@ export function MonthPage({ diary, month, today, notices, nav, back, openMonth }
               </span>
               <h2>{picture.finished ? 'Total spent' : 'Spent so far'}</h2>
               <strong>{total ? dollars(total) : 'Nothing recorded'}</strong>
-              <p>
-                {before ? (
-                  difference ? (
-                    <>
-                      <b>{dollars(Math.abs(difference))} {difference < 0 ? 'less' : 'more'}</b> than {beforeName}’s <b>{dollars(before.total)}</b>
-                    </>
-                  ) : (
-                    <>The same as {beforeName}’s <b>{dollars(before.total)}</b></>
-                  )
-                ) : picture.finished ? (
-                  'No fully tracked month before it to compare with'
-                ) : (
-                  'The month isn’t over, so no comparison yet'
-                )}
-              </p>
+              <Compared picture={picture} />
               <Gaps unpriced={picture.unpriced} medical={!diary.feelings} />
-              {before && before.unpriced > 0 && (
-                <p className="kow-gap">
-                  {beforeName} has {before.unpriced === 1 ? 'a meal' : before.unpriced + ' meals'} with no price too, so it was at least that.
-                </p>
-              )}
+              <EarlierGap before={before} />
             </section>
 
             {rows.length > 0 && (
@@ -365,53 +433,15 @@ export function MonthPage({ diary, month, today, notices, nav, back, openMonth }
                         </span>
                         <b>{share(cents, total)}</b>
                       </div>
-                      {before && (
-                        <div className="kow-change">
-                          <span>{monthName(monthOf(before.from), { month: 'short' })} {dollars(was)}</span>
-                          <b>
-                            {cents === was ? 'same' : cents > was ? (
-                              <><MoveUp size={14} /> up {dollars(cents - was)}</>
-                            ) : (
-                              <><MoveDown size={14} /> down {dollars(was - cents)}</>
-                            )}
-                          </b>
-                        </div>
-                      )}
+                      {before && <Change month={monthOf(before.from)} cents={cents} was={was} />}
                     </li>
                   ))}
                 </ul>
               </section>
             )}
 
-            {picture.byMethod.length > 0 && (
-              <section className="kow-card">
-                <h2>How you paid</h2>
-                <ul className="kow-methods">
-                  {picture.byMethod.map(({ method, cents }) => (
-                    <li key={method ?? ''}>
-                      <span>{method ? paidLabel(method, diary.money?.cards) : 'Not noted'}</span>
-                      <b>{share(cents, total)}</b>
-                      <strong>{dollars(cents)}</strong>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
-
-            {(earlier || later) && (
-              <div className="kow-months">
-                {earlier ? (
-                  <button onClick={() => openMonth(earlier)}>
-                    <ChevronLeft size={17} /> {monthName(earlier, { month: 'short', year: 'numeric' })}
-                  </button>
-                ) : <span />}
-                {later && (
-                  <button onClick={() => openMonth(later)}>
-                    {monthName(later, { month: 'short', year: 'numeric' })} <ChevronRight size={17} />
-                  </button>
-                )}
-              </div>
-            )}
+            <HowPaid picture={picture} cards={diary.money.cards} />
+            <MonthSteps diary={diary} month={month} today={today} openMonth={openMonth} />
             <FromDiary />
           </>
         )}

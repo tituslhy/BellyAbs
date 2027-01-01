@@ -8,9 +8,9 @@ type Person = {
   entries: Row[]; feelings: Row[]; favourites: Row[]; preferences: Row[]; bao_lines: Row[]; doctor_lines: Row[] // a line's ID is its day
   expenses: Row[]; regular_bills: Row[]; cards: Row[]
 }
-const MONEY = ['expenses', 'regular_bills', 'cards']
+const MONEY = new Set(['expenses', 'regular_bills', 'cards'])
 /** Tables with a time of last change. */
-const stamped = (table: string) => table === 'entries' || table === 'feelings' || MONEY.includes(table)
+const stamped = (table: string) => table === 'entries' || table === 'feelings' || MONEY.has(table)
 type Table = keyof Person
 
 const byId = (a: Row, b: Row) => (a.id < b.id ? -1 : 1)
@@ -143,11 +143,11 @@ export class FakeSupabase {
       const person = body.for_user === caller || body.for_user === linked ? this.people.get(body.for_user) : undefined
       return json(person ? addDueBills(person, body.today ?? this.today ?? singaporeDay()) : 0)
     }
-    if (!this.keepsMoney && MONEY.includes(name)) return json({ code: 'PGRST205', message: 'Could not find the table' }, 404)
+    if (!this.keepsMoney && MONEY.has(name)) return json({ code: 'PGRST205', message: 'Could not find the table' }, 404)
     // As the row rules have it: your own rows, and what a helper may do with its owner's.
     const helps =
-      name === 'entries' || name === 'feelings' || request.method === 'GET' || (/_lines$/.test(name) && request.method !== 'DELETE') ||
-      (MONEY.includes(name) && (name !== 'cards' || request.method !== 'DELETE'))
+      name === 'entries' || name === 'feelings' || request.method === 'GET' || (name.endsWith('_lines') && request.method !== 'DELETE') ||
+      (MONEY.has(name) && (name !== 'cards' || request.method !== 'DELETE'))
     const reach = [...(caller ? [caller] : []), ...(linked && helps ? [linked] : [])]
     const owner = [body].flat()[0]?.user_id ?? self
     if ([body].flat().some((r) => (r?.user_id ?? self) !== owner) || !reach.includes(owner))

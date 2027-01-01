@@ -1,5 +1,5 @@
 // Adding and changing what Har Kow keeps by hand: one-off spending, regular bills and card nicknames.
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Check, CreditCard, Pencil, Trash2 } from 'lucide-react'
 import { FormFooter, saveProblem } from './FormFooter'
 import {
@@ -49,16 +49,17 @@ function useSaving(viewOnly: boolean, onSignIn?: () => void) {
 const amountText = (cents: number | null) => (cents === null ? '' : (cents / 100).toFixed(2))
 
 function Amount({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const unit = useId()
   return (
     <label>
-      Amount
+      Amount{' '}
       <span className="ef-input">
-        S$
+        S${' '}
         <input
           type="number"
           inputMode="decimal"
           aria-label="Amount"
-          aria-description="Singapore dollars"
+          aria-describedby={unit}
           required
           min="0.01"
           max="9999999999"
@@ -66,6 +67,7 @@ function Amount({ value, onChange }: { value: string; onChange: (value: string) 
           value={value}
           onChange={(event) => onChange(event.target.value)}
         />
+        <span id={unit} hidden>Singapore dollars</span>
       </span>
     </label>
   )
@@ -113,7 +115,7 @@ export function ExpenseForm({ initial, editing, cards, bills, viewOnly, onSignIn
     <form className="entry-form" onSubmit={submit} autoComplete="off">
       <fieldset disabled={disabled}>
         <label>
-          What was it?
+          What was it?{' '}
           <input
             required
             pattern=".*\S.*"
@@ -127,7 +129,7 @@ export function ExpenseForm({ initial, editing, cards, bills, viewOnly, onSignIn
         <div className="ef-row">
           <Amount value={amount} onChange={setAmount} />
           <label>
-            Date
+            Date{' '}
             <input
               type="date"
               required
@@ -147,7 +149,7 @@ export function ExpenseForm({ initial, editing, cards, bills, viewOnly, onSignIn
         <p className="ef-hint">Meals go in the food diary and medical bills in “Feeling something”. Both show up here by themselves.</p>
         <PaidBy value={draft.method} cards={cards} onChange={(method) => setDraft({ ...draft, method })} />
         <label>
-          Notes
+          Notes{' '}
           <textarea rows={2} maxLength={1500} value={draft.note} onChange={(event) => setDraft({ ...draft, note: event.target.value })} />
         </label>
       </fieldset>
@@ -194,7 +196,7 @@ export function BillForm({ initial, editing, today, cards, expenses, viewOnly, o
     <form className="entry-form" onSubmit={submit} autoComplete="off">
       <fieldset disabled={disabled}>
         <label>
-          What is it?
+          What is it?{' '}
           <input
             required
             pattern=".*\S.*"
@@ -208,7 +210,7 @@ export function BillForm({ initial, editing, today, cards, expenses, viewOnly, o
         <div className="ef-row">
           <Amount value={amount} onChange={setAmount} />
           <label>
-            Day of the month
+            Day of the month{' '}
             <input
               type="number"
               inputMode="numeric"
@@ -223,7 +225,7 @@ export function BillForm({ initial, editing, today, cards, expenses, viewOnly, o
         </div>
         {!editing && (
           <label>
-            First month
+            First month{' '}
             <select aria-label="First month" value={from} onChange={(event) => setDraft({ ...draft, from: event.target.value })}>
               {[thisMonth, shiftMonth(thisMonth, 1)].map((month) => (
                 <option key={month} value={month}>{monthName(month, { month: 'long', year: 'numeric' })}</option>
@@ -257,6 +259,8 @@ export function BillForm({ initial, editing, today, cards, expenses, viewOnly, o
     </form>
   )
 }
+
+const takeCursor = (field: HTMLInputElement | null) => field?.focus()
 
 /** The person's cards, by nickname, under You. */
 export function Cards({ cards, viewOnly, save }: {
@@ -314,14 +318,14 @@ export function Cards({ cards, viewOnly, save }: {
                 }}
               >
                 <input
-                  autoFocus
+                  ref={takeCursor}
                   aria-label={'New name for ' + card.name}
                   disabled={disabled}
                   maxLength={LONGEST_CARD}
                   value={renaming.name}
                   onChange={(event) => setRenaming({ id: card.id, name: event.target.value })}
                 />
-                <button aria-label="Save the name" disabled={disabled || !renaming.name.trim()}>
+                <button type="submit" aria-label="Save the name" disabled={disabled || !renaming.name.trim()}>
                   <Check size={18} />
                 </button>
               </form>
@@ -351,10 +355,10 @@ export function Cards({ cards, viewOnly, save }: {
             }}
           >
             <label>
-              Card nickname
+              Card nickname{' '}
               <input disabled={disabled} maxLength={LONGEST_CARD} placeholder="e.g. Blue card" value={draft} onChange={(event) => setDraft(event.target.value)} />
             </label>
-            <button className="primary" disabled={disabled || !draft.trim()}>Add card</button>
+            <button type="submit" className="primary" disabled={disabled || !draft.trim()}>Add card</button>
           </form>
         </>
       )}

@@ -2,7 +2,8 @@
 import type { Diary, Preferences } from './diary'
 import { biggest, categories, dollars, lastWeek, monday, monthOf, monthStart, ranked, share, tally, type MonthPicture } from './money'
 
-export const monthName = (month: string, options: Intl.DateTimeFormatOptions = { month: 'long' }) =>
+const MONTH_ONLY: Intl.DateTimeFormatOptions = { month: 'long' }
+export const monthName = (month: string, options = MONTH_ONLY) =>
   new Date(month + '-01T12:00:00Z').toLocaleDateString('en-GB', { ...options, timeZone: 'UTC' })
 
 const SHUT = 'I can’t open the books just now.'

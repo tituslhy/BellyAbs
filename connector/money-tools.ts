@@ -47,7 +47,7 @@ export const cardsFor = async (diary: Asks, records: Payment[]): Promise<Card[]>
   records.some((r) => r.method?.startsWith('card:')) ? cardsOf(diary).catch(() => []) : []
 
 const inUse = (cards: Card[]) => cards.filter((card) => !card.removed)
-const named = (cards: Card[]) => inUse(cards).map((card) => card.name).sort()
+const named = (cards: Card[]) => inUse(cards).map((card) => card.name).sort((a, b) => a.localeCompare(b))
 
 /** What Claude calls a way of paying, as the diary keeps it. */
 export async function methodFor(paidBy: string | null, diary: Diary): Promise<string | null> {
@@ -58,8 +58,10 @@ export async function methodFor(paidBy: string | null, diary: Diary): Promise<st
   const cards = await cardsOf(diary)
   const card = inUse(cards).find((c) => sameName(c.name, text))
   if (card) return 'card:' + card.id
+  const theirs = named(cards).join(', ')
+  const known = theirs ? `Their cards: ${theirs}.` : 'No cards are saved yet.'
   throw new Mistake(
-    `Nothing was saved. No card is called that. ${inUse(cards).length ? `Their cards: ${named(cards).join(', ')}.` : 'No cards are saved yet.'} Use PayNow, Credit card or one of their cards, or add it with add_card first.`,
+    `Nothing was saved. No card is called that. ${known} Use PayNow, Credit card or one of their cards, or add it with add_card first.`,
   )
 }
 
@@ -89,12 +91,28 @@ export const paymentFields = {
   online: z.boolean().nullable().describe('True if paid over the internet or in an app, false if in person. Only if they say or it is plain from what they said. Otherwise leave it out.'),
 }
 
+function monthPeriod(books: Books, month: string, today: string) {
+  const picture = monthPicture(books, month, today)
+  return { picture, before: picture.before }
+}
+
+/** A week so far, and the one before it when comparing them is fair. */
+function weekPeriod(books: Books, expenses: Expense[], start: string, today: string) {
+  const sunday = shiftDate(start, 6)
+  const since = shiftDate(start, -7)
+  const picture = tally(books, start, sunday < today ? sunday : today)
+  const fair = sunday < today && logged(expenses, start, sunday) && logged(expenses, since, shiftDate(since, 6))
+  const previous = fair ? tally(books, since, shiftDate(since, 6)) : null
+  return { picture, before: previous?.total ? previous : null }
+}
+
 export function registerMoneyTools(server: McpServer, answer: Answer, correct: Correct): void {
   const name = z.string().trim().min(1).max(200)
+  const meanings = expenseCategories.map((id) => id + ' is ' + categories[id]).join(', ')
   const category = z
     .enum(expenseCategories)
     .describe(
-      `${expenseCategories.map((id) => `${id} is ${categories[id]}`).join(', ')}. Food and medical bills aren't here: they come from log_meal and log_feeling.`,
+      `${meanings}. Food and medical bills aren't here: they come from log_meal and log_feeling.`,
     )
   const price = z.preprocess(fromText, z.number().min(0.01).max(10_000_000)).describe('What they paid, in Singapore dollars. For a shared bill, only their share.')
   const note = z.string().trim().max(1500)
@@ -373,18 +391,8 @@ export function registerMoneyTools(server: McpServer, answer: Answer, correct: C
         cardsOf(diary),
       ])
       const books: Books = { entries: entries as Entry[], feelings: feelings as Feeling[] | undefined, money: { expenses, bills: [], cards } }
-      let picture
-      let before: ReturnType<typeof tally> | null
-      if (period === 'month') {
-        picture = monthPicture(books, monthOf(chosen), today)
-        before = picture.before
-      } else {
-        const sunday = shiftDate(start, 6)
-        picture = tally(books, start, sunday < today ? sunday : today)
-        const fair = sunday < today && logged(expenses, start, sunday) && logged(expenses, since, shiftDate(since, 6))
-        const previous = fair ? tally(books, since, shiftDate(since, 6)) : null
-        before = previous?.total ? previous : null
-      }
+      const { picture, before } =
+        period === 'month' ? monthPeriod(books, monthOf(chosen), today) : weekPeriod(books, expenses, start, today)
       const { top, rest } = biggest(picture)
       const inCategories = (byCategory: Record<string, number>) =>
         Object.fromEntries(

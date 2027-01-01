@@ -172,6 +172,13 @@ export function createCloud(
     }
   }
 
+  /** The answer, or nothing if the database refused that row. */
+  const unlessRefused = <T,>(work: Promise<T>) =>
+    work.catch((reason) => {
+      if (reason instanceof Refused) return undefined
+      throw reason
+    })
+
   /** Adds rows that aren't online yet. Returns how many were new, and which the database refused. */
   async function add(table: Table, rows: Row[]) {
     const onConflict = table === 'preferences' ? 'user_id' : 'user_id,id'
@@ -187,13 +194,11 @@ export function createCloud(
         added += await send(batch)
       } catch (error) {
         if (!(error instanceof Refused)) throw error
+        // One at a time, to find the ones the database won't take.
         for (const row of batch) {
-          try {
-            added += await send([row])
-          } catch (reason) {
-            if (!(reason instanceof Refused)) throw reason
-            skipped.push(table === 'preferences' ? 'Preferences' : (row.details as { name: string }).name)
-          }
+          const saved = await unlessRefused(send([row]))
+          if (saved === undefined) skipped.push(table === 'preferences' ? 'Preferences' : (row.details as { name: string }).name)
+          else added += saved
         }
       }
     }

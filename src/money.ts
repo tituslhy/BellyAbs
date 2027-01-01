@@ -186,7 +186,7 @@ export function lastWeek(books: Books, today: string): Tally {
 
 /** The months with something in them, oldest first, up to today's. */
 export function monthsWithSpending(books: Books, today: string): string[] {
-  return [...new Set(spends(books).filter((s) => s.date <= today).map((s) => monthOf(s.date)))].sort()
+  return [...new Set(spends(books).filter((s) => s.date <= today).map((s) => monthOf(s.date)))].sort((a, b) => a.localeCompare(b))
 }
 
 export type MonthPicture = Tally & {

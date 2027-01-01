@@ -287,7 +287,7 @@ var cardsOf = async ({ owner, ask }) => (await ask((db) => db.from("cards").sele
 );
 var cardsFor = async (diary, records) => records.some((r) => r.method?.startsWith("card:")) ? cardsOf(diary).catch(() => []) : [];
 var inUse = (cards) => cards.filter((card) => !card.removed);
-var named = (cards) => inUse(cards).map((card) => card.name).sort();
+var named = (cards) => inUse(cards).map((card) => card.name).sort((a, b) => a.localeCompare(b));
 async function methodFor(paidBy, diary) {
   if (paidBy === null || paidBy === "null") return null;
   const text = paidBy.trim().replace(/\s+/g, " ");
@@ -296,8 +296,10 @@ async function methodFor(paidBy, diary) {
   const cards = await cardsOf(diary);
   const card = inUse(cards).find((c) => sameName(c.name, text));
   if (card) return "card:" + card.id;
+  const theirs = named(cards).join(", ");
+  const known = theirs ? `Their cards: ${theirs}.` : "No cards are saved yet.";
   throw new Mistake(
-    `Nothing was saved. No card is called that. ${inUse(cards).length ? `Their cards: ${named(cards).join(", ")}.` : "No cards are saved yet."} Use PayNow, Credit card or one of their cards, or add it with add_card first.`
+    `Nothing was saved. No card is called that. ${known} Use PayNow, Credit card or one of their cards, or add it with add_card first.`
   );
 }
 var paymentFields = {
@@ -306,10 +308,23 @@ var paymentFields = {
   currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Use a three-letter code such as USD").transform((code) => code === "SGD" ? null : code).nullable().describe("Only if it was charged in another currency, such as USD. paid_sgd is still what they were charged in Singapore dollars."),
   online: z.boolean().nullable().describe("True if paid over the internet or in an app, false if in person. Only if they say or it is plain from what they said. Otherwise leave it out.")
 };
+function monthPeriod(books, month, today) {
+  const picture = monthPicture(books, month, today);
+  return { picture, before: picture.before };
+}
+function weekPeriod(books, expenses, start, today) {
+  const sunday = shiftDate(start, 6);
+  const since = shiftDate(start, -7);
+  const picture = tally(books, start, sunday < today ? sunday : today);
+  const fair = sunday < today && logged(expenses, start, sunday) && logged(expenses, since, shiftDate(since, 6));
+  const previous = fair ? tally(books, since, shiftDate(since, 6)) : null;
+  return { picture, before: previous?.total ? previous : null };
+}
 function registerMoneyTools(server, answer, correct) {
   const name = z.string().trim().min(1).max(200);
+  const meanings = expenseCategories.map((id2) => id2 + " is " + categories[id2]).join(", ");
   const category = z.enum(expenseCategories).describe(
-    `${expenseCategories.map((id2) => `${id2} is ${categories[id2]}`).join(", ")}. Food and medical bills aren't here: they come from log_meal and log_feeling.`
+    `${meanings}. Food and medical bills aren't here: they come from log_meal and log_feeling.`
   );
   const price = z.preprocess(fromText, z.number().min(0.01).max(1e7)).describe("What they paid, in Singapore dollars. For a shared bill, only their share.");
   const note = z.string().trim().max(1500);
@@ -566,18 +581,7 @@ function registerMoneyTools(server, answer, correct) {
         cardsOf(diary)
       ]);
       const books = { entries, feelings, money: { expenses, bills: [], cards } };
-      let picture;
-      let before;
-      if (period === "month") {
-        picture = monthPicture(books, monthOf(chosen), today);
-        before = picture.before;
-      } else {
-        const sunday = shiftDate(start, 6);
-        picture = tally(books, start, sunday < today ? sunday : today);
-        const fair = sunday < today && logged(expenses, start, sunday) && logged(expenses, since, shiftDate(since, 6));
-        const previous = fair ? tally(books, since, shiftDate(since, 6)) : null;
-        before = previous?.total ? previous : null;
-      }
+      const { picture, before } = period === "month" ? monthPeriod(books, monthOf(chosen), today) : weekPeriod(books, expenses, start, today);
       const { top, rest } = biggest(picture);
       const inCategories = (byCategory) => Object.fromEntries(
         Object.entries(byCategory).filter(([, amount2]) => amount2).map(([id2, amount2]) => [categories[id2], sgd(amount2)])

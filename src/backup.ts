@@ -25,23 +25,17 @@ function paidBy(item: Record<string, unknown>, where: string): Payment {
   const kept: Payment = {}
   const { method, merchant, currency, online } = item
   const text = (value: unknown): value is string => typeof value === 'string' && value.length <= 200
-  if (method !== undefined) {
-    if (method !== null && !isMethod(method)) throw new Error(`${where} has a payment method I don’t know.`)
-    kept.method = method
+  const code = (value: unknown): value is string => text(value) && /^[A-Z]{3}$/.test(value)
+  const yesOrNo = (value: unknown): value is boolean => typeof value === 'boolean'
+  /** Null is a fine answer too. */
+  function checked<T>(value: unknown, fits: (value: unknown) => value is T, wrong: string): T | null {
+    if (value === null || fits(value)) return value
+    throw new Error(`${where} ${wrong}`)
   }
-  if (merchant !== undefined) {
-    if (merchant !== null && !text(merchant)) throw new Error(`${where} needs text for the shop, or none.`)
-    kept.merchant = merchant
-  }
-  if (currency !== undefined) {
-    if (currency !== null && !(text(currency) && /^[A-Z]{3}$/.test(currency)))
-      throw new Error(`${where} needs a currency such as USD, or none.`)
-    kept.currency = currency
-  }
-  if (online !== undefined) {
-    if (online !== null && typeof online !== 'boolean') throw new Error(`${where} must say whether it was paid online, or not say.`)
-    kept.online = online
-  }
+  if (method !== undefined) kept.method = checked(method, isMethod, 'has a payment method I don’t know.')
+  if (merchant !== undefined) kept.merchant = checked(merchant, text, 'needs text for the shop, or none.')
+  if (currency !== undefined) kept.currency = checked(currency, code, 'needs a currency such as USD, or none.')
+  if (online !== undefined) kept.online = checked(online, yesOrNo, 'must say whether it was paid online, or not say.')
   return kept
 }
 
