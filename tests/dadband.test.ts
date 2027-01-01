@@ -29,6 +29,9 @@ function fixture(changes: Partial<typeof settings> = {}) {
     empty: false,
     keyRefused: false,
     minutes: first.minutes_actual,
+    list: undefined as object[] | undefined, // a history of its own, served a page at a time
+    size: 50,
+    grows: false, // a workout is saved between pages
   }
   const server = createMcpHandler(() => {
     const mcp = new McpServer({ name: 'fictional', version: '1.0' })
@@ -43,6 +46,12 @@ function fixture(changes: Partial<typeof settings> = {}) {
       calls.push(['workouts', args])
       if (mock.failed) return { ...reply('private error'), isError: true }
       if (mock.empty) return reply({ ...range, total: 0, older_ones_not_shown: 0, workouts: [] })
+      if (mock.list) {
+        const skip = args.skip ?? 0
+        const total = mock.list.length + (mock.grows && skip ? 1 : 0)
+        const workouts = mock.list.slice(skip, skip + mock.size)
+        return reply({ ...range, total, older_ones_not_shown: Math.max(0, total - skip - mock.size), workouts })
+      }
       return reply({
         ...range, total: 2, older_ones_not_shown: args.skip ? 0 : 1,
         workouts: [args.skip ? second : { ...first, minutes_actual: mock.minutes, title: 'Private title', minutes_planned: 25, areas: ['back'], moves: [
@@ -106,8 +115,9 @@ test('real MCP transport reads only the two tools, follows pages and drops priva
   ]
   assert.deepEqual(await response.json(), { days: 2, today: range.to, workouts: [
     { ...first, areas: ['back'], moves }, { ...second, knee: null, areas: [], moves: [] },
-  ] })
-  assert.deepEqual(calls, [['stats', {}], ['workouts', {}], ['workouts', { ...range, skip: 1 }]])
+  ], earlier: [] })
+  // Everything ever, so “days since” can be right and the grid can go back.
+  assert.deepEqual(calls, [['stats', {}], ['workouts', { from: '2000-01-01' }], ['workouts', { ...range, skip: 1 }]])
   for (const r of requests.slice(1)) {
     assert.equal(r.url, settings.DADBAND_URL)
     assert.equal(r.headers.get('authorization'), 'Bearer fictional')
@@ -124,6 +134,27 @@ test('stats remain authoritative even when the last session is outside the windo
     assert.equal(result.days, days)
     if (mock.empty) assert.deepEqual(result.workouts, [])
   }
+})
+
+test('the last 30 days stay where an older copy of the app looks, and anything before them is kept apart', async () => {
+  const { run, mock } = fixture()
+  // 15 June is the 30th day back from 14 July.
+  mock.list = ['2028-07-14', '2028-06-15', '2028-06-14', '2027-01-02'].map(date => ({ date, type: 'gym' }))
+  const { workouts, earlier } = await (await run()).json()
+  assert.deepEqual(workouts.map((w: { date: string }) => w.date), ['2028-07-14', '2028-06-15'])
+  assert.deepEqual(earlier.map((w: { date: string }) => w.date), ['2028-06-14', '2027-01-02'])
+})
+
+test('a long history is read page by page and kept in order, and a page that changed in between is refused', async () => {
+  const dates = Array.from({ length: 5 }, (_, i) => `2028-07-1${4 - i}`)
+  const { run, mock, calls } = fixture()
+  mock.list = dates.map(date => ({ date, type: 'gym' }))
+  mock.size = 2
+  const { workouts } = await (await run()).json()
+  assert.deepEqual(workouts.map((w: { date: string }) => w.date), dates)
+  assert.deepEqual(calls.slice(2), [['workouts', { ...range, skip: 2 }], ['workouts', { ...range, skip: 4 }]])
+  mock.grows = true
+  assert.equal((await run()).status, 502)
 })
 
 test('the address Dad Band gives to copy works, and no other query does', async () => {

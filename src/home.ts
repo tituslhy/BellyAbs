@@ -74,21 +74,21 @@ export function week(entries: Entry[], feelings: Feeling[] | undefined, today: s
     average: eaten.length ? eaten.reduce((a, b) => a + b, 0) / eaten.length : null,
     averageMissing: days.slice(0, 6).some((d) => d.kcalMissing > 0),
     spent: summarise(entries.filter((e) => e.date >= days[0].date && e.date <= today)).cents,
-    sickDays: feelings ? days.filter((d) => d.bouts.length).length : null,
+    // Counted by the bout: a tummy ache over two days is one ache, and no “sick days”.
+    aches: feelings ? new Set(days.flatMap((d) => d.bouts.map((f) => f.id))).size : null,
     // Going on, or never marked as gone. Either way, a week with no day marked isn't known to be well.
     unsettled: ongoing(feelings, today).find((f) => f.date <= today) ?? (last && !last.over ? last : undefined),
   }
 }
 
 /** The line under the week's heading. */
-export function sickLine({ days, sickDays, unsettled }: ReturnType<typeof week>, today: string) {
-  if (sickDays === null) return 'Your feelings couldn’t be loaded.'
-  if (!sickDays) return unsettled ? `No news on the ${midSentence(unsettled.name)} this week.` : 'No sick days this week.'
-  const sick = days.filter((d) => d.bouts.length)
-  const names = new Set(sick.flatMap((d) => d.bouts.map((f) => f.id)))
-  if (sickDays === 1 && names.size === 1) {
-    const [{ date, bouts }] = sick
+export function sickLine({ days, aches, unsettled }: ReturnType<typeof week>, today: string) {
+  if (aches === null) return 'Your feelings couldn’t be loaded.'
+  if (!aches) return unsettled ? `No news on the ${midSentence(unsettled.name)} this week.` : 'No aches this week.'
+  const ached = days.filter((d) => d.bouts.length)
+  if (ached.length === 1 && aches === 1) {
+    const [{ date, bouts }] = ached
     return `One ${midSentence(bouts[0].name)}, ${date === today ? 'today' : 'on ' + weekday(date)}.`
   }
-  return `${sickDays} sick ${sickDays === 1 ? 'day' : 'days'} this week.`
+  return `${aches} ${aches === 1 ? 'ache' : 'aches'} this week.`
 }

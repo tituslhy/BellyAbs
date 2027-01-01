@@ -68,6 +68,7 @@ export type Diary = {
   doctorLines?: Record<string, string> // and for Doctor Siu Mai
   kowLines?: Record<string, string> // Har Kow
   coachLines?: Record<string, string> // and Coach Cheong Fun
+  newerThanCoach?: Record<string, string[]> // feelings logged, or confirmed, after that day's line for him
   money?: Money // what Har Kow keeps. Food and medical bills aren't in it.
 }
 

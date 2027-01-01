@@ -78,18 +78,19 @@ test('medical bills never count as money spent on food', () => {
   assert.equal(spent.value, 500)
 })
 
-test('sick days are counted once each, and the line sums up the week', () => {
+test('aches are counted by the bout, not by the day, and the line sums up the week', () => {
   const line = (feelings: Feeling[] | undefined) => sickLine(week([], feelings, today), today)
   assert.equal(line([headache]), 'One headache, on Wednesday.')
   assert.equal(line([{ ...headache, date: today, last_day: today }]), 'One headache, today.')
-  assert.equal(line([]), 'No sick days this week.')
-  assert.equal(line([{ ...headache, type: 'checkup' }]), 'No sick days this week.')
+  assert.equal(line([]), 'No aches this week.')
+  assert.equal(line([{ ...headache, type: 'checkup' }]), 'No aches this week.')
   assert.equal(line(undefined), 'Your feelings couldn’t be loaded.')
   const cold: Feeling = { ...headache, id: 'cold', name: 'Cold', type: 'cold', date: '2026-12-29', last_day: '2026-12-31' }
-  assert.equal(week([], [headache, cold], today).sickDays, 3)
-  assert.equal(line([headache, cold]), '3 sick days this week.')
-  assert.equal(line([headache, { ...headache, id: 'two' }]), '1 sick day this week.')
-  assert.equal(week([], undefined, today).sickDays, null)
+  assert.equal(week([], [headache, cold], today).aches, 2)
+  assert.equal(line([headache, cold]), '2 aches this week.')
+  assert.equal(line([cold]), '1 ache this week.') // one tummy ache over three days is still one
+  assert.equal(line([headache, { ...headache, id: 'two' }]), '2 aches this week.')
+  assert.equal(week([], undefined, today).aches, null)
   const quietCold: Feeling = { ...cold, date: '2026-12-20', last_day: '2026-12-24', over: false }
   assert.equal(line([quietCold]), 'No news on the cold this week.')
 })
