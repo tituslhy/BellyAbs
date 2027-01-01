@@ -551,10 +551,13 @@ select,
   text-align: center;
 }
 .journal-filters {
+  min-width: 0;
+  padding: 0;
+  border: 0;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 14px;
+  margin: 14px 0 0;
 }
 .journal-filters button {
   flex: 1 0 auto;

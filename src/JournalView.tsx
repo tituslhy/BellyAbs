@@ -9,9 +9,11 @@ import { dateLabel, money } from './summary'
 import { Moves } from './TrainingGrid'
 import { trainingStatus, workoutTypes, type TrainingState } from './training'
 
+const outingIcons: Partial<Record<Workout['type'], typeof Bike>> = { walk: Footprints, bike: Bike }
+
 function WorkoutRow({ workout }: Readonly<{ workout: Workout }>) {
   const { type, minutes_actual, knee, areas, moves } = workout
-  const Icon = type === 'walk' ? Footprints : type === 'bike' ? Bike : Dumbbell
+  const Icon = outingIcons[type] ?? Dumbbell
   const row = (
     <>
       <span className="feeling-art" aria-hidden="true"><Icon size={26} /></span>
@@ -95,11 +97,11 @@ export function Journal({ entries, feelings, expenses, cards = [], training, tod
         <h1>Journal</h1>
         {!empty && bao}
       </div>
-      <div className="journal-filters" role="group" aria-label="Show">
+      <fieldset className="journal-filters" aria-label="Show">
         {(Object.keys(journalFilters) as JournalFilter[]).map((kind) => (
           <button key={kind} aria-pressed={filter === kind} onClick={() => setFilter(kind)}>{journalFilters[kind]}</button>
         ))}
-      </div>
+      </fieldset>
       {shows('body') && !feelings && <p>Your feelings couldn’t be loaded.</p>}
       {shows('money') && !expenses && <p>Your spending couldn’t be loaded.</p>}
       {shows('training') && typeof training === 'string' && <p>{trainingStatus[training]}</p>}
