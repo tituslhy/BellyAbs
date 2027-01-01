@@ -48,6 +48,17 @@ try {
     ...session(id, Math.floor((now.getTime() - Date.now()) / 1000) + 3600),
     expires_in: 3600,
   })
+  let trainingStatus = 200
+  const training = {
+    days: 3,
+    today: '2026-12-31',
+    workouts: [
+      { date: '2026-12-28', type: 'gym', minutes_actual: 22.5, knee: 'grumbly' },
+      { date: '2026-12-28', type: 'walk', minutes_actual: 12, knee: null },
+      { date: '2026-12-26', type: 'girls', minutes_actual: 8, knee: 'good' },
+      { date: '2026-12-18', type: 'bike', minutes_actual: 15, knee: null },
+    ],
+  }
   let offline = false
   let hold // while set, saves wait for it
   const setOffline = async (value) => {
@@ -65,6 +76,14 @@ try {
       'access-control-allow-headers': request.headers()['access-control-request-headers'] || '*',
     }
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
+    if (target.pathname === '/functions/v1/dadband') {
+      assert.equal(request.method(), 'POST')
+      assert.ok(!request.postData())
+      const token = (await request.allHeaders()).authorization.split('.')[1]
+      const owner = JSON.parse(Buffer.from(token, 'base64url')).sub === 'sam'
+      const status = owner ? trainingStatus : 403
+      return route.fulfill({ status, headers, json: status === 200 ? training : {} })
+    }
     if (hold && request.method() === 'POST') await hold
     const response = await fake.fetch(request.url(), {
       method: request.method(),
@@ -180,7 +199,35 @@ try {
   await visible('No entries logged today')
   await visible('Nothing to report')
   await visible('No sick days this week.')
+  await shown('.hub-door.training img')
+  await visible('3 days ago')
+  await visible('3 workouts')
+  await visible('Knee grumbly')
+  assert.deepEqual(await page.locator('.hub-dot.training b').allTextContents(), ['1', '2'])
+  assert.equal(await page.locator('.hub-workouts li').count(), 4)
+  assert.equal(await page.locator('.hub-door.training').getAttribute('href'), 'https://dad-band.vercel.app/')
   await layouts('home-empty')
+  await setOffline(true)
+  await visible('Workouts will show when you’re online.')
+  assert.equal(await page.locator('.hub-workouts, .hub-last, .hub-dot.training').count(), 0)
+  trainingStatus = 404
+  await setOffline(false)
+  await visible('Dad Band isn’t connected yet.')
+  trainingStatus = 502
+  await focus()
+  await visible('Dad Band couldn’t answer. Try again later.')
+  trainingStatus = 200
+  await focus()
+  await visible('3 days ago')
+  // The longest things the Coach can say still have to fit.
+  Object.assign(training, { days: null, today: '2027-01-01' })
+  await focus()
+  await visible('No workouts in Dad Band yet')
+  await visible('Dad Band is on another date')
+  await layouts('home-training')
+  Object.assign(training, { days: 3, today: '2026-12-31' })
+  await focus()
+  await visible('3 days ago')
   await bar()
   await button('Add entry').click()
   await page.getByRole('dialog', { name: 'What happened?' }).waitFor()
@@ -466,6 +513,7 @@ try {
   const download = JSON.parse(decodeURIComponent(href.split(',')[1]))
   assert.equal(download.entries[0].name, 'Test iced latte')
   assert.ok(!('copySavedAt' in download))
+  assert.doesNotMatch(JSON.stringify(download), /minutes_actual|grumbly|workouts/)
   await food()
   await page.getByRole('button', { name: /^Select day,/ }).click()
   await button('Next month').click()
@@ -624,6 +672,8 @@ try {
   await input('Email').fill('lee@example.test')
   await input('Password').fill(password)
   await button('Sign in').click()
+  await visible('Dad Band isn’t connected yet.')
+  assert.equal(await page.locator('.hub-workouts').count(), 0)
   await food()
   await visible('Quick add')
   assert.equal(await page.locator('.meals button').count(), 0)

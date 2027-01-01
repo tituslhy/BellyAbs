@@ -19,6 +19,14 @@ let changes = 0
 // Whose diary the app last read. Another tab may have signed in as someone else since.
 let shownTo: string | undefined
 
+export async function readTraining(signal: AbortSignal) {
+  const person = shownTo
+  if (!person || person !== cloud.savedOwner()) throw new SignInNeeded()
+  const result = await cloud.readTraining(person, signal)
+  if (person !== shownTo || person !== cloud.savedOwner()) throw new SignInNeeded()
+  return result
+}
+
 export async function signIn(email: string, password: string): Promise<SignInResult> {
   const result = await cloud.signIn(email, password)
   if (result === 'ok') {

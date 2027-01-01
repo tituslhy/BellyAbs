@@ -1,6 +1,6 @@
-// The page the app opens on: three friends, three doors and one shared week.
+// The page the app opens on: three friends, four doors and one shared week.
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import { CalendarDays, ChevronRight, Expand, Hand, HeartPulse, Soup, Wallet } from 'lucide-react'
+import { ArrowUpRight, CalendarDays, ChevronRight, Expand, Hand, HeartPulse, Soup, Wallet } from 'lucide-react'
 import { version } from '../package.json'
 import { baoPicture } from './bao'
 import { doctorMessage, doctorPicture } from './clinic'
@@ -9,6 +9,7 @@ import { baoNow } from './friends'
 import { kowLine } from './kow'
 import { dollars as sgd, monthOf, monthStart, tally } from './money'
 import { bodyNow, foodToday, sickLine, week, type Body } from './home'
+import { coachLine, trainingStatus, workoutTypes, type TrainingState } from './training'
 import { dateLabel, displayTime, money, totalText } from './summary'
 
 const KOW = '/har-kow.webp'
@@ -189,7 +190,115 @@ function Door({ tone, icon, title, metric, detail, open }: {
   )
 }
 
-function Chart({ data, today }: { data: Week; today: string }) {
+type CoachProps = { diary: Diary; today: string; training: TrainingState }
+
+function Coach({ diary, today, training }: Readonly<CoachProps>) {
+  const days = typeof training === 'string' ? null : training.days
+  const line = typeof training === 'string' ? trainingStatus[training] : coachLine(diary, today, days)
+  return (
+    <a className="hub-door training" href="https://dad-band.vercel.app/" target="_blank" rel="noopener noreferrer">
+      <img src="/cheong-fun.webp" alt="" />
+      <span className="hub-door-text">
+        <span className="hub-door-top">
+          <span className="hub-door-title">Coach Cheong Fun</span>
+          <span className="hub-open">Dad Band <ArrowUpRight size={16} /></span>
+        </span>
+        <span aria-live="polite">
+          {typeof training !== 'string' && (
+            <span className="hub-last">
+              {days === null ? 'No workouts in Dad Band yet' : <>Last workout <strong>{days === 0 ? 'today' : plural(days, 'day', 'days') + ' ago'}</strong></>}
+            </span>
+          )}
+          {line && <span className="hub-detail">{line}</span>}
+        </span>
+      </span>
+    </a>
+  )
+}
+
+function Workouts({ training }: Readonly<{ training: TrainingState }>) {
+  if (typeof training === 'string' || !training.workouts.length) return null
+  const seen: Record<string, number> = {}
+  // Workouts come without an ID, so two of a kind on one day are told apart by counting them.
+  const rows = training.workouts.map((w) => {
+    const kind = w.date + ' ' + w.type
+    seen[kind] = (seen[kind] ?? 0) + 1
+    return { ...w, id: kind + ' ' + seen[kind] }
+  })
+  return (
+    <section className="hub-workouts training" aria-labelledby="workouts-title">
+      <h2 id="workouts-title">Dad Band <small>Last 30 days</small></h2>
+      <ul>
+        {rows.map(({ id, date, type, minutes_actual, knee }) => (
+          <li key={id}>
+            <time dateTime={date}>{dateLabel(date, { day: 'numeric', month: 'short' })}</time>
+            <strong>{workoutTypes[type]}</strong>
+            <span>{minutes_actual ?? '?'} min</span>
+            <span>Knee {knee ?? 'unknown'}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+const sessions = (training: Exclude<TrainingState, string>, date: string) =>
+  training.workouts.filter(w => w.date === date).length
+
+// Dad Band dates workouts in its own time zone. When its today isn't ours, a count by day could miss one.
+const byDay = (training: TrainingState, today: string) =>
+  typeof training === 'string' || training.today !== today ? null : training
+const otherDate = 'Dad Band is on another date'
+const trainingShort = { loading: 'Checking…', offline: 'Offline', setup: 'Dad Band isn’t connected', error: 'Couldn’t load workouts' }
+
+/** The week’s workouts in a few words, for the chart’s spoken summary. */
+function weekTraining(training: TrainingState, today: string, days: Week['days']) {
+  if (typeof training === 'string') return trainingShort[training]
+  if (training.today !== today) return otherDate
+  return plural(days.reduce((sum, d) => sum + sessions(training, d.date), 0), 'workout', 'workouts')
+}
+
+function TrainingRow({ days, today, training }: Readonly<{ days: Week['days']; today: string; training: TrainingState }>) {
+  const dated = byDay(training, today)
+  const words = weekTraining(training, today, days)
+  const key = (
+    <span className="hub-key training">
+      Training
+      {dated && <small>{words}</small>}
+    </span>
+  )
+  if (!dated) {
+    return (
+      <>
+        {key}
+        <span className="hub-unread">{words}</span>
+        <span className="hub-unread today" />
+      </>
+    )
+  }
+  return (
+    <>
+      {key}
+      {days.map((d) => {
+        const count = sessions(dated, d.date)
+        return (
+          <span key={d.date} className={'hub-dot training' + (d.date === today ? ' today' : '')}>
+            {count ? <b>{count}</b> : null}
+          </span>
+        )
+      })}
+    </>
+  )
+}
+
+/** What the daily table can and can’t say about training. */
+function trainingNote(training: TrainingState, today: string) {
+  if (typeof training === 'string') return trainingStatus[training]
+  if (training.today !== today) return otherDate + ', so training isn’t counted by day.'
+  return 'Training counts workouts recorded in Dad Band.'
+}
+
+function Chart({ data, today, training }: Readonly<{ data: Week; today: string; training: TrainingState }>) {
   const { days, average, averageMissing, spent, sickDays, unsettled } = data
   const peak = (values: (number | null)[]) => Math.max(1, ...values.map((v) => v ?? 0))
   const kcalPeak = peak(days.map((d) => d.kcal))
@@ -206,11 +315,13 @@ function Chart({ data, today }: { data: Week; today: string }) {
   )
   // Something not marked as gone, with no day this week, isn't a week without sick days.
   const sick = sickDays === null ? 'Not loaded' : !sickDays && unsettled ? 'No news' : plural(sickDays, 'sick day', 'sick days')
+  const trained = weekTraining(training, today, days)
   const summary = [
     'The last seven days.',
     eaten ? `${eaten} kcal a day before today${averageMissing ? ', with some values missing' : ''}.` : 'No daily average yet.',
     sickDays === null || (!sickDays && unsettled) ? sickLine(data, today) : sick + '.',
     total ? `${total} spent on food.` : 'No food prices this week.',
+    'Training. ' + trained + '.',
     'Open daily totals for details.',
   ].join(' ')
   return (
@@ -252,13 +363,12 @@ function Chart({ data, today }: { data: Week; today: string }) {
           {bar(amount(d, d.cents, d.centsMissing, dollars), d.cents, centsPeak)}
         </span>
       ))}
+      <TrainingRow days={days} today={today} training={training} />
     </div>
   )
 }
 
-export function Home({ diary, today, now, notices, nav, goHome, openFood, openBody, openMoney, openWeek }: {
-  diary: Diary
-  today: string
+export function Home({ diary, today, training, now, notices, nav, goHome, openFood, openBody, openMoney, openWeek }: CoachProps & {
   now: Date
   notices: ReactNode
   nav: ReactNode
@@ -309,6 +419,7 @@ export function Home({ diary, today, now, notices, nav, goHome, openFood, openBo
           />
           <Door tone="body" icon={<HeartPulse size={26} />} title="Body" {...body} open={openBody} />
           <Door tone="money" icon={<Wallet size={26} />} title="Money" {...moneyCard(diary, today)} open={openMoney} />
+          <Coach diary={diary} today={today} training={training} />
         </section>
         <section className="hub-week" aria-labelledby="hub-week-title">
           <div className="hub-week-heading">
@@ -320,18 +431,20 @@ export function Home({ diary, today, now, notices, nav, goHome, openFood, openBo
               <Expand size={21} />
             </button>
           </div>
-          <Chart data={data} today={today} />
+          <Chart data={data} today={today} training={training} />
           {partial && <small className="hub-note">? means not known. * means some are missing.</small>}
         </section>
+        <Workouts training={training} />
       </main>
       {nav}
     </div>
   )
 }
 
-export function WeekTotals({ diary, today }: { diary: Diary; today: string }) {
+export function WeekTotals({ diary, today, training }: Readonly<CoachProps>) {
   const { days } = week(diary.entries, diary.feelings, today)
   const label = (day: string) => dateLabel(day, { day: 'numeric', month: 'short' })
+  const dated = byDay(training, today)
   return (
     <div className="hub-totals">
       <table>
@@ -344,6 +457,7 @@ export function WeekTotals({ diary, today }: { diary: Diary; today: string }) {
             <th scope="col">kcal</th>
             <th scope="col">Body</th>
             <th scope="col">Food cost</th>
+            <th scope="col">Training</th>
           </tr>
         </thead>
         <tbody>
@@ -353,10 +467,12 @@ export function WeekTotals({ diary, today }: { diary: Diary; today: string }) {
               <td>{amount(d, d.kcal, d.kcalMissing, (v) => Math.round(v).toLocaleString('en-SG'), '–')}</td>
               <td>{!diary.feelings ? '?' : d.bouts.map((f) => f.name).join(', ') || '–'}</td>
               <td>{amount(d, d.cents, d.centsMissing, money, '–')}</td>
+              <td>{dated ? sessions(dated, d.date) || '–' : '?'}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      <p>{trainingNote(training, today)}</p>
       {!diary.feelings && <p>Your feelings couldn’t be loaded.</p>}
       <p>Today is still in progress. The daily average uses earlier days with known calories.</p>
       <p>– means nothing recorded, ? means not known and * means some are missing.</p>

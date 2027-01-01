@@ -2,6 +2,7 @@ import { version } from '../package.json'
 import { DiaryCalendar } from './DiaryCalendar'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, House, MessageCircle, Plus, UserRound, X } from 'lucide-react'
+import { useTraining } from './training'
 import { baoNow } from './friends'
 import { Home, LogChoices, WeekTotals } from './HomeView'
 import { MoneyPage, MonthPage } from './MoneyView'
@@ -346,6 +347,7 @@ export function App() {
   // The browser's own bar matches the page: warm on Home, white at the clinic, purple with Bao.
   const money = page === 'Money' || page === 'Month'
   const warm = access === 'open' && (page === 'Home' || money)
+  const training = useTraining(access === 'open' && page === 'Home' && !!diary, today, viewOnly)
   const barColour = warm ? '#ffebc6' : access === 'open' && page === 'Clinic' ? '#ffffff' : '#f3e5ff'
   useEffect(() => {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', barColour)
@@ -489,6 +491,7 @@ export function App() {
   }
   const content = diary && bao && (page === 'Home' ? (
     <Home
+      training={training}
       diary={diary}
       today={today}
       now={now}
@@ -728,7 +731,7 @@ export function App() {
               go('Money')
             }} />
           )}
-          {panel.title === 'Your week' && diary && <WeekTotals diary={diary} today={today} />}
+          {panel.title === 'Your week' && diary && <WeekTotals diary={diary} today={today} training={training} />}
           {panel.title === 'Daily details' && <Details items={items} />}
           {panel.title === 'Ask Bao' && <AskBao entries={entries} day={day} />}
         </Sheet>

@@ -2,3 +2,6 @@
 [functions.diary]
 verify_jwt = false
 entrypoint = "./functions/diary/index.js"
+
+[functions.dadband]
+verify_jwt = true
