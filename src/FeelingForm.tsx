@@ -226,7 +226,7 @@ export function FeelingForm({ initial, editing, today, viewOnly, onSignIn, onSav
                     type="number"
                     inputMode="numeric"
                     aria-label="Medical leave"
-                    aria-description="days"
+                    aria-describedby="leave-unit"
                     min="0"
                     max="365"
                     step="1"
@@ -234,19 +234,19 @@ export function FeelingForm({ initial, editing, today, viewOnly, onSignIn, onSav
                     value={draft.mc_days}
                     onChange={(event) => setDraft({ ...draft, mc_days: event.target.value })}
                   />
-                  days
+                  <span id="leave-unit">days</span>
                 </span>
               </label>
             </div>
             <label>
               Medical bill
               <span className="ef-input">
-                S$
+                <span id="bill-unit">S$</span>
                 <input
                   type="number"
                   inputMode="decimal"
                   aria-label="Medical bill"
-                  aria-description="Singapore dollars, what you paid in all"
+                  aria-describedby="bill-unit"
                   min="0"
                   step="0.01"
                   placeholder="Optional"

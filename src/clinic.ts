@@ -50,7 +50,8 @@ export function clinicYear(feelings: Feeling[], today: string) {
   }
   const months = Array.from({ length: 12 }, () => [] as ClinicDay[])
   for (const day of days.values()) months[Number(day.date.slice(5, 7)) - 1].push(day)
-  return { year, months, records: records.sort(newestFeeling), bills }
+  records.sort(newestFeeling)
+  return { year, months, records, bills }
 }
 
 /** Only starts in the displayed year count. A continuing bout isn't a fresh start on 1 January. */
