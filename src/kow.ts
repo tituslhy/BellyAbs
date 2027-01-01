@@ -18,6 +18,8 @@ function hush({ quiet, birthday }: Preferences, today: string): string | undefin
 export function kowLine(diary: Diary, today: string): string {
   const hushed = hush(diary.preferences, today)
   if (hushed) return hushed
+  const left = diary.kowLines?.[today]
+  if (left) return left
   if (!diary.money) return SHUT
   const week = lastWeek(diary, today)
   const [first] = biggest(week).top

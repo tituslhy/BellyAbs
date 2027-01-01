@@ -9,7 +9,7 @@ import { baoNow } from './friends'
 import { kowLine } from './kow'
 import { dollars as sgd, monthOf, monthStart, tally } from './money'
 import { bodyNow, foodToday, sickLine, week, type Body } from './home'
-import { coachSays, setsText, trainingStatus, workoutTypes, type Move, type TrainingState } from './training'
+import { coachPicture, coachSays, setsText, trainingStatus, workoutTypes, type Move, type TrainingState } from './training'
 import { dateLabel, displayTime, money, totalText } from './summary'
 
 const KOW = '/har-kow.webp'
@@ -34,7 +34,7 @@ function Friends({ diary, today, now, training }: Readonly<CoachProps & { now: D
     { name: 'Bao', ...bao },
     { name: 'Dr. Siew Mai', picture: doctorPicture(diary, today), line: doctorMessage(diary, today) ?? 'I’m here if you need me.' },
     { name: 'Har Kow, CPA', picture: KOW, line: kowLine(diary, today) },
-    { name: 'Coach Cheong Fun', picture: '/cheong-fun.webp', line: coachSays(diary, today, training) },
+    { name: 'Coach Cheong Fun', picture: coachPicture(today, training), line: coachSays(diary, today, training) },
   ]
   // The poorly picture already has the doctor in it, so it takes both places and she isn't drawn twice.
   const together = bao.picture === '/bao-unwell.webp'

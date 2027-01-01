@@ -77,6 +77,10 @@ button:disabled {
   outline: 3px solid #a954cc;
   outline-offset: 3px;
 }
+/* A sheet's title takes focus when it opens. Only someone using a keyboard needs to see that. */
+:root[data-touched] #sheet-title {
+  outline: none;
+}
 input,
 select {
   min-width: 0;

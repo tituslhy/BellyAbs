@@ -204,7 +204,7 @@ try {
   await visible('No entries logged today')
   await visible('Nothing to report')
   await visible('No sick days this week.')
-  await shown('.hub-friend img[src="/cheong-fun.webp"]')
+  await shown('.hub-friend.coach img[src^="/cheong-fun"]')
   await button('Hear from Coach Cheong Fun').click()
   await page.locator('.hub-speech').getByText('Sigh. I miss our little workouts.').waitFor()
   await button('Hear from Bao').click()
@@ -265,6 +265,16 @@ try {
   await button('View daily totals for the week').click()
   await page.getByRole('dialog', { name: 'Your week' }).waitFor()
   await layouts('week-totals')
+  // The title takes focus as the sheet opens. A tap shows no box round it, a keyboard does.
+  const titleOutline = () => page.locator('#sheet-title').evaluate((title) => getComputedStyle(title).outlineStyle)
+  assert.equal(await titleOutline(), 'none')
+  assert.ok(await page.locator('.hub-totals table').evaluate((table) =>
+    table.getBoundingClientRect().left - table.closest('dialog').getBoundingClientRect().left >= 14 &&
+    table.closest('dialog').getBoundingClientRect().right - table.getBoundingClientRect().right >= 14))
+  await button('Close').click()
+  await button('View daily totals for the week').press('Enter')
+  await page.getByRole('dialog', { name: 'Your week' }).waitFor()
+  assert.equal(await titleOutline(), 'solid')
   await button('Close').click()
   await food()
   assert.equal(await themeColour(), '#f3e5ff')

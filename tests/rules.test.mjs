@@ -44,7 +44,7 @@ before(async () => {
     await db.exec(sql.replace(/^create extension .*;$/gm, ''))
   }
 })
-beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences, public.bao_lines, public.diary_helpers, public.diary_keys, public.reminders, public.push_key, public.nudge_lines, public.feelings, public.doctor_lines, public.expenses, public.regular_bills, public.cards, public.card_rates, net.calls'))
+beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences, public.bao_lines, public.diary_helpers, public.diary_keys, public.reminders, public.push_key, public.nudge_lines, public.feelings, public.doctor_lines, public.kow_lines, public.coach_lines, public.expenses, public.regular_bills, public.cards, public.card_rates, net.calls'))
 
 /** Runs one statement as a signed-in person, or as a signed-out visitor when who is null, perhaps with a key. */
 const as = (who, sql, params = [], key) =>
@@ -525,20 +525,20 @@ test('feelings: broken ones are refused', async () => {
   await save('x', good)
 })
 
-test('doctor_lines: a key leaves them, and only the owner reads them', async () => {
+for (const table of ['doctor_lines', 'kow_lines', 'coach_lines']) test(`${table}: a key leaves them, and only the owner reads them`, async () => {
   await link()
   await register()
   const line = (text, owner = A) =>
-    keyed(`insert into public.doctor_lines (user_id, day, line) values ($1, '2028-07-14', $2)
+    keyed(`insert into public.${table} (user_id, day, line) values ($1, '2028-07-14', $2)
       on conflict (user_id, day) do update set line = excluded.line returning line`, [owner, text])
   await line('Rest.')
   assert.deepEqual((await line('Soup.')).rows, [{ line: 'Soup.' }])
   await assert.rejects(line('Soup.', B), /row-level security/)
   await assert.rejects(line('x'.repeat(161)), /check constraint/)
-  assert.deepEqual((await as(A, 'select line from public.doctor_lines')).rows, [{ line: 'Soup.' }])
-  assert.equal((await as(B, 'select * from public.doctor_lines')).rows.length, 0)
-  await getsNothing(['select * from public.doctor_lines'])
-  for (const sql of ["update public.doctor_lines set line = 'x'", 'delete from public.doctor_lines'])
+  assert.deepEqual((await as(A, `select line from public.${table}`)).rows, [{ line: 'Soup.' }])
+  assert.equal((await as(B, `select * from public.${table}`)).rows.length, 0)
+  await getsNothing([`select * from public.${table}`])
+  for (const sql of [`update public.${table} set line = 'x'`, `delete from public.${table}`])
     await assert.rejects(as(A, sql), /permission denied/)
 })
 
