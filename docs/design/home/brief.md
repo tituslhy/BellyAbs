@@ -28,7 +28,7 @@ The approved look is `astra.html` beside this file: Astra’s warm bamboo and cr
 ## Cards
 
 - Food: today’s kcal, with the same rules as the food page (unknown is not zero). Below it, the caffeine and the last time when there is some, otherwise how many entries are logged today.
-- Body: if something is going on, the big number is its day number and the line names it. Otherwise it is the days clear since the last bout ended, with its name and day (a date when older than six days). Check-ups are not bouts. With no bouts there is no number, only “Nothing to report”. Feelings that couldn’t be loaded say so, and never look clear.
+- Body: if something is going on, the big number is its day number and the line names it. Otherwise it is the days clear since the last bout ended, with its name and day (a date when older than six days). A bout nobody marked as gone gets no clear days once it stops counting as going on, only “No news on the cough since 18 Dec”. Check-ups are not bouts. With no bouts there is no number, only “Nothing to report”. Feelings that couldn’t be loaded say so, and never look clear.
 - Money: “Opening soon”, “Will use the food spending Bao already has”.
 
 ## Your week, all together

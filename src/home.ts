@@ -26,6 +26,7 @@ export type Body =
   | { state: 'none' }
   | { state: 'going'; day: number; name: string; others: number }
   | { state: 'clear'; days: number; name: string; when: string }
+  | { state: 'quiet'; name: string; since: string }
 
 /** Left-out feelings couldn't be read. That must never look like being well. */
 export function bodyNow(feelings: Feeling[] | undefined, today: string): Body {
@@ -36,6 +37,8 @@ export function bodyNow(feelings: Feeling[] | undefined, today: string): Body {
   const last = bouts(feelings, today).sort((a, b) => b.last_day.localeCompare(a.last_day))[0]
   if (!last) return { state: 'none' }
   const end = last.last_day > today ? today : last.last_day
+  // Nobody said it had gone. It only stopped counting as going on, so don't claim any clear days.
+  if (!last.over) return { state: 'quiet', name: midSentence(last.name), since: label(end, { day: 'numeric', month: 'short' }) }
   const days = Math.round((noon(today) - noon(end)) / 86_400_000)
   const when =
     days === 0 ? 'today' : days <= 6 ? 'on ' + weekday(end) : 'on ' + label(end, { day: 'numeric', month: 'short' })

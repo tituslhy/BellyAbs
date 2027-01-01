@@ -126,6 +126,7 @@ function Steamer() {
 function bodyCard(body: Body): { metric?: ReactNode; detail: string } {
   if (body.state === 'unreadable') return { detail: 'Your feelings couldn’t be loaded' }
   if (body.state === 'none') return { detail: 'Nothing to report' }
+  if (body.state === 'quiet') return { detail: `No news on the ${body.name} since ${body.since}` }
   if (body.state === 'going')
     return {
       metric: (
@@ -169,7 +170,7 @@ function Door({ tone, icon, title, metric, detail, open }: {
 }
 
 function Chart({ data, today }: { data: Week; today: string }) {
-  const { days, average, averageMissing, spent, sickDays } = data
+  const { days, average, averageMissing, spent, sickDays, going } = data
   const peak = (values: (number | null)[]) => Math.max(1, ...values.map((v) => v ?? 0))
   const kcalPeak = peak(days.map((d) => d.kcal))
   const centsPeak = peak(days.map((d) => d.cents))
@@ -183,10 +184,12 @@ function Chart({ data, today }: { data: Week; today: string }) {
       <i style={{ height: value === null ? 0 : Math.round((44 * value) / top) }} />
     </>
   )
+  // Something still going on with no day marked isn't a week without sick days.
+  const sick = sickDays === null ? 'Not loaded' : !sickDays && going ? 'No news' : plural(sickDays, 'sick day', 'sick days')
   const summary = [
     'The last seven days.',
     eaten ? `${eaten} kcal a day before today${averageMissing ? ', with some values missing' : ''}.` : 'No daily average yet.',
-    sickDays === null ? 'Your feelings couldn’t be loaded.' : plural(sickDays, 'sick day', 'sick days') + '.',
+    sickDays === null || (!sickDays && going) ? sickLine(data, today) : sick + '.',
     total ? `${total} spent on food.` : 'No food prices this week.',
     'Open daily totals for details.',
   ].join(' ')
@@ -210,7 +213,7 @@ function Chart({ data, today }: { data: Week; today: string }) {
       ))}
       <span className="hub-key body">
         Body
-        <small>{sickDays === null ? 'Not loaded' : plural(sickDays, 'sick day', 'sick days')}</small>
+        <small>{sick}</small>
       </span>
       {sickDays === null ? (
         <>

@@ -41,6 +41,15 @@ test('days clear count from the last day of the latest bout, and check-ups are n
   assert.equal(ended.state === 'clear' && `${ended.days} ${ended.when}`, '0 today')
 })
 
+test('a bout nobody marked as gone never turns into clear days', () => {
+  const open = (last_day: string): Feeling => ({ ...headache, date: last_day, last_day, over: false })
+  // Fourteen days without news is where it stops counting as going on.
+  assert.equal(bodyNow([open('2026-12-19')], today).state, 'going')
+  assert.deepEqual(bodyNow([open('2026-12-18')], today), { state: 'quiet', name: 'headache', since: '18 Dec' })
+  const gone = bodyNow([{ ...open('2026-12-18'), over: true }], today)
+  assert.equal(gone.state === 'clear' && gone.days, 14)
+})
+
 test('something going on shows its day number and name', () => {
   const cough: Feeling = { ...headache, id: 'cough', name: 'Cough', type: 'cold', date: '2026-12-31', last_day: today, over: false }
   assert.deepEqual(bodyNow([headache, cough], today), { state: 'going', day: 2, name: 'Cough', others: 0 })

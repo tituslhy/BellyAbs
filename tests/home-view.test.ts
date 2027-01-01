@@ -41,6 +41,16 @@ test('a partly known average is marked, and a few cents are not shown as free', 
   assert.match(page, /S&lt;\$1\* total/)
 })
 
+test('a bout with no news is never shown as clear days or as a week without sick days', () => {
+  const page = (last_day: string) => home({ feelings: [{ ...cough, date: last_day, last_day }] })
+  assert.match(text(page('2026-12-10')), /No news on the cough since 10 Dec/)
+  assert.doesNotMatch(text(page('2026-12-10')), /days clear/)
+  // Still going on, but with no day in this week.
+  const week = page('2026-12-22')
+  assert.match(text(week), /Body No news/)
+  assert.doesNotMatch(week, /0 sick days/)
+})
+
 test('feelings that could not be loaded never look like being well', () => {
   const page = text(home({ feelings: undefined }))
   assert.match(page, /Your feelings couldn’t be loaded/)
