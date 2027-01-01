@@ -728,7 +728,10 @@ test('one from an earlier day is not taken to be still there', async () => {
   const reply = await call('log_feeling', past)
   assert.ok(reply.failed)
   assert.match(reply.text, /still there.*over/)
+  assert.ok((await call('log_feeling', { ...past, last_day: '2028-07-02' })).failed) // it ended, or there's been no news
   assert.equal(person.feelings.length, 0)
+  const going = (await call('log_feeling', { ...past, request_id: 'request-0105', type: 'ache', last_day: '2028-07-14' })).body
+  assert.deepEqual([going.status, going.feeling.over], ['saved', false])
   const { feeling } = (await call('log_feeling', { ...past, last_day: '2028-07-02', over: true })).body
   assert.deepEqual([feeling.last_day, feeling.over], ['2028-07-02', true])
   assert.equal((await call('log_feeling', past)).body.status, 'already_saved') // a repeat is never refused

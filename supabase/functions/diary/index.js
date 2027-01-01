@@ -538,7 +538,7 @@ function registerTools(server, diary, now) {
       );
       const earlier = await find("feelings", bout);
       if (earlier) return { status: "already_saved", feeling: earlier.details };
-      if (feeling.type !== "checkup" && first < today.date && given.over === void 0 && !given.last_day)
+      if (feeling.type !== "checkup" && first < today.date && given.over === void 0 && given.last_day !== today.date)
         throw new Mistake("Is it still there? Nothing was saved. Send it again with over false if it is, or over true if it has gone, and last_day if they said when it ended. If you can’t tell, ask the person.");
       if (!allow_duplicate) {
         const recent = newsSince(today.date);
