@@ -161,13 +161,15 @@ type SettingsProps = {
   restore: (file: Diary) => Promise<Added>
 }
 
-function counts(meals: number, favourites: number) {
+/** Mentions feelings only when there are some. */
+function counts(meals: number, favourites: number, feelings = 0) {
   const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
-  return `${count(meals, 'meal')} and ${count(favourites, 'favourite')}`
+  const rest = `${count(favourites, 'favourite')}${feelings ? ` and ${count(feelings, 'feeling')}` : ''}`
+  return `${count(meals, 'meal')}${feelings ? ', ' : ' and '}${rest}`
 }
 
 function DiaryFiles({ diary, viewOnly, restore }: Pick<SettingsProps, 'diary' | 'viewOnly' | 'restore'>) {
-  const { entries, favourites, preferences } = diary
+  const { entries, favourites, preferences, feelings } = diary
   const picker = useRef<HTMLInputElement>(null)
   const choose = useRef<HTMLButtonElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
@@ -214,7 +216,7 @@ function DiaryFiles({ diary, viewOnly, restore }: Pick<SettingsProps, 'diary' | 
       const added = await restore(pending)
       const skipped = added.skipped.length ? ` Couldn’t add ${added.skipped.join(', ')}.` : ''
       setPending(undefined)
-      setMessage(`Added ${counts(added.entries, added.favourites)}.${skipped}`)
+      setMessage(`Added ${counts(added.entries, added.favourites, added.feelings)}.${skipped}`)
     } catch (reason) {
       setMessage('')
       setError(reason instanceof OfflineError
@@ -230,10 +232,11 @@ function DiaryFiles({ diary, viewOnly, restore }: Pick<SettingsProps, 'diary' | 
       <a
         className="inline"
         download="bellyabs-diary.json"
-        href={'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify({ entries, favourites, preferences }))}
+        href={'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify({ entries, favourites, preferences, feelings }))}
       >
         Download diary (JSON)
       </a>
+      {!feelings && <p>Your feelings couldn’t be loaded, so this file leaves them out.</p>}
       <input
         hidden
         ref={picker}
@@ -251,7 +254,7 @@ function DiaryFiles({ diary, viewOnly, restore }: Pick<SettingsProps, 'diary' | 
       </button>
       <div role="status" id="restore-status">
         {message || (pending && (
-          <>This file has {counts(pending.entries.length, pending.favourites.length)}. Missing ones will be added. Nothing is replaced.</>
+          <>This file has {counts(pending.entries.length, pending.favourites.length, pending.feelings?.length)}. Missing ones will be added. Nothing is replaced.</>
         ))}
       </div>
       {error && <div role="alert">{error}</div>}

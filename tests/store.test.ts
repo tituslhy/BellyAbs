@@ -5,14 +5,16 @@ import { IDBFactory } from 'fake-indexeddb'
 import { openDB } from 'idb'
 import { readBrowserDiary } from '../src/browser-diary'
 import { createCloud, OfflineError, SignInNeeded } from '../src/cloud'
-import { blankEntry, type Entry } from '../src/diary'
+import { blankEntry, type Entry, type Feeling } from '../src/diary'
 import {
   putEntry,
+  putFeeling,
   putPreferences,
   moveBrowserDiary,
   readDiary,
   removeEntry,
   removeFavourite,
+  removeFeeling,
   signIn,
   signOut,
   useCloud,
@@ -32,7 +34,11 @@ const drink: Entry = {
 }
 const preferences = { name: 'Mina', birthday: '07-14', quiet: true }
 const blank = { entries: [], favourites: [], preferences: { name: '', birthday: '', quiet: false } }
-const empty = { ...blank, lines: {} }
+const empty = { ...blank, lines: {}, feelings: [], doctorLines: {} }
+const headache: Feeling = {
+  id: 'head-1', name: 'Headache', type: 'head', level: 'meh', date: '2028-07-14', time: '15:00', last_day: '2028-07-14',
+  over: false, medicine: '', doctor: null, mc_days: null, note: '',
+}
 let server: FakeSupabase
 let storage: ReturnType<typeof memoryStorage>
 
@@ -270,7 +276,7 @@ test('what was deleted before the move could finish stays deleted', async () => 
   await readDiary()
   await removeEntry(drink.id)
   await removeFavourite('teh')
-  assert.deepEqual(await moveBrowserDiary(), { entries: 0, favourites: 0, skipped: [] })
+  assert.deepEqual(await moveBrowserDiary(), { entries: 0, favourites: 0, feelings: 0, skipped: [] })
   const { entries, favourites } = await readDiary()
   assert.deepEqual(entries, [second])
   assert.deepEqual(favourites.map((f) => f.id), ['caramel ice blend'])
@@ -373,4 +379,50 @@ test('the original browser diary can be read, and nothing here changes it', asyn
   await readDiary()
   await signOut()
   assert.deepEqual(await readBrowserDiary(), { entries: [drink], favourites: [], preferences })
+})
+
+test('feelings can be looked back on without a connection, but not changed', async () => {
+  server.people.get('person-a')!.doctor_lines = [{ id: '2028-07-14', details: { line: 'Back again?' } }]
+  await readDiary()
+  await putFeeling(headache)
+  await putFeeling({ ...headache, over: true })
+  server.mode = 'offline'
+  const { copySavedAt, feelings, doctorLines } = await readDiary()
+  assert.ok(copySavedAt)
+  assert.deepEqual([feelings, doctorLines], [[{ ...headache, over: true }], { '2028-07-14': 'Back again?' }])
+  await assert.rejects(putFeeling(headache), OfflineError)
+  await assert.rejects(removeFeeling(headache.id), OfflineError)
+  server.mode = 'online'
+  await removeFeeling(headache.id)
+  server.mode = 'offline'
+  assert.deepEqual((await readDiary()).feelings, [])
+})
+
+test('a read that misses the feelings doesn’t wipe them from the copy', async () => {
+  await putFeeling(headache)
+  await readDiary()
+  await putEntry(drink, false)
+  server.intercept = (_, path) => (/feelings|doctor_lines/.test(path) ? new Response(null, { status: 503 }) : undefined)
+  const shown = await readDiary()
+  assert.deepEqual([shown.entries, shown.feelings], [[drink], undefined])
+  server.mode = 'offline'
+  const copy = await readDiary()
+  assert.deepEqual([copy.entries, copy.feelings, copy.doctorLines], [[drink], [headache], {}])
+})
+
+test('saving a feeling doesn’t make a copy that has never held any look complete', async () => {
+  server.intercept = (method, path) => (method === 'GET' && path.includes('/feelings') ? new Response(null, { status: 503 }) : undefined)
+  await readDiary()
+  await putFeeling(headache)
+  server.mode = 'offline'
+  assert.equal((await readDiary()).feelings, undefined)
+})
+
+test('nobody’s feelings reach the next person’s copy', async () => {
+  await putFeeling(headache)
+  await readDiary()
+  await signIn('ravi@example.com', 'laksa')
+  server.intercept = (_, path) => (path.includes('/feelings') ? new Response(null, { status: 503 }) : undefined)
+  await readDiary()
+  assert.equal((await readCopy())!.diary.feelings, undefined)
 })

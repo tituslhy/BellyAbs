@@ -1,6 +1,6 @@
 // The only file that talks to Supabase. Every call works on the signed-in person's own diary.
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Diary, Entry, Preferences } from './diary'
+import type { Diary, Entry, Feeling, Preferences } from './diary'
 import type { MealTimes, PushDevice } from './reminders'
 
 export class OfflineError extends Error {
@@ -16,7 +16,7 @@ export class SignInNeeded extends Error {
   }
 }
 export type SignInResult = 'ok' | 'wrong' | 'offline' | 'wait' | 'error'
-export type Added = { entries: number; favourites: number; skipped: string[] } // skipped: names
+export type Added = { entries: number; favourites: number; feelings: number; skipped: string[] } // skipped: names
 export type Cloud = {
   signIn(email: string, password: string): Promise<SignInResult>
   signOut(): Promise<void>
@@ -27,6 +27,8 @@ export type Cloud = {
   saveMeal(entry: Entry, favouriteId?: string, owner?: string): Promise<void>
   removeEntry(id: string, owner?: string): Promise<void>
   removeFavourite(id: string, owner?: string): Promise<void>
+  saveFeeling(feeling: Feeling, owner?: string): Promise<void>
+  removeFeeling(id: string, owner?: string): Promise<void>
   savePreferences(prefs: Preferences, owner?: string): Promise<void>
   addMissing(diary: Diary, owner: string): Promise<Added>
   // No key until the sender has run once, and no times until the person has switched reminders on.
@@ -39,10 +41,11 @@ export type Cloud = {
 export const SESSION_KEY = 'bellyabs.session'
 const PAGE = 500
 const BATCH = 100
-const LINES = 500 // more than a year of Bao’s lines, newest first
+const LINES = 500 // more than a year of lines, newest first
 
 type Reply<T> = { data: T; error: { message: string; code?: string } | null; status: number }
-type Row = { user_id: string; id?: string; details: Entry | Preferences }
+type Row = { user_id: string; id?: string; details: Entry | Feeling | Preferences }
+type Records = { entries: Entry; favourites: Entry; feelings: Feeling }
 
 /** The database looked at the data and said no, as opposed to a lost connection or an ended login. */
 class Refused extends Error {}
@@ -105,21 +108,37 @@ export function createCloud(
   }
 
   // The connector's login may also see the diary it helps with, so every query names the person signed in.
-  async function all(table: 'entries' | 'favourites', person: string): Promise<Entry[]> {
-    const found: Entry[] = []
-    // By ID, so a meal deleted between pages can't hide another one.
+  async function all<T extends keyof Records>(table: T, person: string): Promise<Records[T][]> {
+    const found: Records[T][] = []
+    // By ID, so a row deleted between pages can't hide another one.
     for (let last: string | undefined; ; ) {
       let query = client.from(table).select('id,details').eq('user_id', person).order('id').limit(PAGE)
       if (last !== undefined) query = query.gt('id', last)
-      const rows = unwrapReply(await query.abortSignal(signal())) as { id: string; details: Entry }[]
+      const rows = unwrapReply(await query.abortSignal(signal())) as { id: string; details: Records[T] }[]
       found.push(...rows.map((row) => row.details))
       if (rows.length < PAGE) return found
       last = rows[rows.length - 1].id
     }
   }
 
+  /** What Claude left for Bao or Doctor Siu Mai to say, by day. */
+  async function spoken(table: 'bao_lines' | 'doctor_lines', person: string): Promise<Record<string, string>> {
+    const rows = unwrapReply(
+      await client.from(table).select('day,line').eq('user_id', person)
+        .order('day', { ascending: false }).limit(LINES).abortSignal(signal()),
+    ) as { day: string; line: string }[]
+    return Object.fromEntries(rows.map(({ day, line }) => [day, line]))
+  }
+
+  /** The food diary opens even when this part of it can't be read. */
+  const optional = <T>(work: Promise<T>): Promise<T | undefined> =>
+    work.catch((error) => {
+      if (error instanceof SignInNeeded) throw error
+      return undefined
+    })
+
   /** Adds rows that aren't online yet. Returns how many were new, and which the database refused. */
-  async function add(table: 'entries' | 'favourites' | 'preferences', rows: Row[]) {
+  async function add(table: keyof Records | 'preferences', rows: Row[]) {
     const onConflict = table === 'preferences' ? 'user_id' : 'user_id,id'
     const send = async (batch: Row[]) =>
       unwrapReply(
@@ -146,7 +165,7 @@ export function createCloud(
     return { added, skipped }
   }
 
-  async function remove(table: 'entries' | 'favourites', id: string, person?: string) {
+  async function remove(table: keyof Records, id: string, person?: string) {
     const owner = await check(person)
     unwrapReply(await client.from(table).delete().eq('user_id', owner).eq('id', id).abortSignal(signal()))
   }
@@ -186,7 +205,7 @@ export function createCloud(
     },
     async read() {
       const person = await owner()
-      const [entries, favourites, preferences, lines] = await Promise.all([
+      const [entries, favourites, preferences, lines, feelings, doctorLines] = await Promise.all([
         all('entries', person),
         all('favourites', person),
         client
@@ -196,20 +215,17 @@ export function createCloud(
           .limit(1)
           .abortSignal(signal())
           .then((reply) => unwrapReply(reply) as { details: Preferences }[]),
-        client
-          .from('bao_lines')
-          .select('day,line')
-          .eq('user_id', person)
-          .order('day', { ascending: false })
-          .limit(LINES)
-          .abortSignal(signal())
-          .then((reply) => unwrapReply(reply) as { day: string; line: string }[]),
+        spoken('bao_lines', person),
+        optional(all('feelings', person)),
+        optional(spoken('doctor_lines', person)),
       ])
       return {
         entries,
         favourites,
         preferences: preferences[0]?.details ?? { name: '', birthday: '', quiet: false },
-        lines: Object.fromEntries(lines.map(({ day, line }) => [day, line])),
+        lines,
+        ...(feelings && { feelings }),
+        ...(doctorLines && { doctorLines }),
       }
     },
     async saveMeal(entry, favouriteId, person) {
@@ -220,23 +236,32 @@ export function createCloud(
     },
     removeEntry: (id, person) => remove('entries', id, person),
     removeFavourite: (id, person) => remove('favourites', id, person),
+    async saveFeeling(feeling, person) {
+      // Claude corrects a feeling only if this time hasn't moved since it looked.
+      const row = { user_id: await check(person), id: feeling.id, details: feeling, updated_at: new Date().toISOString() }
+      unwrapReply(await client.from('feelings').upsert(row, { onConflict: 'user_id,id' }).abortSignal(signal()))
+    },
+    removeFeeling: (id, person) => remove('feelings', id, person),
     async savePreferences(prefs, person) {
       await check(person)
       const row = { details: prefs, updated_at: new Date().toISOString() }
       unwrapReply(await client.from('preferences').upsert(row, { onConflict: 'user_id' }).abortSignal(signal()))
     },
-    async addMissing({ entries, favourites, preferences }, user_id) {
+    async addMissing({ entries, favourites, preferences, feelings = [] }, user_id) {
       await check(user_id)
-      const rows = (list: Entry[]) => list.map((details) => ({ user_id, id: details.id, details }))
+      const rows = (list: (Entry | Feeling)[]) => list.map((details) => ({ user_id, id: details.id, details }))
       const meals = await add('entries', rows(entries))
       const saved = await add('favourites', rows(favourites))
       // Blank ones would stop a later restore from bringing back a birthday.
       const filled = preferences.name || preferences.birthday || preferences.quiet
       const person = await add('preferences', filled ? [{ user_id, details: preferences }] : [])
+      // Last, so that trouble with these can't hold back a meal.
+      const felt = await add('feelings', rows(feelings))
       return {
         entries: meals.added,
         favourites: saved.added,
-        skipped: [...meals.skipped, ...saved.skipped, ...person.skipped],
+        feelings: felt.added,
+        skipped: [...meals.skipped, ...saved.skipped, ...person.skipped, ...felt.skipped],
       }
     },
     async readReminders() {
