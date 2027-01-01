@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { blankEntry, type Diary, type Feeling } from '../src/diary'
 import { Clinic } from '../src/ClinicView'
 import { baoNow } from '../src/friends'
+import type { TrainingState } from '../src/training'
 import { Home, MoneySoon, WeekTotals } from '../src/HomeView'
 
 const today = '2027-01-01'
@@ -20,8 +21,8 @@ const diary: Diary = {
 const cough: Feeling = { ...headache, id: 'cough', name: 'Cough', type: 'cold', date: today, last_day: today, over: false }
 const nothing = () => {}
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
-const home = (changes: Partial<Diary> = {}) => renderToStaticMarkup(createElement(Home, {
-  diary: { ...diary, ...changes }, today, now, notices: null, nav: null, goHome: nothing,
+const home = (changes: Partial<Diary> = {}, training: TrainingState = 'loading') => renderToStaticMarkup(createElement(Home, {
+  diary: { ...diary, ...changes }, today, now, training, notices: null, nav: null, goHome: nothing,
   openFood: nothing, openBody: nothing, openMoney: nothing, openWeek: nothing,
 }))
 
@@ -58,8 +59,8 @@ test('feelings that could not be loaded never look like being well', () => {
   assert.match(page, /Couldn’t load your feelings/)
   assert.doesNotMatch(page, /days clear|Nothing to report|No sick days|0 sick/)
   // Today's column is marked in every row, with or without feelings.
-  for (const markup of [home(), home({ feelings: undefined })]) assert.equal(markup.match(/ today"/g)?.length, 4)
-  assert.match(renderToStaticMarkup(createElement(WeekTotals, { diary: { ...diary, feelings: undefined }, today })), /<td>\?<\/td>/)
+  for (const markup of [home(), home({ feelings: undefined })]) assert.equal(markup.match(/ today"/g)?.length, 5)
+  assert.match(renderToStaticMarkup(createElement(WeekTotals, { diary: { ...diary, feelings: undefined }, today, training: 'loading' })), /<td>\?<\/td>/)
 })
 
 test('a meal with unknown amounts is shown as unknown, not as zero', () => {
@@ -101,4 +102,37 @@ test('a bout that cleared the day it began has her celebrating on Home and at th
   }))
   for (const page of [home(cleared), clinic]) assert.match(page, /src="\/doctor-siu-mai-celebrating\.webp"/)
   assert.match(clinic, /Well, that was quick\./)
+})
+
+test('Coach uses the Dad Band count, and training counts every workout in these seven days only', () => {
+  const data: TrainingState = { days: 3, workouts: [
+    { date: '2026-12-29', type: 'gym', minutes_actual: 8.5, knee: 'angry' },
+    { date: '2026-12-29', type: 'walk', minutes_actual: 9, knee: null },
+    { date: '2026-12-26', type: 'girls', minutes_actual: null, knee: 'good' },
+    { date: '2026-12-25', type: 'bike', minutes_actual: 12, knee: null },
+  ] }
+  const page = home({}, data)
+  assert.match(page, /href="https:\/\/dad-band\.vercel\.app\/"/)
+  assert.match(text(page), /Last workout 3 days ago Sigh/)
+  assert.match(text(page), /Training 3 workouts 1 2/)
+  assert.match(text(page), /29 Dec Gym 8.5 min Knee angry 29 Dec Walk 9 min Knee unknown/)
+  assert.match(text(page), /26 Dec With kids \? min Knee good 25 Dec Bike 12 min Knee unknown/)
+  const table = renderToStaticMarkup(createElement(WeekTotals, { diary, today, training: data }))
+  assert.match(table, /<td>2<\/td>/)
+  assert.match(text(home({ feelings: [cough] }, data)), /Rest up\. My whistle can wait/)
+  for (const changes of [{ feelings: [cough] }, { feelings: undefined },
+    { preferences: { ...diary.preferences, quiet: true } }, { preferences: { ...diary.preferences, birthday: '01-01' } }])
+    assert.doesNotMatch(home(changes, data), /Sigh/)
+})
+
+test('Coach distinguishes today, no history, an older workout and an unavailable read', () => {
+  for (const state of ['offline', 'setup', 'loading', 'error'] as const) {
+    const page = home({}, state)
+    assert.doesNotMatch(page, /Last workout|0 days|No workouts|0 workouts|Sigh/)
+    assert.match(page, /Training/)
+  }
+  assert.match(text(home({}, { days: 0, workouts: [] })), /Last workout today/)
+  assert.match(text(home({}, { days: 1, workouts: [] })), /Last workout 1 day ago/)
+  assert.match(text(home({}, { days: 65, workouts: [] })), /Last workout 65 days ago/)
+  assert.match(text(home({}, { days: null, workouts: [] })), /No workouts yet/)
 })

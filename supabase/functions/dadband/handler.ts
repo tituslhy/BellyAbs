@@ -1,0 +1,98 @@
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import { z } from 'zod'
+
+const headers = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
+  'Cache-Control': 'private, no-store',
+}
+const refuse = (status: number) => new Response(null, { status, headers })
+
+// Strip everything except the four fields Home can show. Outings have no knee field.
+const page = z.object({
+  from: z.iso.date(),
+  to: z.iso.date(),
+  total: z.int().nonnegative(),
+  older_ones_not_shown: z.int().nonnegative(),
+  workouts: z.array(z.object({
+    date: z.iso.date(),
+    type: z.enum(['gym', 'home', 'girls', 'walk', 'bike', 'unknown']),
+    minutes_actual: z.number().nonnegative().nullable().default(null),
+    knee: z.enum(['good', 'grumbly', 'angry']).nullable().default(null),
+  })),
+})
+const stats = z.object({
+  right_now: z.object({ days_since_last_workout: z.int().nonnegative().nullable() }),
+})
+
+async function read(url: URL, key: string, send: typeof fetch, signal: AbortSignal) {
+  const client = new Client({ name: 'bellyabs', version: '1.0.0' })
+  const transport = new StreamableHTTPClientTransport(url, {
+    requestInit: { headers: { Authorization: 'Bearer ' + key } },
+    fetch: (input, init) => send(input, { ...init, redirect: 'error', signal }),
+  })
+  async function call(name: 'get_workouts' | 'get_stats', args = {}): Promise<unknown> {
+    const result = await client.callTool({ name, arguments: args })
+    const [block] = result.content
+    if (result.isError || block?.type !== 'text') throw new Error()
+    return JSON.parse(block.text)
+  }
+
+  try {
+    await client.connect(transport)
+    // Dad Band chooses today's date in the owner's timezone and defaults to 30 days.
+    const [now, first] = await Promise.all([call('get_stats'), call('get_workouts')])
+    const days = stats.parse(now).right_now.days_since_last_workout
+    const { from, to, total, workouts, older_ones_not_shown } = page.parse(first)
+    // Pin the range across pages. Don't present an incomplete read as a quiet week.
+    let left = total - workouts.length
+    if (left !== older_ones_not_shown || (left && !workouts.length)) throw new Error()
+    while (left) {
+      const more = page.parse(await call('get_workouts', { from, to, skip: workouts.length }))
+      if (more.from !== from || more.to !== to || more.total !== total || !more.workouts.length ||
+        more.older_ones_not_shown !== left - more.workouts.length)
+        throw new Error()
+      workouts.push(...more.workouts)
+      left = more.older_ones_not_shown
+    }
+    return { days, workouts }
+  } finally {
+    await client.close()
+  }
+}
+
+export async function dadBand(request: Request, env: (name: string) => string | undefined, send: typeof fetch) {
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
+  if (request.method !== 'POST') return refuse(405)
+  const authorization = request.headers.get('authorization')
+  if (!authorization || !/^Bearer \S+$/i.test(authorization)) return refuse(401)
+
+  try {
+    // Ask BellyAbs Auth on every request. Neither a decoded claim nor a caller-supplied ID is proof.
+    const signal = AbortSignal.timeout(6500)
+    const apikey = JSON.parse(env('SUPABASE_PUBLISHABLE_KEYS') || '{}').default || env('SUPABASE_ANON_KEY')
+    const project = env('SUPABASE_URL')
+    if (!project || !apikey) return refuse(503)
+    const auth = await send(new URL('/auth/v1/user', project), {
+      headers: { apikey, authorization }, redirect: 'error', signal,
+    })
+    if (!auth.ok) return refuse(auth.status >= 500 ? 503 : 401)
+    const user = await auth.json()
+    const owner = env('DADBAND_OWNER_ID')?.trim()
+    if (!owner || !z.guid().safeParse(owner).success || user?.is_anonymous || user?.id !== owner) return refuse(403)
+
+    const key = env('DADBAND_KEY')?.trim()
+    const endpoint = env('DADBAND_URL')?.trim()
+    if (!key || !endpoint || !URL.canParse(endpoint)) return refuse(404)
+    const url = new URL(endpoint)
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return refuse(404)
+    // No request parameters are forwarded, including tool names, arguments or destinations.
+    return Response.json(await read(url, key, send, signal), { headers })
+  } catch {
+    // Upstream messages and exceptions can include private details.
+    return refuse(502)
+  }
+}
+
+export type Training = Awaited<ReturnType<typeof read>>
