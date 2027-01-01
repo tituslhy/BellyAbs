@@ -27,6 +27,8 @@ function fixture(changes: Partial<typeof settings> = {}) {
     stats: { right_now: { days_since_last_workout: 2 } } as unknown,
     failed: false,
     empty: false,
+    keyRefused: false,
+    minutes: first.minutes_actual,
   }
   const server = createMcpHandler(() => {
     const mcp = new McpServer({ name: 'fictional', version: '1.0' })
@@ -43,7 +45,7 @@ function fixture(changes: Partial<typeof settings> = {}) {
       if (mock.empty) return reply({ ...range, total: 0, older_ones_not_shown: 0, workouts: [] })
       return reply({
         ...range, total: 2, older_ones_not_shown: args.skip ? 0 : 1,
-        workouts: [args.skip ? second : { ...first, title: 'Private title', moves: ['private'], minutes_planned: 25 }],
+        workouts: [args.skip ? second : { ...first, minutes_actual: mock.minutes, title: 'Private title', moves: ['private'], minutes_planned: 25 }],
       })
     })
     return mcp
@@ -54,7 +56,7 @@ function fixture(changes: Partial<typeof settings> = {}) {
     if (request.url === settings.SUPABASE_URL + '/auth/v1/user')
       return request.headers.get('authorization') === 'Bearer login'
         ? Response.json(mock.user) : new Response(null, { status: 401 })
-    return server.fetch(request)
+    return mock.keyRefused ? new Response('Unauthorized', { status: 401 }) : server.fetch(request)
   }
   function run(authorization = 'Bearer login', method = 'POST') {
     return dadBand(new Request('https://bellyabs.test/functions/v1/dadband', {
@@ -92,7 +94,7 @@ test('real MCP transport reads only the two tools, follows pages and drops priva
   const response = await run()
   assert.equal(response.status, 200)
   assert.match(response.headers.get('cache-control')!, /no-store/)
-  assert.deepEqual(await response.json(), { days: 2, workouts: [first, { ...second, knee: null }] })
+  assert.deepEqual(await response.json(), { days: 2, today: range.to, workouts: [first, { ...second, knee: null }] })
   assert.deepEqual(calls, [['stats', {}], ['workouts', {}], ['workouts', { ...range, skip: 1 }]])
   for (const r of requests.slice(1)) {
     assert.equal(r.url, settings.DADBAND_URL)
@@ -110,6 +112,26 @@ test('stats remain authoritative even when the last session is outside the windo
     assert.equal(result.days, days)
     if (mock.empty) assert.deepEqual(result.workouts, [])
   }
+})
+
+test('the address Dad Band gives to copy works, and no other query does', async () => {
+  const pinned = settings.DADBAND_URL + '?forceFunctionRegion=ap-southeast-1'
+  const { run, requests } = fixture({ DADBAND_URL: pinned })
+  assert.equal((await run()).status, 200)
+  assert.ok(requests.slice(1).every(r => r.url === pinned))
+  for (const DADBAND_URL of [settings.DADBAND_URL + '?key=x', pinned + '&key=x', pinned + '#x'])
+    assert.equal((await fixture({ DADBAND_URL }).run()).status, 404)
+})
+
+test('a replaced key reads as not connected, and a length Dad Band does not know stays unknown', async () => {
+  const replaced = fixture()
+  replaced.mock.keyRefused = true
+  const reply = await replaced.run()
+  assert.equal(reply.status, 404)
+  assert.equal(await reply.text(), '')
+  const { run, mock } = fixture()
+  mock.minutes = 0
+  assert.equal((await (await run()).json()).workouts[0].minutes_actual, null)
 })
 
 test('failed tools and malformed stats return no details and never invent a day count', async t => {
@@ -137,9 +159,9 @@ test('signed-in app calls only the BellyAbs function and keeps training out of t
   await readDiary()
   const snapshot = await readCopy()
   assert.ok(snapshot)
-  let answer = Response.json({ days: 2, workouts: [first] })
+  let answer = Response.json({ days: 2, today: range.to, workouts: [first] })
   server.intercept = (_, path) => path === '/functions/v1/dadband' ? answer : undefined
-  assert.deepEqual(await readTraining(controller.signal), { days: 2, workouts: [first] })
+  assert.deepEqual(await readTraining(controller.signal), { days: 2, today: range.to, workouts: [first] })
   assert.deepEqual(server.requests.at(-1), { method: 'POST', path: '/functions/v1/dadband', body: undefined })
   assert.deepEqual(await readCopy(), snapshot)
   assert.equal(storage.getItem('bellyabs.session')?.includes('grumbly'), false)

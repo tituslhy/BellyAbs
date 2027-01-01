@@ -105,7 +105,7 @@ test('a bout that cleared the day it began has her celebrating on Home and at th
 })
 
 test('Coach uses the Dad Band count, and training counts every workout in these seven days only', () => {
-  const data: TrainingState = { days: 3, workouts: [
+  const data: TrainingState = { days: 3, today, workouts: [
     { date: '2026-12-29', type: 'gym', minutes_actual: 8.5, knee: 'angry' },
     { date: '2026-12-29', type: 'walk', minutes_actual: 9, knee: null },
     { date: '2026-12-26', type: 'girls', minutes_actual: null, knee: 'good' },
@@ -131,8 +131,20 @@ test('Coach distinguishes today, no history, an older workout and an unavailable
     assert.doesNotMatch(page, /Last workout|0 days|No workouts|0 workouts|Sigh/)
     assert.match(page, /Training/)
   }
-  assert.match(text(home({}, { days: 0, workouts: [] })), /Last workout today/)
-  assert.match(text(home({}, { days: 1, workouts: [] })), /Last workout 1 day ago/)
-  assert.match(text(home({}, { days: 65, workouts: [] })), /Last workout 65 days ago/)
-  assert.match(text(home({}, { days: null, workouts: [] })), /No workouts yet/)
+  assert.match(text(home({}, { days: 0, today, workouts: [] })), /Last workout today/)
+  assert.match(text(home({}, { days: 1, today, workouts: [] })), /Last workout 1 day ago/)
+  assert.match(text(home({}, { days: 65, today, workouts: [] })), /Last workout 65 days ago/)
+  assert.match(text(home({}, { days: null, today, workouts: [] })), /No workouts in Dad Band yet/)
+})
+
+test('a Dad Band date that differs from this phone is never counted as a week without workouts', () => {
+  const ahead: TrainingState = { days: 0, today: '2027-01-02', workouts: [
+    { date: '2027-01-02', type: 'gym', minutes_actual: 9, knee: null },
+  ] }
+  const page = text(home({}, ahead))
+  assert.match(page, /Dad Band is on another date/)
+  assert.match(page, /2 Jan Gym 9 min Knee unknown/)
+  assert.doesNotMatch(page, /0 workouts/)
+  const table = renderToStaticMarkup(createElement(WeekTotals, { diary, today, training: ahead }))
+  assert.match(text(table), /so training isn’t counted by day/)
 })

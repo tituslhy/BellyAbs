@@ -212,7 +212,7 @@ export function createCloud(
         method: 'POST', signal: abort, timeout: timeoutMs,
       }))
       if (response?.status === 404 || response?.status === 403) return 'setup'
-      if (error || !data || !Array.isArray(data.workouts)) return 'error'
+      if (error || !data || !Array.isArray(data.workouts) || typeof data.today !== 'string') return 'error'
       if (data.days !== null && (!Number.isSafeInteger(data.days) || data.days < 0)) return 'error'
       return data
     },

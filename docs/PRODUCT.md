@@ -20,9 +20,9 @@ The app opens on a warm home page with three friends in a steamer: Bao for food,
 
 ### See training from Dad Band
 
-Follow and record workouts in Dad Band. On Home, Coach Cheong Fun shows how long ago the last workout was, using Dad Band’s count even when the workout was months ago. A workout today says “today”. With no history, say “No workouts yet”. Coach misses the person after a few days away. When they feel unwell his whistle can wait. Keep him quiet on birthdays, when the person asks for quiet or when feelings are unavailable.
+Follow and record workouts in Dad Band. On Home, Coach Cheong Fun shows how long ago the last workout was, using Dad Band’s count even when the workout was months ago. A workout today says “today”. With no history, say “No workouts in Dad Band yet”. Coach misses the person after a few days away. When they feel unwell his whistle can wait. Keep him quiet on birthdays, when the person asks for quiet or when feelings are unavailable.
 
-Training counts workouts on each of the seven days, including multiple sessions on one day. Under the week, show the last 30 days newest first. Each workout gets one line with the date, type, actual minutes and how the knee felt. A walk with no knee rating says “Knee unknown”.
+Training counts workouts on each of the seven days, including multiple sessions on one day. If Dad Band’s date today differs from the phone’s, say so and leave the daily counts out. Under the week, show the last 30 days newest first. Each workout gets one line with the date, type, actual minutes and how the knee felt. A walk with no knee rating says “Knee unknown”.
 
 Only the signed-in owner can see these details, and only online. Keep workouts out of the diary, device storage, caches and backups. While waiting, offline, disconnected or unable to reach Dad Band, explain what’s happening and leave the counts out. The rest of Home stays usable. See the [phone mock](design/coach/design.html).
 

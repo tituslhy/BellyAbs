@@ -18,10 +18,13 @@ The response is marked `private, no-store`. The existing service worker handles 
 
 ## Setup left
 
+Do these in order, before publishing the updated app.
+
 1. In the **BellyAbs** Supabase project, find the owner’s UUID under Authentication → Users. Use the person’s BellyAbs login, never the helper account or the ID from Dad Band.
-2. In that project’s Edge Function secrets, set `DADBAND_OWNER_ID` to that UUID, `DADBAND_URL` to Dad Band’s full HTTPS MCP endpoint ending in `/functions/v1/claude`, and `DADBAND_KEY` to the owner’s raw Dad Band connector key without the Bearer prefix. Keep the key out of browser settings, build variables, files and logs. The underlying connector can write, so treat this key as write-capable.
-3. Deploy the `dadband` function to BellyAbs with JWT verification enabled. The entry point and dependency map are in `supabase/functions/dadband/`. The function also needs the project-provided Supabase URL and default publishable key or anon key.
-4. Verify the owner can read, a second signed-in account is refused, and a signed-out request is refused. Compare the card with Dad Band, then check offline and returning from Dad Band on a phone. Publish the updated app separately when ready.
+2. Have the Dad Band connector key ready. **Dad Band keeps one key per person and shows it only once.** Making a new one stops the old one working, including in Claude’s Dad Band connector. So use the key Claude already has, or make a new one and update Claude and BellyAbs together. The key can also add workouts, so treat it as write-capable.
+3. In that project’s Edge Function secrets, set `DADBAND_OWNER_ID` to the UUID, `DADBAND_URL` to the address Dad Band gives under “Copy address”, and `DADBAND_KEY` to the key without the Bearer prefix. Keep the key out of browser settings, build variables, files and logs.
+4. Deploy the `dadband` function to BellyAbs with JWT verification on. Until it is deployed, the app can only say that Dad Band couldn’t answer.
+5. Check that the owner can read, that a second signed-in account and a signed-out request are refused, and that the card matches Dad Band. Then publish the app and check it on a phone.
 
 ## Checks and gaps
 

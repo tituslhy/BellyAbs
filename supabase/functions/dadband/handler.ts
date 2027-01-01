@@ -18,7 +18,8 @@ const page = z.object({
   workouts: z.array(z.object({
     date: z.iso.date(),
     type: z.enum(['gym', 'home', 'girls', 'walk', 'bike', 'unknown']),
-    minutes_actual: z.number().nonnegative().nullable().default(null),
+    // Dad Band sends 0 for a length it doesn't know.
+    minutes_actual: z.number().nonnegative().nullable().default(null).transform((n) => n || null),
     knee: z.enum(['good', 'grumbly', 'angry']).nullable().default(null),
   })),
 })
@@ -56,7 +57,8 @@ async function read(url: URL, key: string, send: typeof fetch, signal: AbortSign
       workouts.push(...more.workouts)
       left = more.older_ones_not_shown
     }
-    return { days, workouts }
+    // `to` is today where Dad Band dates workouts, which may not be today on this phone.
+    return { days, today: to, workouts }
   } finally {
     await client.close()
   }
@@ -68,6 +70,7 @@ export async function dadBand(request: Request, env: (name: string) => string | 
   const authorization = request.headers.get('authorization')
   if (!authorization || !/^Bearer \S+$/i.test(authorization)) return refuse(401)
 
+  let keyRefused = false
   try {
     // Ask BellyAbs Auth on every request. Neither a decoded claim nor a caller-supplied ID is proof.
     const signal = AbortSignal.timeout(6500)
@@ -86,12 +89,20 @@ export async function dadBand(request: Request, env: (name: string) => string | 
     const endpoint = env('DADBAND_URL')?.trim()
     if (!key || !endpoint || !URL.canParse(endpoint)) return refuse(404)
     const url = new URL(endpoint)
-    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return refuse(404)
+    // Dad Band's own "Copy address" pins the function's region in the query.
+    const extra = [...url.searchParams.keys()].some((name) => name !== 'forceFunctionRegion')
+    if (url.protocol !== 'https:' || url.username || url.password || extra || url.hash) return refuse(404)
     // No request parameters are forwarded, including tool names, arguments or destinations.
-    return Response.json(await read(url, key, send, signal), { headers })
+    const ask: typeof fetch = async (input, init) => {
+      const reply = await send(input, init)
+      keyRefused ||= reply.status === 401
+      return reply
+    }
+    return Response.json(await read(url, key, ask, signal), { headers })
   } catch {
     // Upstream messages and exceptions can include private details.
-    return refuse(502)
+    // A replaced or switched-off key won't mend by trying again, so it reads as not connected.
+    return refuse(keyRefused ? 404 : 502)
   }
 }
 

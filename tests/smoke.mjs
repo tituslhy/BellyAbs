@@ -50,6 +50,7 @@ try {
   let trainingStatus = 200
   const training = {
     days: 3,
+    today: '2026-12-31',
     workouts: [
       { date: '2026-12-28', type: 'gym', minutes_actual: 22.5, knee: 'grumbly' },
       { date: '2026-12-28', type: 'walk', minutes_actual: 12, knee: null },
