@@ -16,7 +16,15 @@ Spending on food matters as much as the food itself. Food spending covers meals 
 
 ### Open on Home
 
-The app opens on a warm home page with three friends in a steamer: Bao for food, Dr. Siew Mai for the body and Har Kow, CPA for money. Three cards lead to Bao’s page, the doctor’s page and Har Kow’s page. Below them, one week shows food, sick days and food spending together. Bao’s page has two sides, Today and Trends. The bottom bar holds Home, Log, Journal and You. Bao and the doctor look and speak as they do on their own pages. Dr. Siew Mai’s pose follows how the person is, as her lines do. See [the design brief](design/home/brief.md).
+The app opens on a warm home page with three friends in a steamer: Bao for food, Dr. Siew Mai for the body and Har Kow, CPA for money. Three cards lead to Bao’s page, the doctor’s page and Har Kow’s page. A fourth card introduces Coach Cheong Fun and opens Dad Band. Below the cards, one week shows food, sick days, food spending and training together. Bao’s page has two sides, Today and Trends. The bottom bar holds Home, Log, Journal and You. Bao and the doctor look and speak as they do on their own pages. Dr. Siew Mai’s pose follows how the person is, as her lines do. See [the design brief](design/home/brief.md).
+
+### See training from Dad Band
+
+Follow and record workouts in Dad Band. On Home, Coach Cheong Fun shows how long ago the last workout was, using Dad Band’s count even when the workout was months ago. A workout today says “today”. With no history, say “No workouts in Dad Band yet”. Coach misses the person after a few days away. When they feel unwell his whistle can wait. Keep him quiet on birthdays, when the person asks for quiet or when feelings are unavailable.
+
+Training counts workouts on each of the seven days, including multiple sessions on one day. If Dad Band’s date today differs from the phone’s, say so and leave the daily counts out. Under the week, show the last 30 days newest first. Each workout gets one line with the date, type, actual minutes and how the knee felt. A walk with no knee rating says “Knee unknown”.
+
+Only the signed-in owner can see these details, and only online. Keep workouts out of the diary, device storage, caches and backups. While waiting, offline, disconnected or unable to reach Dad Band, explain what’s happening and leave the counts out. The rest of Home stays usable. See the [phone mock](design/coach/home.png).
 
 ### Log a meal once
 

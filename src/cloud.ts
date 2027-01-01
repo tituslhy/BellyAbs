@@ -1,4 +1,5 @@
 // The only file that talks to Supabase. Every call works on the signed-in person's own diary.
+import type { Training } from '../supabase/functions/dadband/handler'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { localDate, type Diary, type Entry, type Feeling, type Preferences } from './diary'
 import { monthOf, shiftMonth, type Bill, type Card, type Expense, type Money } from './money'
@@ -31,6 +32,7 @@ export type Cloud = {
   owner(): Promise<string> // user ID; throws SignInNeeded or OfflineError
   savedOwner(): string | undefined // who is signed in on this device, without asking the server
   read(): Promise<Diary>
+  readTraining(owner: string, signal: AbortSignal): Promise<Training | 'setup' | 'error'>
   // With an owner, a change is refused unless that person is still the one signed in.
   saveMeal(entry: Entry, favouriteId?: string, owner?: string): Promise<void>
   removeEntry(id: string, owner?: string): Promise<void>
@@ -242,6 +244,17 @@ export function createCloud(
       } catch {
         return undefined
       }
+    },
+    async readTraining(person, abort) {
+      await check(person)
+      abort.throwIfAborted()
+      const { data, error, response } = await inTime(client.functions.invoke<Training>('dadband', {
+        method: 'POST', signal: abort, timeout: timeoutMs,
+      }))
+      if (response?.status === 404 || response?.status === 403) return 'setup'
+      if (error || !data || !Array.isArray(data.workouts) || typeof data.today !== 'string') return 'error'
+      if (data.days !== null && (!Number.isSafeInteger(data.days) || data.days < 0)) return 'error'
+      return data
     },
     async read() {
       const person = await owner()

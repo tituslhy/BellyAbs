@@ -61,7 +61,7 @@ for (const file of outputFiles) files[basename(file.path)] = file.contents
 
 const bao = ['bao', 'bao-morning', 'bao-afternoon', 'bao-dinner', 'bao-night', 'bao-company', 'bao-dashboard', 'bao-unwell']
 const doctor = ['', '-clipboard', '-soup', '-unimpressed', '-celebrating'].map((pose) => 'doctor-siu-mai' + pose)
-for (const [name, width] of [...[...bao, ...doctor, 'har-kow'].map((name) => [name, 640]), ['food', 1050]]) {
+for (const [name, width] of [...[...bao, ...doctor, 'har-kow'].map((name) => [name, 640]), ['cheong-fun', 256], ['food', 1050]]) {
   files[`${name}.webp`] = await sharp(`public/${name}.png`)
     .resize(width)
     .webp({ quality: 93, alphaQuality: 100, effort: 5 })

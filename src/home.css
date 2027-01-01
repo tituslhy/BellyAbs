@@ -297,7 +297,8 @@ dialog.warm :focus-visible {
   overflow-wrap: anywhere;
 }
 
-.hub-week {
+.hub-week,
+.hub-workouts {
   margin-top: 18px;
   background: #fffefb;
   border-radius: 26px;
@@ -434,6 +435,93 @@ dialog.warm :focus-visible {
   font-size: 12px;
   color: var(--muted);
   margin-top: 8px;
+}
+
+/* Coach wears Dad Band’s teal. The whole door goes there, leaving the list read-only. */
+.hub .training {
+  --tone: #06656b;
+  --tint: #def3f4;
+}
+.hub-door.training {
+  grid-template-columns: 22% 1fr;
+  padding-left: 8px;
+  gap: 8px;
+  text-decoration: none;
+  color: var(--ink);
+}
+.hub-door.training img {
+  width: 100%;
+  filter: drop-shadow(0 3px 2px #76451d20);
+}
+.training .hub-door-title {
+  font-size: clamp(17px, 4.6vw, 20px);
+}
+.hub-open {
+  display: inline-flex;
+  align-items: center;
+  font: 900 12px Nunito, sans-serif;
+  color: var(--tone);
+}
+.hub-last {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 800;
+}
+.hub-last strong {
+  font: 600 21px var(--display);
+  color: var(--tone);
+}
+.hub-dot.training:has(b)::after {
+  display: none;
+}
+.hub-dot.training b {
+  display: grid;
+  place-items: center;
+  color: white;
+  font: 600 15px var(--display);
+  background: var(--tone);
+  border-radius: 50%;
+  width: 23px;
+  height: 23px;
+}
+.hub-workouts h2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0 2px 8px;
+}
+.hub-workouts small {
+  font: 800 13px Nunito, sans-serif;
+  color: var(--muted);
+}
+.hub-workouts ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.hub-workouts li {
+  display: grid;
+  grid-template-columns: 19% 23% 23% 35%;
+  align-items: baseline;
+  border-top: 1px solid #efdcca;
+  padding: 11px 2px;
+  font-size: clamp(12px, 3.55vw, 15px);
+  font-weight: 800;
+}
+.hub-workouts li:last-child {
+  padding-bottom: 2px;
+}
+.hub-workouts strong {
+  color: var(--tone);
+  font-weight: 900;
+}
+.hub-workouts time,
+.hub-workouts li span:last-child {
+  color: var(--muted);
+}
+.hub-workouts li span {
+  text-align: right;
 }
 
 /* The bottom bar, at every width. */
@@ -582,10 +670,23 @@ dialog.warm::backdrop {
   .hub-door-title {
     font-size: 18px;
   }
+  .hub-door.training {
+    grid-template-columns: 18% 1fr;
+  }
+  .training .hub-door-title {
+    font-size: 16px;
+  }
+  .hub-totals {
+    padding-inline: 12px;
+  }
+  .hub-totals table {
+    font-size: 12px;
+  }
   .hub-metric {
     font-size: 22px;
   }
-  .hub-week {
+  .hub-week,
+  .hub-workouts {
     padding-inline: 10px;
   }
   .hub-bar {
