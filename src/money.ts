@@ -120,7 +120,7 @@ export type Spend = {
 export type Books = { entries: Entry[]; feelings?: Feeling[]; money?: Money }
 
 /** Where a row came from, for its tag. Rows added by hand have none. */
-export function origin({ source, id }: Spend): 'diary' | 'claude' | 'bill' | null {
+export function origin({ source, id }: Pick<Spend, 'source' | 'id'>): 'diary' | 'claude' | 'bill' | null {
   if (source !== 'expense') return 'diary'
   if (id.startsWith('bill-')) return 'bill'
   return id.startsWith('claude-') ? 'claude' : null

@@ -65,7 +65,7 @@ export function coachSays(diary: Diary, today: string, training: TrainingState) 
   return coachLine(diary, today, training.days) || 'I’m here when you’re ready.'
 }
 
-// Only the open Home screen and its week sheet share this read. Never put it in a Diary.
+// Only the open Home screen, its week sheet and the Journal share this read. Never put it in a Diary.
 export function useTraining(active: boolean, today: string, copy: boolean): TrainingState {
   const [state, setState] = useState<TrainingState>('loading')
   useEffect(() => {
