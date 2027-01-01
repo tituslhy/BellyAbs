@@ -345,8 +345,10 @@ export function MonthPage({ diary, month, today, notices, nav, back, openMonth }
                     <li className="kow-category" key={id}>
                       <div>
                         <Tile category={id} />
-                        <strong>{categories[id]}</strong>
-                        {(id === 'food' || id === 'medical') && <Tag from="diary" />}
+                        <span className="kow-name">
+                          <strong>{categories[id]}</strong>
+                          {(id === 'food' || id === 'medical') && <Tag from="diary" />}
+                        </span>
                         <span className="kow-figure">{dollars(cents)}</span>
                       </div>
                       <div>

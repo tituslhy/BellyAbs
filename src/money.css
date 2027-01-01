@@ -332,8 +332,18 @@ body:has(.kow) {
   gap: 10px;
   flex-wrap: wrap;
 }
-.kow-category .kow-figure {
-  margin-left: auto;
+/* The amount stays beside the name. On a narrow screen the tag drops under the name instead. */
+.kow-category .kow-name {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  min-width: 0;
+}
+.kow-category .kow-tag {
+  padding: 2px 7px;
+  font-size: 11px;
 }
 .kow-bar {
   flex: 1;
