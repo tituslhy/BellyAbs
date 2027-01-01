@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { X } from 'lucide-react'
-import { cameBefore, clinicYear, doctorMessage, levels, weekdayCounts, worstLevel, type ClinicDay } from './clinic'
+import { cameBefore, clinicYear, doctorMessage, doctorPicture, levels, weekdayCounts, worstLevel, type ClinicDay } from './clinic'
 import { feelingTypes, type Diary, type Entry, type Feeling } from './diary'
 import { ongoing, typeNames } from './feelings'
 import { Ongoing, TypeMark } from './FeelingList'
@@ -210,7 +210,7 @@ export function Clinic({ diary, children, ...props }: ClinicProps & { children: 
         {children}
         <div className="doctor">
           <div className="portrait">
-            <img src="/doctor-siu-mai.webp" alt="Doctor Siu Mai" />
+            <img src={doctorPicture} alt="Doctor Siu Mai" />
             {level && <span className={'glow ' + level} />}
           </div>
           {line && <div className="bubble">{line}</div>}

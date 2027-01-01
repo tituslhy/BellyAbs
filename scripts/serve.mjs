@@ -30,6 +30,7 @@ const types = {
   '/bao-company.webp': 'image/webp',
   '/bao-dashboard.webp': 'image/webp',
   '/doctor-siu-mai.webp': 'image/webp',
+  '/har-kow.webp': 'image/webp',
   '/food.webp': 'image/webp',
 }
 

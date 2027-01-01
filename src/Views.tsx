@@ -72,10 +72,11 @@ export function weekDays(day: string) {
   return Array.from({ length: 7 }, (_, i) => shiftDate(day, i - ((weekday + 6) % 7)))
 }
 
-export function Trends({ visit, ...props }: Omit<React.ComponentProps<typeof Clinic>, 'children'> & {
+export function Trends({ visit, clinicFirst = false, ...props }: Omit<React.ComponentProps<typeof Clinic>, 'children'> & {
   visit: (day: string) => void
+  clinicFirst?: boolean // open on the Clinic side
 }) {
-  const [clinic, setClinic] = useState(false)
+  const [clinic, setClinic] = useState(clinicFirst)
   const title = (
     <div className="trends-title">
       <h1>Trends</h1>

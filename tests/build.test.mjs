@@ -66,7 +66,7 @@ test('the build goes to the chosen folder', async () => {
   assert.equal(status, 0, stderr)
   const worker = await readFile(join(out, 'sw.js'), 'utf8')
   assert.match(worker, /bellyabs-shell-/)
-  for (const image of ['bao-unwell.webp', 'doctor-siu-mai.webp']) {
+  for (const image of ['bao-unwell.webp', 'doctor-siu-mai.webp', 'har-kow.webp']) {
     assert.ok(files.includes(image))
     assert.ok(worker.includes('/' + image))
   }

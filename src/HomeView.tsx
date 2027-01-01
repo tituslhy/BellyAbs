@@ -1,0 +1,378 @@
+// The page the app opens on: three friends, three doors and one shared week.
+import { useState, type CSSProperties, type ReactNode } from 'react'
+import { CalendarDays, ChevronRight, Expand, Hand, HeartPulse, Soup, Wallet } from 'lucide-react'
+import { version } from '../package.json'
+import { baoPicture } from './bao'
+import { doctorMessage, doctorPicture } from './clinic'
+import type { Diary } from './diary'
+import { baoNow } from './friends'
+import { bodyNow, foodToday, sickLine, week, type Body } from './home'
+import { dateLabel, displayTime, money, totalText } from './summary'
+
+const KOW = '/har-kow.webp'
+
+type Week = ReturnType<typeof week>
+type Day = Week['days'][number]
+
+/** A day with nothing logged has no number, and an unknown amount is never shown as zero. */
+function amount(day: Day, value: number | null, missing: number, text: (value: number) => string, empty = '') {
+  if (!day.logged) return empty
+  return value === null ? '?' : text(value) + (missing ? '*' : '')
+}
+const short = (value: number) => (value >= 1000 ? (value / 1000).toFixed(1) + 'k' : String(Math.round(value)))
+const dollars = (cents: number) => '$' + short(cents / 100)
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+function Friends({ diary, today, now }: { diary: Diary; today: string; now: Date }) {
+  const [speaker, setSpeaker] = useState(0)
+  const [hopping, setHopping] = useState<number>()
+  const bao = baoNow(diary, today, today, now)
+  const friends = [
+    { name: 'Bao', ...bao },
+    { name: 'Doctor Siu Mai', picture: doctorPicture, line: doctorMessage(diary, today) ?? 'I’m here if you need me.' },
+    { name: 'Har Kow, CPA', picture: KOW, line: 'I open soon. Keep your receipts. All of them.' },
+  ]
+  // The poorly picture already has the doctor in it, so it takes both places and she isn't drawn twice.
+  const together = bao.picture === '/bao-unwell.webp'
+  const tap = (i: number) => ({
+    type: 'button' as const,
+    'aria-pressed': speaker === i,
+    'aria-label': 'Hear from ' + friends[i].name,
+    onClick: () => {
+      setSpeaker(i)
+      setHopping(i)
+    },
+  })
+  const alone = (i: number, extra = '') => (
+    <button
+      key={friends[i].name}
+      {...tap(i)}
+      className={'hub-friend' + extra + (hopping === i ? ' hop' : '')}
+      onAnimationEnd={() => setHopping(undefined)}
+    >
+      <img src={friends[i].picture} alt="" />
+    </button>
+  )
+  return (
+    <section aria-label="Your dim sum friends">
+      <div
+        className="hub-speech"
+        aria-live="polite"
+        aria-atomic="true"
+        style={{ '--tip': ((speaker + 0.5) * 100) / 3 + '%' } as CSSProperties}
+      >
+        <div className="hub-byline">
+          <strong>{friends[speaker].name}</strong>
+          <span aria-hidden="true">
+            <Hand size={15} /> Tap a friend
+          </span>
+        </div>
+        <p>{friends[speaker].line}</p>
+      </div>
+      <div className="hub-cast">
+        {together ? (
+          <div
+            className={hopping === 0 || hopping === 1 ? 'hub-pair hop' : 'hub-pair'}
+            onAnimationEnd={() => setHopping(undefined)}
+          >
+            <img src={bao.picture} alt="" />
+            <button {...tap(0)} />
+            <button {...tap(1)} />
+          </div>
+        ) : (
+          [alone(0), alone(1)]
+        )}
+        {alone(2, ' kow')}
+        <Steamer />
+      </div>
+    </section>
+  )
+}
+
+function Steamer() {
+  return (
+    <svg className="hub-basket" viewBox="0 0 400 76" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="hub-bamboo">
+          <stop stopColor="#b86721" />
+          <stop offset=".11" stopColor="#e49a43" />
+          <stop offset=".35" stopColor="#f9bc69" />
+          <stop offset=".7" stopColor="#f4ae58" />
+          <stop offset=".94" stopColor="#d58836" />
+          <stop offset="1" stopColor="#aa5416" />
+        </linearGradient>
+        <linearGradient id="hub-rim" x2="0" y2="1">
+          <stop stopColor="#ffedb0" />
+          <stop offset=".3" stopColor="#ffd98b" />
+          <stop offset=".72" stopColor="#f8b452" />
+          <stop offset="1" stopColor="#dd8532" />
+        </linearGradient>
+      </defs>
+      <path d="M4 12h392l-9 54q-1 8-10 8H23q-9 0-10-8Z" fill="url(#hub-bamboo)" />
+      <path d="M10 48h380l-3 18q-1 8-10 8H23q-9 0-10-8Z" fill="#9b470f" opacity=".25" />
+      <path
+        d={Array.from({ length: 18 }, (_, i) => `M${26 + i * 20.5} 20v27`).join('')}
+        stroke="#8f430c"
+        strokeOpacity=".24"
+        strokeWidth="2.5"
+      />
+      <rect y="2" width="400" height="17" rx="8" fill="url(#hub-rim)" />
+      <rect x="4" y="44" width="392" height="9" rx="4" fill="url(#hub-rim)" />
+      <path d="M60 2v17M200 2v17M340 2v17" stroke="#a96f2b" strokeWidth="5" />
+    </svg>
+  )
+}
+
+function bodyCard(body: Body): { metric?: ReactNode; detail: string } {
+  if (body.state === 'unreadable') return { detail: 'Your feelings couldn’t be loaded' }
+  if (body.state === 'none') return { detail: 'Nothing to report' }
+  if (body.state === 'going')
+    return {
+      metric: (
+        <>
+          <small>day</small> {body.day}
+        </>
+      ),
+      detail: body.name + (body.others ? `, and ${body.others} more` : ''),
+    }
+  return {
+    metric: (
+      <>
+        {body.days} <small>{body.days === 1 ? 'day clear' : 'days clear'}</small>
+      </>
+    ),
+    detail: `Last ${body.name} ${body.when}`,
+  }
+}
+
+function Door({ tone, icon, title, metric, detail, open }: {
+  tone: 'food' | 'body' | 'money'
+  icon: ReactNode
+  title: string
+  metric?: ReactNode
+  detail: string
+  open: () => void
+}) {
+  return (
+    <button className={`hub-door ${tone}`} onClick={open}>
+      <span className="hub-tile">{icon}</span>
+      <span className="hub-door-text">
+        <span className="hub-door-top">
+          <span className="hub-door-title">{title}</span>
+          {metric && <span className="hub-metric">{metric}</span>}
+        </span>
+        <span className="hub-detail">{detail}</span>
+      </span>
+      <ChevronRight size={18} />
+    </button>
+  )
+}
+
+function Chart({ data, today }: { data: Week; today: string }) {
+  const { days, average, spent, sickDays } = data
+  const peak = (values: (number | null)[]) => Math.max(1, ...values.map((v) => v ?? 0))
+  const kcalPeak = peak(days.map((d) => d.kcal))
+  const centsPeak = peak(days.map((d) => d.cents))
+  const eaten = average === null ? '' : (Math.round(average / 10) * 10).toLocaleString('en-SG')
+  const total = spent.value === null ? '' : 'S$' + Math.round(spent.value / 100) + (spent.missing ? '*' : '')
+  const bar = (text: string, value: number | null, top: number) => (
+    <>
+      {text}
+      <i style={{ height: value === null ? 0 : Math.round((44 * value) / top) }} />
+    </>
+  )
+  const summary = [
+    'The last seven days.',
+    eaten ? `${eaten} kcal a day before today.` : 'No daily average yet.',
+    sickDays === null ? 'Your feelings couldn’t be loaded.' : plural(sickDays, 'sick day', 'sick days') + '.',
+    total ? `${total} spent on food.` : 'No food prices this week.',
+    'Open daily totals for details.',
+  ].join(' ')
+  return (
+    <div className="hub-chart" role="img" aria-label={summary}>
+      <span />
+      {days.map((d) => (
+        <span key={d.date} className={d.date === today ? 'hub-day today' : 'hub-day'}>
+          {dateLabel(d.date, { weekday: 'short' })}
+          <b>{Number(d.date.slice(8))}</b>
+        </span>
+      ))}
+      <span className="hub-key food">
+        Food
+        <small>{eaten ? eaten + ' kcal a day' : 'No average yet'}</small>
+      </span>
+      {days.map((d) => (
+        <span key={d.date} className="hub-bar food">
+          {bar(amount(d, d.kcal, d.kcalMissing, short), d.kcal, kcalPeak)}
+        </span>
+      ))}
+      <span className="hub-key body">
+        Body
+        <small>{sickDays === null ? 'Not loaded' : plural(sickDays, 'sick day', 'sick days')}</small>
+      </span>
+      {sickDays === null ? (
+        <span className="hub-unread">Couldn’t load your feelings</span>
+      ) : (
+        days.map((d) => <span key={d.date} className={d.bouts.length ? 'hub-dot hit' : 'hub-dot'} />)
+      )}
+      <span className="hub-key money">
+        Food cost
+        <small>{total ? total + ' total' : 'No prices yet'}</small>
+      </span>
+      {days.map((d) => (
+        <span key={d.date} className="hub-bar money">
+          {bar(amount(d, d.cents, d.centsMissing, dollars), d.cents, centsPeak)}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+export function Home({ diary, today, now, notices, nav, goHome, openFood, openBody, openMoney, openWeek }: {
+  diary: Diary
+  today: string
+  now: Date
+  notices: ReactNode
+  nav: ReactNode
+  goHome: () => void
+  openFood: () => void
+  openBody: () => void
+  openMoney: () => void
+  openWeek: () => void
+}) {
+  const { count, totals, lastCaffeine } = foodToday(diary.entries, today)
+  const body = bodyCard(bodyNow(diary.feelings, today))
+  const data = week(diary.entries, diary.feelings, today)
+  const partial = data.days.some((d) => d.logged && (d.kcalMissing || d.centsMissing))
+  return (
+    <div className="hub">
+      <main>
+        <header>
+          <h1>
+            <button onClick={goHome}>
+              BellyAbs
+              <small>v{version}</small>
+            </button>
+          </h1>
+          <time dateTime={today}>
+            <CalendarDays size={17} /> {dateLabel(today)}
+          </time>
+        </header>
+        {notices}
+        <Friends diary={diary} today={today} now={now} />
+        <section className="hub-doors" aria-label="Today">
+          <Door
+            tone="food"
+            icon={<Soup size={26} />}
+            title="Food"
+            metric={
+              <>
+                {count ? totalText(totals, 'kcal').replace(' kcal', '') : '0'} <small>kcal today</small>
+              </>
+            }
+            detail={
+              lastCaffeine
+                ? `Caffeine ${totalText(totals, 'caffeine')}, last at ${displayTime(lastCaffeine)}`
+                : count
+                  ? plural(count, 'entry', 'entries') + ' logged today'
+                  : 'No entries logged today'
+            }
+            open={openFood}
+          />
+          <Door tone="body" icon={<HeartPulse size={26} />} title="Body" {...body} open={openBody} />
+          <Door
+            tone="money"
+            icon={<Wallet size={26} />}
+            title="Money"
+            metric={<span className="hub-soon">Opening soon</span>}
+            detail="Will use the food spending Bao already has"
+            open={openMoney}
+          />
+        </section>
+        <section className="hub-week" aria-labelledby="hub-week-title">
+          <div className="hub-week-heading">
+            <div>
+              <h2 id="hub-week-title">Your week, all together</h2>
+              <p>{sickLine(data, today)}</p>
+            </div>
+            <button aria-label="View daily totals for the week" onClick={openWeek}>
+              <Expand size={21} />
+            </button>
+          </div>
+          <Chart data={data} today={today} />
+          {partial && <small className="hub-note">? means not known. * means some are missing.</small>}
+        </section>
+      </main>
+      {nav}
+    </div>
+  )
+}
+
+export function WeekTotals({ diary, today }: { diary: Diary; today: string }) {
+  const { days } = week(diary.entries, diary.feelings, today)
+  const label = (day: string) => dateLabel(day, { day: 'numeric', month: 'short' })
+  return (
+    <div className="hub-totals">
+      <table>
+        <caption>
+          {label(days[0].date)} – {label(today)}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Day</th>
+            <th scope="col">kcal</th>
+            <th scope="col">Body</th>
+            <th scope="col">Food cost</th>
+          </tr>
+        </thead>
+        <tbody>
+          {days.map((d) => (
+            <tr key={d.date}>
+              <th scope="row">{dateLabel(d.date, { weekday: 'short', day: 'numeric' })}</th>
+              <td>{amount(d, d.kcal, d.kcalMissing, (v) => Math.round(v).toLocaleString('en-SG'), '–')}</td>
+              <td>{!diary.feelings ? '?' : d.bouts.map((f) => f.name).join(', ') || '–'}</td>
+              <td>{amount(d, d.cents, d.centsMissing, money, '–')}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!diary.feelings && <p>Your feelings couldn’t be loaded.</p>}
+      <p>Today is still in progress. The daily average uses earlier days with known calories.</p>
+      <p>– means nothing recorded, ? means not known and * means some are missing.</p>
+    </div>
+  )
+}
+
+export function LogChoices({ now, ate, felt, spent }: { now: Date; ate: () => void; felt: () => void; spent: () => void }) {
+  const choices = [
+    ['food', baoPicture(now), 'I ate something', ate],
+    ['body', doctorPicture, 'I feel something', felt],
+    ['money', KOW, 'I spent something', spent],
+  ] as const
+  return (
+    <div className="hub-choices">
+      {choices.map(([tone, picture, label, choose]) => (
+        <button key={tone} className={tone} onClick={choose}>
+          <img src={picture} alt="" />
+          {label}
+          <ChevronRight size={18} />
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function MoneySoon() {
+  return (
+    <div className="hub-soon-page">
+      <img src={KOW} alt="" />
+      <h3>Opening soon</h3>
+      <p>Har Kow, CPA isn’t open yet. What he could do on day one:</p>
+      <ul>
+        <li>Show this month’s spending</li>
+        <li>Pull food spending from Bao, so lunch is never counted twice</li>
+        <li>Log everything else from the + button</li>
+      </ul>
+    </div>
+  )
+}
