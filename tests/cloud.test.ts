@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { steadyFetch, createCloud, OfflineError, SignInNeeded, type Cloud } from '../src/cloud'
+import { steadyFetch, createCloud, BillGone, OfflineError, SignInNeeded, type Cloud } from '../src/cloud'
 import { blankEntry, type Entry, type Feeling } from '../src/diary'
 import { FakeSupabase, memoryStorage } from './fake-supabase'
 
@@ -16,7 +16,7 @@ const cough = (id: string, more: Partial<Feeling> = {}): Feeling => ({
   id, name: 'Cough', type: 'cold', level: 'mild', date: '2028-07-10', time: null, last_day: '2028-07-12',
   over: false, medicine: '', doctor: null, mc_days: null, note: '', ...more,
 })
-const nothing = { entries: [], favourites: [], preferences: blank, lines: {}, feelings: [], doctorLines: {} }
+const nothing = { entries: [], favourites: [], preferences: blank, lines: {}, feelings: [], doctorLines: {}, money: { expenses: [], bills: [], cards: [] } }
 let server: FakeSupabase
 let cloud: Cloud
 let storage: ReturnType<typeof memoryStorage>
@@ -266,4 +266,58 @@ test('adding missing feelings keeps the ones online, and comes after the meals',
   server.intercept = (_, path) => (path.includes('/feelings') ? new TypeError('Failed to fetch') : undefined)
   await assert.rejects(cloud.addMissing({ ...file, entries: [meal('2')] }, 'person-a'), OfflineError)
   assert.equal(mine().entries.length, 2)
+})
+
+const rent = { id: 'rent', name: 'Rent', category: 'home' as const, cents: 90_000, day: 1, from: '2020-01' }
+
+test('money comes with the diary, and a database without it says nothing rather than zero', async () => {
+  await cloud.saveCard({ id: 'blue', name: 'Blue card' }, 'person-a')
+  await cloud.saveExpense({ id: 'bus', name: 'Bus', category: 'transport', date: '2020-01-02', cents: 200, note: '', method: 'card:blue' }, 'person-a')
+  const { money } = await cloud.read()
+  assert.deepEqual([money!.expenses.map((e) => e.id), money!.cards.map((c) => c.name)], [['bus'], ['Blue card']])
+  server.keepsMoney = false
+  const without = await cloud.read()
+  assert.equal('money' in without, false)
+  assert.deepEqual(without.entries, [])
+  const added = await cloud.addMissing({ ...nothing, entries: [meal('1')] }, 'person-a')
+  assert.deepEqual(added.skipped, [])
+})
+
+test('restoring money fills the gaps, and doesn’t bring back a deleted month of a bill', async () => {
+  await cloud.saveBill(rent, 'person-a')
+  const first = (await cloud.read()).money!
+  await cloud.removeExpense('bill-rent-2020-01', 'person-a')
+  const backup = (await cloud.read()).money!
+  assert.equal(backup.expenses.length, first.expenses.length - 1)
+  server.people.get('person-a')!.expenses = []
+  server.people.get('person-a')!.regular_bills = []
+  const added = await cloud.addMissing({ ...nothing, money: backup }, 'person-a')
+  assert.deepEqual([added.expenses, added.bills], [backup.expenses.length, 1])
+  const after = (await cloud.read()).money!
+  assert.deepEqual(after.expenses.map((e) => e.id).sort(), backup.expenses.map((e) => e.id).sort())
+})
+
+test('a change to a bill that was stopped meanwhile doesn’t bring it back', async () => {
+  await cloud.saveBill(rent, 'person-a')
+  await cloud.removeBill('rent', 'person-a')
+  await assert.rejects(cloud.saveBill({ ...rent, cents: 100_000 }, 'person-a', true), BillGone)
+  assert.equal(mine().regular_bills.length, 0)
+})
+
+test('restoring an old file doesn’t write a stopped bill’s months since then as paid', async () => {
+  await cloud.addMissing({ ...nothing, money: { expenses: [], cards: [], bills: [{ ...rent, added_through: '2020-02' }] } }, 'person-a')
+  const { money } = await cloud.read()
+  // At most this month's, if its day has come.
+  assert.ok(money!.expenses.length <= 1, String(money!.expenses.length))
+})
+
+test('changing a bill leaves the months it already added as they were', async () => {
+  await cloud.saveBill(rent, 'person-a')
+  const before = (await cloud.read()).money!
+  await cloud.saveBill({ ...rent, cents: 100_000 }, 'person-a', true)
+  const after = (await cloud.read()).money!
+  assert.equal(after.bills[0].cents, 100_000)
+  assert.equal(after.bills[0].added_through, before.bills[0].added_through)
+  assert.ok(after.bills[0].added_through)
+  assert.deepEqual(after.expenses.map((e) => e.cents), before.expenses.map(() => 90_000))
 })

@@ -103,27 +103,40 @@ test('without the right key there is no answer, and nothing is read or asked', a
 
 test('a key pasted with a line break still works', async () => {
   const { client } = await open(connector({ ...settings, BELLYABS_CONNECTOR_KEY: KEY + '\n' }))
-  assert.equal((await client.listTools()).tools.length, 14)
+  assert.equal((await client.listTools()).tools.length, 27)
 })
 
 test('the right key lists its tools', async () => {
   const { client } = await open()
   const { tools } = await client.listTools()
   assert.deepEqual(tools.map((t) => t.name).sort(), [
+    'add_card',
+    'add_regular_bill',
+    'delete_expense',
     'delete_feeling',
     'delete_meal',
+    'delete_regular_bill',
     'edit_nudge_lines',
+    'find_expenses',
     'find_feelings',
     'find_meals',
+    'get_money',
     'get_totals',
+    'list_cards',
     'list_favourites',
+    'list_regular_bills',
+    'log_expense',
     'log_feeling',
     'log_meal',
+    'remove_card',
+    'rename_card',
     'send_nudge',
     'set_bao_line',
     'set_doctor_line',
+    'update_expense',
     'update_feeling',
     'update_meal',
+    'update_regular_bill',
   ])
   assert.match(tools.find((t) => t.name === 'set_bao_line')!.description!, /160 characters/)
 })
@@ -900,7 +913,7 @@ test('a meal is saved and found even if feelings can’t be read', async () => {
   assert.deepEqual([found.meals.length, found.feeling_now], [1, null])
   const added = (await call('get_totals')).body
   assert.deepEqual([added.meals, added.feeling_now], [1, null])
-  assert.match(logged.join('\n'), /feeling_now: error PGRST205/)
+  assert.match(logged.join('\n'), /feeling_now: missing PGRST205/)
 })
 
 test('a meal doesn’t wait long for feelings that never answer', async () => {
@@ -994,4 +1007,135 @@ test('no text about a meal or a feeling reaches an address, and logs hold only a
   assert.doesNotMatch(server.requests.map((r) => decodeURIComponent(r.path)).join(), /laksa|ache|private|request-0/i)
   assert.deepEqual(logged, ['log_meal: refused 23514', 'log_feeling: refused 23514'])
   assert.doesNotMatch(refused.text, /constraint/)
+})
+
+// Har Kow's books
+
+test('money is read from the meals as they are now, and said with how it was paid', async () => {
+  const { call } = await open()
+  assert.equal((await call('add_card', { name: 'Blue card' })).failed, false)
+  const logged_ = await call('log_meal', { ...soup, paid_sgd: 8, paid_by: 'blue CARD', merchant: 'Fish stall', online: false })
+  assert.equal(logged_.body.meal.paid_by, 'Blue card')
+  const month = async () => (await call('get_money', { period: 'month' })).body
+  assert.equal((await month()).total_sgd, 8)
+  const id = logged_.body.meal.id
+  await call('update_meal', { id, paid_sgd: 9.5 })
+  assert.equal((await month()).total_sgd, 9.5)
+  await call('rename_card', { name: 'Blue card', new_name: 'Travel card' })
+  assert.equal((await call('find_meals', {})).body.meals[0].paid_by, 'Travel card')
+  await call('remove_card', { name: 'Travel card' })
+  assert.deepEqual((await call('list_cards')).body.cards, [])
+  assert.equal((await call('find_meals', {})).body.meals[0].paid_by, 'Travel card')
+  await call('delete_meal', { id })
+  assert.equal((await month()).total_sgd, 0)
+  assert.equal(person.expenses.length, 0) // food is never copied
+})
+
+test('a card that isn’t saved, or looks like a card number, saves nothing', async () => {
+  const { call } = await open()
+  assert.match((await call('log_meal', { ...soup, paid_by: 'Green card' })).text, /No card is called that/)
+  assert.equal(person.entries.length, 0)
+  assert.equal((await call('add_card', { name: '4111 1111 1111 1111' })).failed, true)
+  assert.equal(person.cards.length, 0)
+})
+
+test('an expense is saved once, can be corrected and deleted, and a likely double is asked about', async () => {
+  const { call } = await open()
+  const power = { request_id: 'request-0200', name: 'Power and water', category: 'home', paid_sgd: 120.4, paid_by: 'PayNow' }
+  const first = await call('log_expense', power)
+  assert.deepEqual([first.body.status, first.body.expense.date, first.body.expense.paid_by], ['saved', '2028-07-14', 'PayNow'])
+  assert.equal((await call('log_expense', power)).body.status, 'already_saved')
+  assert.equal((await call('log_expense', { ...power, request_id: 'request-0201' })).body.status, 'possible_duplicate')
+  assert.equal(person.expenses.length, 1)
+  assert.equal((await call('log_expense', { ...power, request_id: 'request-0202', category: 'food' })).failed, true)
+  const id = first.body.expense.id
+  assert.equal((await call('update_expense', { id, paid_sgd: 100 })).body.expense.paid_sgd, 100)
+  assert.equal((await call('find_expenses', {})).body.expenses.length, 1)
+  assert.equal((await call('delete_expense', { id })).body.deleted.paid_sgd, 100)
+  assert.equal(person.expenses.length, 0)
+})
+
+test('cash and NETS can pay for anything, and no card can take their names', async () => {
+  const { call } = await open()
+  const meal = await call('log_meal', { request_id: 'request-0250', name: 'Kopi', kind: 'drink', paid_sgd: 1.8, paid_by: 'cash' })
+  const visit = await call('log_feeling', { request_id: 'request-0251', name: 'Headache', type: 'head', paid_sgd: 30, paid_by: 'nets' })
+  const spend = await call('log_expense', { request_id: 'request-0252', name: 'Bus', category: 'transport', paid_sgd: 2, paid_by: 'NETS' })
+  const bill = await call('add_regular_bill', { request_id: 'request-0253', name: 'Gym', category: 'fun', paid_sgd: 50, day: 28, paid_by: 'Cash' })
+  assert.deepEqual(
+    [meal.body.meal.paid_by, visit.body.feeling.paid_by, spend.body.expense.paid_by, bill.body.bill.paid_by],
+    ['Cash', 'NETS', 'NETS', 'Cash'],
+  )
+  for (const name of ['Cash', ' nets ', 'Pay Now']) assert.equal((await call('add_card', { name })).failed, true, name)
+  await call('add_card', { name: 'Blue card' })
+  assert.equal((await call('rename_card', { name: 'Blue card', new_name: 'NETS' })).failed, true)
+})
+
+test('a regular bill adds itself once, and a deleted month stays deleted', async () => {
+  const { call } = await open()
+  const rent = { request_id: 'request-0300', name: 'Rent', category: 'home', paid_sgd: 900, day: 1, first_month: '2028-06' }
+  assert.equal((await call('add_regular_bill', rent)).body.added, 2)
+  assert.equal((await call('add_regular_bill', rent)).body.added, 0)
+  assert.equal(person.expenses.length, 2)
+  assert.equal((await call('log_expense', { request_id: 'request-0301', name: 'rent', category: 'home', paid_sgd: 900 })).body.status, 'possible_duplicate')
+  const july = (await call('find_expenses', { from: '2028-07-01' })).body.expenses[0]
+  await call('delete_expense', { id: july.id })
+  await call('list_regular_bills')
+  await call('get_money', { period: 'month' })
+  assert.deepEqual(person.expenses.map((e) => e.details.date), ['2028-06-01'])
+})
+
+test('without the money update, meals still work and money is unavailable, never zero', async () => {
+  server.keepsMoney = false
+  const { call } = await open()
+  const meal_ = await call('log_meal', { ...soup, paid_sgd: 8 })
+  assert.equal(meal_.body.status, 'saved')
+  assert.equal((await call('find_meals', {})).body.meals.length, 1)
+  for (const [tool, args] of [
+    ['get_money', { period: 'month' }], ['find_expenses', {}], ['list_cards', {}], ['list_regular_bills', {}],
+    ['log_expense', { request_id: 'request-0400', name: 'Bus', category: 'transport', paid_sgd: 2 }],
+  ] as const) {
+    const reply = await call(tool, args)
+    assert.equal(reply.failed, true, tool)
+    assert.match(reply.text, /unavailable/, tool)
+  }
+})
+
+test('a medical bill keeps the merchant, currency and whether it was paid online', async () => {
+  const { call } = await open()
+  const reply = await call('log_feeling', {
+    ...headache, paid_sgd: 60, paid_by: 'PayNow', merchant: 'Example Dental', currency: 'MYR', online: true,
+  })
+  assert.equal(reply.failed, false)
+  const { merchant, currency, online, cents } = person.feelings[0].details
+  assert.deepEqual([merchant, currency, online, cents], ['Example Dental', 'MYR', true, 6000])
+})
+
+test('a regular bill and the same thing logged by hand aren’t both counted without asking', async () => {
+  const { call } = await open()
+  const rent = { name: 'Rent', category: 'home', paid_sgd: 900 }
+  // Set up for later this month, then logged by hand before its day.
+  await call('add_regular_bill', { request_id: 'request-0500', ...rent, day: 25 })
+  const twice = await call('log_expense', { request_id: 'request-0501', ...rent, date: '2028-07-03' })
+  assert.deepEqual([twice.body.status, twice.body.regular_bill.name], ['possible_duplicate', 'Rent'])
+  assert.equal(person.expenses.length, 0)
+  // Logged by hand first, then set up as a bill for the same month.
+  await call('log_expense', { request_id: 'request-0502', name: 'Phone', category: 'home', paid_sgd: 30 })
+  const phone = { request_id: 'request-0503', name: 'Phone', category: 'home', paid_sgd: 30, day: 14 }
+  assert.equal((await call('add_regular_bill', phone)).body.status, 'possible_duplicate')
+  assert.equal((await call('add_regular_bill', { ...phone, first_month: '2028-08' })).body.status, 'saved')
+  assert.equal(person.expenses.length, 1)
+})
+
+test('a bill set up from months back is checked against every month it would write', async () => {
+  const { call } = await open()
+  await call('log_expense', { request_id: 'request-0700', name: 'Rent', category: 'home', paid_sgd: 900, date: '2028-06-03' })
+  const rent = { request_id: 'request-0701', name: 'Rent', category: 'home', paid_sgd: 900, day: 1, first_month: '2028-05' }
+  assert.equal((await call('add_regular_bill', rent)).body.status, 'possible_duplicate')
+  assert.equal(person.expenses.length, 1)
+})
+
+test('stopping a bill still says which months it had added', async () => {
+  const { call } = await open()
+  const added = await call('add_regular_bill', { request_id: 'request-0600', name: 'Rent', category: 'home', paid_sgd: 900, day: 1, first_month: '2028-07' })
+  assert.equal((await call('delete_regular_bill', { id: added.body.bill.id })).body.deleted.added_through, '2028-07')
 })

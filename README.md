@@ -1,6 +1,6 @@
 # BellyAbs
 
-A mobile-first diary for food and how your body feels. Log meals, caffeine and food spending with Bao, a xiao long bao who loves a good meal. The app opens on Home. Review your day on Bao’s page, search the Journal or, on the Trends side of Bao’s page, tap a bar to revisit a day.
+A mobile-first diary for food and how your body feels. Log meals, caffeine and food spending with Bao, a xiao long bao who loves a good meal, and keep the rest of the money with Har Kow, CPA. The app opens on Home. Review your day on Bao’s page, search the Journal or, on the Trends side of Bao’s page, tap a bar to revisit a day.
 
 ## Set up
 
@@ -32,13 +32,21 @@ Bao’s page and Journal show feelings alongside meals. Tap **Still there** to c
 
 Tap **Body** on Home for Dr. Siew Mai’s page, which shows the current year. Tap a month for individual days, or a type to see severity. A blank day means nothing was recorded. Open a head, tummy or skin entry to see meals and drinks around the start. These are clues only. Medical bills have their own total on her page and stay out of food spending. **Keep Bao quiet** silences Dr. Siew Mai too.
 
+## Money
+
+Tap **Money** on Home, or **+** and then **I spent something**, for Har Kow’s page. Food and medical bills are already there, read from your meals and check-ins. Add anything else with **add one by hand**, or set up a regular bill such as rent, which then adds itself each month. Tap **See the whole month** for categories and how you paid.
+
+Meals, medical bills and other spending can record PayNow, cash, NETS or a credit card. Save your cards’ nicknames under You, never their numbers.
+
+Money needs `supabase/migrations/20270101180000_add_money.sql`. Until it is applied, the rest of the app works as before and the money pages say they are unavailable. If you use the Claude connector, deploy the new `supabase/functions/diary/index.js` as well.
+
 ## Where the diary lives
 
 The diary is online, behind your login. The database gives each login its own rows. It gives signed-out visitors nothing, unless they hold the connector's key (see below).
 
 - **No internet:** BellyAbs shows the copy saved on the device, and when it was saved. You can look back but not log. Signing out clears that copy.
 - **Meals from the older, browser-only version:** they are copied online once, the first time you sign in. This has to happen in the same browser, at the same address. The originals stay in that browser.
-- **Backups:** the free Supabase plan has none. Under You, download a JSON copy now and then. It includes feelings and medical bills when available. Keep it private. Older meal-only files still work. **Restore from a file** adds whatever is missing and never replaces or deletes anything.
+- **Backups:** the free Supabase plan has none. Under You, download a JSON copy now and then. It includes feelings, medical bills, expenses, regular bills and card nicknames when available. Keep it private. Older meal-only files still work. **Restore from a file** adds whatever is missing and never replaces or deletes anything.
 - **Pausing:** the free plan pauses a project after about a week with little activity. Your meals are kept, and BellyAbs is view only until you wake the project from the Supabase dashboard.
 
 ## Put it online
@@ -74,7 +82,7 @@ The section stays hidden until the sender is set up:
 
 ## The Claude connector
 
-The connector lets the Claude app log, find, correct and delete meals, add up spending and nutrition, list favourites, leave a line for Bao, send a notification and change the lines of Bao's reminders. It can also log and look up how the body feels, such as a headache or a cold, and leave a line for Dr. Siew Mai. Dr. Siew Mai says her line on her page and on Home. Bao says his on his page and on Home, unless you keep him quiet or it's your birthday. The connector doesn't take photos yet.
+The connector lets the Claude app log, find, correct and delete meals, add up spending and nutrition, list favourites, leave a line for Bao, send a notification and change the lines of Bao's reminders. It can also log and look up how the body feels, such as a headache or a cold, and leave a line for Dr. Siew Mai. For money it can log, find, correct and delete other spending, manage regular bills and card nicknames, and sum up a month or a week. Dr. Siew Mai says her line on her page and on Home. Bao says his on his page and on Home, unless you keep him quiet or it's your birthday. The connector doesn't take photos yet.
 
 It runs as a Supabase function called `diary`. The source is in `connector/`, and `npm run build:connector` bundles it into the file that Supabase runs. Claude has signed in through it on a real Supabase project. It hasn't been tried in the Claude phone app yet.
 

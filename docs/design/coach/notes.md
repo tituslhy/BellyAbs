@@ -18,13 +18,11 @@ The response is marked `private, no-store`. The existing service worker handles 
 
 ## Setup left
 
-Do these in order, **before merging into `main`**, because Vercel publishes the app from it.
-
-1. In the **BellyAbs** Supabase project, find the owner’s UUID under Authentication → Users. Use the person’s BellyAbs login, never the helper account or the ID from Dad Band.
-2. Have the Dad Band connector key ready. **Dad Band keeps one key per person and shows it only once.** Making a new one stops the old one working, including in Claude’s Dad Band connector. So use the key Claude already has, or make a new one and update Claude and BellyAbs together. The key can also add workouts, so treat it as write-capable.
-3. In that project’s Edge Function secrets, set `DADBAND_OWNER_ID` to the UUID, `DADBAND_URL` to the address Dad Band gives under “Copy address”, and `DADBAND_KEY` to the key without the Bearer prefix. Keep the key out of browser settings, build variables, files and logs.
-4. Deploy the `dadband` function to BellyAbs with JWT verification on. Until it is deployed, the app can only say that Dad Band couldn’t answer.
-5. Check that the owner can read, that a second signed-in account and a signed-out request are refused, and that the card matches Dad Band. Then merge, and check it on a phone.
+1. In Dad Band, ship the look-only key first ([Dad Band PR 14](https://github.com/tituslhy/Home-Run/pull/14)): apply its migration, redeploy its `claude` function, merge it.
+2. In Dad Band's Backstage, switch on **Let BellyAbs see my workouts**. This is not Claude's switch, and Claude's key is not touched. The key is shown only then.
+3. In the **BellyAbs** Supabase project, add these Edge Function secrets: `DADBAND_URL` (Dad Band's "Copy address"), `DADBAND_KEY` (that key, without "Bearer") and `DADBAND_OWNER_ID` (the owner's user ID under Authentication → Users in BellyAbs, never the helper account or a Dad Band ID). Type them there, never in a chat or a file.
+4. Deploy the `dadband` function with JWT verification on, then merge the app.
+5. Check that the owner can read and a second account or a signed-out request cannot. Compare the card with Dad Band, then try offline and on a phone.
 
 ## Checks and gaps
 

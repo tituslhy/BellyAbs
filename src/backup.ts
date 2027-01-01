@@ -1,4 +1,5 @@
-import { feelingTypes, type Diary, type Entry, type Feeling } from './diary'
+import { feelingTypes, type Diary, type Entry, type Feeling, type Payment } from './diary'
+import { cardName, expenseCategories, isMethod, type Bill, type Card, type Expense, type Money } from './money'
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -17,6 +18,70 @@ function nonNegative(value: unknown): value is number {
 
 function realTime(value: unknown): value is string {
   return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
+}
+
+/** Not in every record, and unknown stays unknown. */
+function paidBy(item: Record<string, unknown>, where: string): Payment {
+  const kept: Payment = {}
+  const { method, merchant, currency, online } = item
+  const text = (value: unknown): value is string => typeof value === 'string' && value.length <= 200
+  const code = (value: unknown): value is string => text(value) && /^[A-Z]{3}$/.test(value)
+  const yesOrNo = (value: unknown): value is boolean => typeof value === 'boolean'
+  /** Null is a fine answer too. */
+  function checked<T>(value: unknown, fits: (value: unknown) => value is T, wrong: string): T | null {
+    if (value === null || fits(value)) return value
+    throw new Error(`${where} ${wrong}`)
+  }
+  if (method !== undefined) kept.method = checked(method, isMethod, 'has a payment method I don’t know.')
+  if (merchant !== undefined) kept.merchant = checked(merchant, text, 'needs text for the shop, or none.')
+  if (currency !== undefined) kept.currency = checked(currency, code, 'needs a currency such as USD, or none.')
+  if (online !== undefined) kept.online = checked(online, yesOrNo, 'must say whether it was paid online, or not say.')
+  return kept
+}
+
+const wholeCents = (value: unknown): value is number => nonNegative(value) && Number.isInteger(value) && value < 1e12
+const month = (value: unknown): value is string => typeof value === 'string' && /^20\d\d-(0[1-9]|1[0-2])$/.test(value)
+
+function category(value: unknown, where: string) {
+  const known = expenseCategories.find((id) => id === value)
+  if (!known) throw new Error(`${where} needs a category, such as home or transport.`)
+  return known
+}
+
+function readMoney(file: unknown): Money {
+  if (!isObject(file) || !Array.isArray(file.expenses) || !Array.isArray(file.bills) || !Array.isArray(file.cards))
+    throw new Error('The money records in this file are unreadable. Choose a BellyAbs download.')
+  const expenses = readList(file.expenses, 'Expense', (item, { id, name, date }, where): Expense => {
+    const { cents, note } = item
+    if (!wholeCents(cents)) throw new Error(`${where} needs a cost in whole cents.`)
+    if (typeof note !== 'string') throw new Error(`${where} needs text for the notes.`)
+    return { id, name, category: category(item.category, where), date, cents, ...paidBy(item, where), note }
+  })
+  const ids = new Set<string>()
+  const bills = file.bills.map((item, index): Bill => {
+    const where = `Regular bill ${index + 1}`
+    if (!isObject(item)) throw new Error(`${where} is unreadable.`)
+    const { id, name, cents, day, from, added_through = null } = item
+    if (typeof id !== 'string' || !id.trim() || [...id].length > 150 || ids.has(id)) throw new Error(`${where} needs its own ID.`)
+    ids.add(id)
+    if (typeof name !== 'string' || !name.trim()) throw new Error(`${where} needs a name.`)
+    if (!wholeCents(cents)) throw new Error(`${where} needs a cost in whole cents.`)
+    if (!(typeof day === 'number' && Number.isInteger(day) && day >= 1 && day <= 31))
+      throw new Error(`${where} needs a day of the month.`)
+    if (!month(from) || !(added_through === null || month(added_through)))
+      throw new Error(`${where} needs its months (YYYY-MM).`)
+    return { id, name, category: category(item.category, where), cents, day, from, ...paidBy(item, where), added_through }
+  })
+  const seen = new Set<string>()
+  const cards = file.cards.map((item): Card => {
+    const { id, name, removed } = isObject(item) ? item : {}
+    const known = typeof name === 'string' ? cardName(name) : null
+    if (typeof id !== 'string' || !/^[\w-]{1,80}$/.test(id) || seen.has(id) || known === null)
+      throw new Error('A card in this file can’t be used.')
+    seen.add(id)
+    return { id, name: known, ...(removed === true && { removed }) }
+  })
+  return { expenses, bills, cards }
 }
 
 /** Checks what every record has, and leaves the rest to `read`. */
@@ -58,7 +123,7 @@ function readFeelings(items: unknown[]): Feeling[] {
     const cents = item.cents ?? null // not in every file
     if (cents !== null && !(nonNegative(cents) && Number.isInteger(cents)))
       throw new Error(`${where} needs a bill in whole cents, or none.`)
-    return { id, name, type, level, date, time, last_day, over, medicine, doctor, mc_days, cents, note }
+    return { id, name, type, level, date, time, last_day, over, medicine, doctor, mc_days, cents, ...paidBy(item, where), note }
   })
 }
 
@@ -79,7 +144,7 @@ function readMeals(items: unknown[], label: string): Entry[] {
     if (cents !== null && !Number.isInteger(cents))
       throw new Error(`${where} needs a cost in whole cents.`)
     return {
-      id, name, kind, date, time, portion, cents,
+      id, name, kind, date, time, portion, cents, ...paidBy(item, where),
       kcal: amount(item.kcal, 'energy'),
       protein: amount(item.protein, 'protein'),
       carbs: amount(item.carbs, 'carbs'),
@@ -121,5 +186,6 @@ export function parseBackup(text: string): Diary {
     favourites: readMeals(file.favourites, 'Favourite'),
     preferences: { name, birthday, quiet },
     ...(Array.isArray(file.feelings) && { feelings: readFeelings(file.feelings) }),
+    ...('money' in file && { money: readMoney(file.money) }),
   }
 }

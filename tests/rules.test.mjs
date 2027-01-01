@@ -44,7 +44,7 @@ before(async () => {
     await db.exec(sql.replace(/^create extension .*;$/gm, ''))
   }
 })
-beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences, public.bao_lines, public.diary_helpers, public.diary_keys, public.reminders, public.push_key, public.nudge_lines, public.feelings, public.doctor_lines, net.calls'))
+beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences, public.bao_lines, public.diary_helpers, public.diary_keys, public.reminders, public.push_key, public.nudge_lines, public.feelings, public.doctor_lines, public.expenses, public.regular_bills, public.cards, net.calls'))
 
 /** Runs one statement as a signed-in person, or as a signed-out visitor when who is null, perhaps with a key. */
 const as = (who, sql, params = [], key) =>
@@ -540,4 +540,71 @@ test('doctor_lines: a key leaves them, and only the owner reads them', async () 
   await getsNothing(['select * from public.doctor_lines'])
   for (const sql of ["update public.doctor_lines set line = 'x'", 'delete from public.doctor_lines'])
     await assert.rejects(as(A, sql), /permission denied/)
+})
+
+// Har Kow's books
+const record = (table, id, details, owner, who, key) =>
+  as(who, `insert into public.${table} (user_id, id, details) values ($1, $2, $3::jsonb)`, [owner, id, JSON.stringify({ id, ...details })], key)
+const spent = { date: '2028-07-14', cents: 500 }
+const rent = (more = {}) => ({ name: 'Rent', category: 'home', cents: 100_000, day: 31, from: '2028-01', method: 'card:blue', ...more })
+const addDue = async (today, owner = A, who = A, key) => (await as(who, 'select public.add_due_bills($1, $2::date) as added', [owner, today], key)).rows[0].added
+const dates = async () => (await db.query("select day from public.expenses order by day")).rows.map((r) => r.day)
+const MONEY = { expenses: spent, regular_bills: rent(), cards: { name: 'Blue card' } }
+
+for (const [table, details] of Object.entries(MONEY)) {
+  test(`${table}: only the owner and their own helper's key can reach them`, async () => {
+    await link()
+    await register()
+    await record(table, 'mine', details, A, A)
+    await record(table, 'claude', details, A, null, KEY)
+    assert.equal((await keyed(`select id from public.${table}`)).rows.length, 2)
+    assert.equal((await keyed(`update public.${table} set details = details`)).affectedRows, 2)
+    assert.equal((await as(B, `select * from public.${table}`)).rows.length, 0)
+    assert.equal((await as(B, `update public.${table} set details = details`)).affectedRows, 0)
+    await assert.rejects(record(table, 'theirs', details, A, B), /row-level security/)
+    await assert.rejects(record(table, 'theirs', details, B, null, KEY), /row-level security/)
+    await getsNothing([`select * from public.${table}`, `update public.${table} set details = details`, `delete from public.${table}`])
+    assert.equal(await count(table), 2)
+  })
+}
+
+test('money: broken rows and card numbers are refused, and a card is never deleted', async () => {
+  for (const [table, details] of [
+    ['expenses', { ...spent, cents: -1 }], ['expenses', { ...spent, date: 'soon' }], ['expenses', { ...spent, id: 'other' }],
+    ['regular_bills', rent({ day: 32 })], ['regular_bills', rent({ from: '2028-13' })],
+    ['cards', { name: '4111 1111 1111 1111' }], ['cards', { name: 'x'.repeat(41) }], ['cards', { name: '' }], ['cards', {}],
+  ])
+    await assert.rejects(record(table, 'x', details, A, A), /check constraint/, JSON.stringify(details))
+  await record('cards', 'blue', { name: 'Blue card' }, A, A)
+  await assert.rejects(as(A, 'delete from public.cards'), /permission denied/)
+})
+
+test('a regular bill adds each month once, on its day or the month’s last', async () => {
+  await record('regular_bills', 'rent', rent(), A, A)
+  assert.equal(await addDue('2028-01-30'), 0)
+  assert.equal(await addDue('2028-03-30'), 2)
+  assert.deepEqual(await dates(), ['2028-01-31', '2028-02-29'])
+  assert.equal(await addDue('2028-03-31'), 1)
+  assert.equal(await addDue('2028-03-31'), 0)
+  const { details } = (await db.query("select details from public.expenses where id = 'bill-rent-2028-01'")).rows[0]
+  assert.deepEqual([details.name, details.cents, details.method], ['Rent', 100_000, 'card:blue'])
+})
+
+test('a deleted month stays deleted, and a new year carries on', async () => {
+  await record('regular_bills', 'rent', rent({ day: 1, from: '2028-11' }), A, A)
+  assert.equal(await addDue('2028-12-15'), 2)
+  await as(A, "delete from public.expenses where id = 'bill-rent-2028-12'")
+  assert.equal(await addDue('2029-01-01'), 1)
+  assert.deepEqual(await dates(), ['2028-11-01', '2029-01-01'])
+})
+
+test('nobody else can make someone’s bills add themselves', async () => {
+  await link()
+  await register()
+  await record('regular_bills', 'rent', rent({ from: '2028-07', day: 1 }), A, A)
+  assert.equal(await addDue('2028-07-14', A, B), 0)
+  for (const key of [undefined, '', 'wrong'])
+    assert.equal(await addDue('2028-07-14', A, null, key).catch((error) => (assert.match(String(error), /permission denied/), 0)), 0)
+  assert.equal(await count('expenses'), 0)
+  assert.equal(await addDue('2028-07-14', A, null, KEY), 1)
 })

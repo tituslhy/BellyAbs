@@ -288,14 +288,6 @@ dialog.warm :focus-visible {
 .hub-metric small {
   font: 850 13px Nunito, sans-serif;
 }
-.hub-soon {
-  display: inline-block;
-  font: 900 12.5px/1.4 Nunito, sans-serif;
-  border-radius: 22px;
-  background: #14684b;
-  color: #fff;
-  padding: 4px 11px;
-}
 .hub-detail {
   display: block;
   font-size: 13.5px;
@@ -624,9 +616,6 @@ dialog.warm::backdrop {
 }
 .hub-choices,
 .hub-totals,
-.hub-soon-page {
-  padding: 0 20px calc(24px + env(safe-area-inset-bottom));
-}
 .hub-choices button {
   font: 600 18px var(--display);
   padding-block: 8px;
@@ -635,34 +624,6 @@ dialog.warm::backdrop {
   width: 52px;
   height: 56px;
   object-fit: contain;
-}
-.hub-soon-page {
-  text-align: center;
-}
-.hub-soon-page img {
-  height: 165px;
-  max-width: 60%;
-  object-fit: contain;
-}
-.hub-soon-page h3 {
-  font-size: 26px;
-  margin-top: 8px;
-}
-.hub-soon-page p {
-  color: var(--muted);
-}
-.hub-soon-page ul {
-  list-style: none;
-  padding: 0;
-  margin: 14px 0 0;
-  display: grid;
-  gap: 10px;
-  text-align: left;
-}
-.hub-soon-page li {
-  background: #def3e5;
-  border-radius: 18px;
-  padding: 12px 16px;
 }
 .hub-totals table {
   width: 100%;

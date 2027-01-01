@@ -315,3 +315,17 @@
 .entry-form label + .ef-hint {
   margin-top: -8px;
 }
+
+.entry-form .ef-paid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+}
+.entry-form .ef-paid button {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 6px 14px;
+  border-radius: 22px;
+  overflow-wrap: anywhere;
+}

@@ -1,6 +1,6 @@
 import { Check, Trash2 } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { OfflineError } from './cloud'
+import { BillGone, OfflineError } from './cloud'
 
 /** What to tell the person when a form couldn't save or delete. */
 export function saveProblem(reason: unknown, action: 'save' | 'delete'): string {
@@ -8,6 +8,7 @@ export function saveProblem(reason: unknown, action: 'save' | 'delete'): string 
     const retry = action === 'save' ? 'It’s safe to save again.' : 'It’s safe to try deleting again.'
     return `Can’t reach your online diary. Your changes are still here. ${retry}`
   }
+  if (reason instanceof BillGone) return 'This regular bill has already been stopped, so nothing was saved.'
   return `Couldn’t ${action} this entry online. Your changes are still here. Please try again.`
 }
 
