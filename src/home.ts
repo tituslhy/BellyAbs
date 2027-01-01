@@ -53,7 +53,9 @@ export function week(entries: Entry[], feelings: Feeling[] | undefined, today: s
       date,
       logged: items.length,
       kcal: totals.kcal.value,
+      kcalMissing: totals.kcal.missing, // a partly known day must not look complete
       cents: totals.cents.value,
+      centsMissing: totals.cents.missing,
       bouts: known.filter((f) => f.date <= date && date <= f.last_day),
     }
   })
@@ -64,13 +66,15 @@ export function week(entries: Entry[], feelings: Feeling[] | undefined, today: s
     average: eaten.length ? eaten.reduce((a, b) => a + b, 0) / eaten.length : null,
     spent: summarise(entries.filter((e) => e.date >= days[0].date && e.date <= today)).cents,
     sickDays: feelings ? days.filter((d) => d.bouts.length).length : null,
+    going: ongoing(feelings, today).find((f) => f.date <= today),
   }
 }
 
 /** The line under the week's heading. */
-export function sickLine({ days, sickDays }: ReturnType<typeof week>, today: string) {
+export function sickLine({ days, sickDays, going }: ReturnType<typeof week>, today: string) {
   if (sickDays === null) return 'Your feelings couldn’t be loaded.'
-  if (!sickDays) return 'No sick days this week.'
+  // Something can still count as going on with no day marked this week. Don't call that a well week.
+  if (!sickDays) return going ? `No news on the ${midSentence(going.name)} this week.` : 'No sick days this week.'
   const sick = days.filter((d) => d.bouts.length)
   const names = new Set(sick.flatMap((d) => d.bouts.map((f) => f.id)))
   if (sickDays === 1 && names.size === 1) {

@@ -28,9 +28,10 @@ test('today’s food counts portions and finds the last caffeine', () => {
 test('days clear count from the last day of the latest bout, and check-ups are not bouts', () => {
   const clear = { state: 'clear', days: 2, name: 'headache', when: 'on Wednesday' }
   const checkup: Feeling = { ...headache, id: 'c', type: 'checkup', date: '2026-12-31', last_day: '2026-12-31' }
-  // It began after the headache but ended before it, so the headache is still the last one.
-  const earlier: Feeling = { ...headache, id: 'e', name: 'Cough', date: '2026-12-29', last_day: '2026-12-29' }
-  assert.deepEqual(bodyNow([earlier, headache, checkup], today), clear)
+  assert.deepEqual(bodyNow([headache, checkup], today), clear)
+  // The cough began before the headache but ended after it, so the cough is the last one.
+  const longer: Feeling = { ...headache, id: 'l', name: 'Cough', date: '2026-12-27', last_day: '2026-12-31' }
+  assert.deepEqual(bodyNow([headache, longer], today), { state: 'clear', days: 1, name: 'cough', when: 'on Thursday' })
   assert.deepEqual(bodyNow([checkup], today), { state: 'none' })
   assert.deepEqual(bodyNow([], today), { state: 'none' })
   assert.deepEqual(bodyNow(undefined, today), { state: 'unreadable' })
@@ -53,6 +54,7 @@ test('an empty day, an unknown day and a known zero stay apart', () => {
   )
   assert.deepEqual([days[0].date, days[6].date], ['2026-12-26', today])
   assert.deepEqual(days.slice(4).map((d) => [d.logged, d.kcal, d.cents]), [[1, null, null], [1, 0, 0], [0, null, null]])
+  assert.deepEqual(days.slice(4).map((d) => [d.kcalMissing, d.centsMissing]), [[1, 1], [0, 0], [0, 0]])
   assert.deepEqual(spent, { value: 0, missing: 1 })
 })
 
@@ -79,4 +81,6 @@ test('sick days are counted once each, and the line sums up the week', () => {
   assert.equal(line([headache, cold]), '3 sick days this week.')
   assert.equal(line([headache, { ...headache, id: 'two' }]), '1 sick day this week.')
   assert.equal(week([], undefined, today).sickDays, null)
+  const quietCold: Feeling = { ...cold, date: '2026-12-20', last_day: '2026-12-24', over: false }
+  assert.equal(line([quietCold]), 'No news on the cold this week.')
 })
