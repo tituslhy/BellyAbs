@@ -1,4 +1,4 @@
-# Home page (v0.1.9)
+# Home page (v0.2.0)
 
 The approved design is `hub.html` beside this file: warm bamboo and cream, three dim sum friends in a steamer, three doors and one shared week. Follow its layout, colours, type and spacing. Its numbers are made up; the app shows real ones. `kow.svg` is a stand-in for Har Kow until a drawn picture is approved.
 
@@ -34,4 +34,4 @@ The approved design is `hub.html` beside this file: warm bamboo and cream, three
 - Keep the calculations in a small pure module with unit tests, and update the smoke test for the new start page.
 - Reduced motion switches off the hops. Buttons have real names for screen readers.
 - Feelings never go in notifications.
-- Update `docs/PRODUCT.md` briefly, and raise the version to 0.1.9.
+- Update `docs/PRODUCT.md` briefly, and raise the version to 0.2.0.
