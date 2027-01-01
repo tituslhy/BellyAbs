@@ -3,8 +3,12 @@ import { createHash, randomUUID } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { steadyFetch } from '../src/cloud'
 
-type Row = { id: string; details: Record<string, unknown>; updated_at?: string }
-type Person = { entries: Row[]; feelings: Row[]; favourites: Row[]; preferences: Row[]; bao_lines: Row[]; doctor_lines: Row[] } // a line's ID is its day
+type Row = { id: string; details: Record<string, unknown>; updated_at?: string; added_through?: string | null }
+type Person = {
+  entries: Row[]; feelings: Row[]; favourites: Row[]; preferences: Row[]; bao_lines: Row[]; doctor_lines: Row[] // a line's ID is its day
+  expenses: Row[]; regular_bills: Row[]; cards: Row[]
+}
+const MONEY = ['expenses', 'regular_bills', 'cards']
 type Table = keyof Person
 
 const byId = (a: Row, b: Row) => (a.id < b.id ? -1 : 1)
@@ -23,6 +27,8 @@ export class FakeSupabase {
   nudgeLines: { id: string; user_id: string; meal: string; line: string }[] = []
   requests: { method: string; path: string; body: unknown }[] = []
   mode: 'online' | 'offline' | 'hanging' = 'online'
+  /** False is a database that hasn't had the money update. */
+  keepsMoney = true
   /** Answer a request yourself, or return undefined to let it through. */
   intercept: (
     method: string, path: string, count: number,
@@ -37,7 +43,7 @@ export class FakeSupabase {
 
   addPerson(id: string, email: string, password: string) {
     this.passwords.set(email, { id, password })
-    this.people.set(id, { entries: [], feelings: [], favourites: [], preferences: [], bao_lines: [], doctor_lines: [] })
+    this.people.set(id, { entries: [], feelings: [], favourites: [], preferences: [], bao_lines: [], doctor_lines: [], expenses: [], regular_bills: [], cards: [] })
     return this.people.get(id)!
   }
 
@@ -127,9 +133,17 @@ export class FakeSupabase {
           this.nudgeLines.push({ id: randomUUID(), ...row })
       return json(null, 201)
     }
+    if (name === 'rpc/add_due_bills') {
+      if (!this.keepsMoney) return json({ code: 'PGRST202', message: 'Could not find the function' }, 404)
+      // Someone else's bills are out of reach, so there are none to add.
+      const person = body.for_user === caller || body.for_user === linked ? this.people.get(body.for_user) : undefined
+      return json(person ? addDueBills(person, body.today ?? singaporeDay()) : 0)
+    }
+    if (!this.keepsMoney && MONEY.includes(name)) return json({ code: 'PGRST205', message: 'Could not find the table' }, 404)
     // As the row rules have it: your own rows, and what a helper may do with its owner's.
     const helps =
-      name === 'entries' || name === 'feelings' || request.method === 'GET' || (/_lines$/.test(name) && request.method !== 'DELETE')
+      name === 'entries' || name === 'feelings' || request.method === 'GET' || (/_lines$/.test(name) && request.method !== 'DELETE') ||
+      (MONEY.includes(name) && (name !== 'cards' || request.method !== 'DELETE'))
     const reach = [...(caller ? [caller] : []), ...(linked && helps ? [linked] : [])]
     const owner = [body].flat()[0]?.user_id ?? self
     if ([body].flat().some((r) => (r?.user_id ?? self) !== owner) || !reach.includes(owner))
@@ -140,7 +154,8 @@ export class FakeSupabase {
     const refused = () => json({ code: '23514', message: 'violates check constraint' }, 400)
     const put = (table: Table, row: Row) => {
       if (table === 'entries' || table === 'feelings') row.updated_at = this.nextEntryTimestamp()
-      person[table] = [...person[table].filter((r) => r.id !== row.id), row]
+      const before = person[table].find((r) => r.id === row.id) // an upsert leaves columns it doesn't name
+      person[table] = [...person[table].filter((r) => r.id !== row.id), table === 'regular_bills' ? { ...before, ...row } : row]
     }
     if (name === 'rpc/save_meal') {
       const { meal, favourite_id } = body
@@ -187,13 +202,41 @@ export class FakeSupabase {
       put(table, { id: body.day, details: { line: body.line } })
       return json([{ day: body.day, line: body.line }], 201)
     }
-    const rows: Row[] = [body].flat().map((r: Row) => ({ id: r.id ?? 'profile', details: r.details }))
+    const rows: Row[] = [body].flat().map((r: Row) => ({
+      id: r.id ?? 'profile',
+      details: r.details,
+      ...(r.added_through !== undefined && { added_through: r.added_through }),
+    }))
     if (rows.some(this.refuses)) return refused()
     const ignore = request.headers.get('Prefer')?.includes('ignore-duplicates')
     const written = rows.filter((row) => !ignore || !person[table].some((r) => r.id === row.id))
     for (const row of written) put(table, row)
     return json(written, 201)
   }
+}
+
+const singaporeDay = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore' }).format(new Date())
+
+/** What the database function does. tests/rules.test.mjs checks the real one. */
+function addDueBills(person: Person, today: string): number {
+  let added = 0
+  for (const bill of person.regular_bills) {
+    const { id, name, category, cents, method, merchant, currency, online, from, day } = bill.details as any
+    const next = (month: string) => new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 1)).toISOString().slice(0, 7)
+    let month: string = bill.added_through && next(bill.added_through) > from ? next(bill.added_through) : from
+    for (; month <= today.slice(0, 7); month = next(month)) {
+      const last = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5), 0)).getUTCDate()
+      const due = `${month}-${String(Math.min(day, last)).padStart(2, '0')}`
+      if (due > today) break
+      const expense = `bill-${id}-${month}`
+      if (!person.expenses.some((e) => e.id === expense)) {
+        person.expenses.push({ id: expense, details: { id: expense, name, category, date: due, cents, method, merchant, currency, online, note: '' } })
+        added++
+      }
+      bill.added_through = month
+    }
+  }
+  return added
 }
 
 export function memoryStorage() {

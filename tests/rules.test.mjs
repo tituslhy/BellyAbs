@@ -44,7 +44,7 @@ before(async () => {
     await db.exec(sql.replace(/^create extension .*;$/gm, ''))
   }
 })
-beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences, public.bao_lines, public.diary_helpers, public.diary_keys, public.reminders, public.push_key, public.nudge_lines, public.feelings, public.doctor_lines, net.calls'))
+beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences, public.bao_lines, public.diary_helpers, public.diary_keys, public.reminders, public.push_key, public.nudge_lines, public.feelings, public.doctor_lines, public.expenses, public.regular_bills, public.cards, net.calls'))
 
 /** Runs one statement as a signed-in person, or as a signed-out visitor when who is null, perhaps with a key. */
 const as = (who, sql, params = [], key) =>

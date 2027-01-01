@@ -16,7 +16,7 @@ const cough = (id: string, more: Partial<Feeling> = {}): Feeling => ({
   id, name: 'Cough', type: 'cold', level: 'mild', date: '2028-07-10', time: null, last_day: '2028-07-12',
   over: false, medicine: '', doctor: null, mc_days: null, note: '', ...more,
 })
-const nothing = { entries: [], favourites: [], preferences: blank, lines: {}, feelings: [], doctorLines: {} }
+const nothing = { entries: [], favourites: [], preferences: blank, lines: {}, feelings: [], doctorLines: {}, money: { expenses: [], bills: [], cards: [] } }
 let server: FakeSupabase
 let cloud: Cloud
 let storage: ReturnType<typeof memoryStorage>
