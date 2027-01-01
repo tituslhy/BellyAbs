@@ -33,6 +33,16 @@ test('visits stand alone and bills follow the visit or else the start, including
   assert.deepEqual(clinicYear([head], today).bills, { cents: 0, count: 0 })
 })
 
+test('a check-up counts on its own day, whatever doctor’s date came with it', () => {
+  const moved: Feeling = { ...head, type: 'checkup', doctor: '2027-12-20', cents: 6000 }
+  const { bills, months, records } = clinicYear([moved], today)
+  assert.deepEqual(bills, { cents: 6000, count: 1 })
+  assert.deepEqual(months[0][2].visits, [moved])
+  assert.deepEqual(records, [moved])
+  const before = clinicYear([moved], '2027-12-31')
+  assert.deepEqual([before.bills.count, before.records.length], [0, 0])
+})
+
 test('weekday counts need ten starts of one type in the year and at least half on one weekday', () => {
   const starts = Array.from({ length: 10 }, (_, i) => ({ ...head, date: shiftDate(today, i * 7 + (i < 5 ? 0 : i % 2 + 1)) }))
   const counts = (list: Feeling[]) => weekdayCounts(list, '2028')
@@ -59,8 +69,9 @@ test('Doctor Siu Mai respects missing data, quiet and a daily line before her de
   assert.equal(says(), undefined)
   assert.equal(says([], 'Hello', true), undefined)
   assert.equal(says([head], 'Hello'), 'Hello')
-  assert.match(says([])!, /Nobody/)
-  assert.match(says([{ ...head, type: 'checkup', over: true }])!, /Nobody/)
+  assert.match(says([])!, /good kind of boring/)
+  assert.match(says([{ ...head, type: 'checkup', over: true }])!, /good kind of boring/)
+  assert.match(doctorMessage({ entries: [], favourites: [], preferences: { name: '', birthday: '', quiet: false }, feelings: [] }, '2028-01-15')!, /Nobody/)
   assert.match(says([{ ...crossing, over: true }])!, /Discharged/)
   assert.match(says([head])!, /steamed/)
   const awful = { ...head, level: 'awful' as const }

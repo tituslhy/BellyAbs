@@ -94,8 +94,9 @@ function Month({ days, today, filter }: { days: ClinicDay[]; today: string; filt
   )
 }
 
-function ClinicEntry({ feeling: f, meals, edit }: {
+function ClinicEntry({ feeling: f, year, meals, edit }: {
   feeling: Feeling
+  year: string
   meals: Entry[]
   edit: ClinicProps['edit']
 }) {
@@ -106,12 +107,12 @@ function ClinicEntry({ feeling: f, meals, edit }: {
     <details onToggle={e => setOpen(e.currentTarget.open)}>
       <summary>
         <TypeMark type={f.type} />
-        <span><strong>{f.name}</strong> · {dateLabel(f.date)}{f.level && ' · ' + f.level}</span>
+        <span><strong>{f.name}</strong> · {dateLabel(f.date)}{!f.date.startsWith(year) && ' ' + f.date.slice(0, 4)}{f.level && ' · ' + f.level}</span>
       </summary>
       <div className="clinic-note">
         <p><strong>{typeNames[f.type]}</strong> · {fullDate(f.date)}{f.time && ' · ' + displayTime(f.time)}
           {f.date !== f.last_day && ' to ' + fullDate(f.last_day)}</p>
-        {f.doctor && <p>Doctor’s visit · {fullDate(f.doctor)}</p>}
+        {f.doctor && f.type !== 'checkup' && <p>Doctor’s visit · {fullDate(f.doctor)}</p>}
         {f.mc_days != null && <p>Medical leave · {f.mc_days} {f.mc_days === 1 ? 'day' : 'days'}</p>}
         {f.cents != null && <p>Medical bill · {money(f.cents)}</p>}
         {f.medicine && <p>Medicine · {f.medicine}</p>}
@@ -187,7 +188,7 @@ function Year({ feelings, meals, today, edit }: {
       <section className="panel">
         <h2 aria-live="polite">{filter ? typeNames[filter] + ' entries' : 'Entries'}</h2>
         {!visible.length && <p>{filter ? 'No entries of this type yet.' : 'No entries this year yet.'}</p>}
-        {(all ? visible : visible.slice(0, 5)).map(f => <ClinicEntry key={f.id} feeling={f} meals={meals} edit={edit} />)}
+        {(all ? visible : visible.slice(0, 5)).map(f => <ClinicEntry key={f.id} feeling={f} year={year} meals={meals} edit={edit} />)}
         {visible.length > 5 && (
           <button className="show-all more" aria-expanded={all} onClick={() => setAll(!all)}>
             {all ? 'Show fewer' : 'Show all ' + entryCount(visible.length)}

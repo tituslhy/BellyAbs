@@ -664,6 +664,18 @@ try {
   await visible('Added 0 meals, 0 favourites and 1 feeling.')
   await button('Today').click()
   await visible('S$32.80')
+
+  // A check-up's own day is the day of the visit, so moving it leaves no old doctor's date behind.
+  const dentist = { ...blankFeeling('2026-12-20'), id: 'dentist', type: 'checkup', name: 'Dentist', over: true, doctor: '2026-12-20' }
+  rin.feelings.push({ id: dentist.id, details: dentist })
+  await focus()
+  await button('Journal').click()
+  await page.locator('.meals').getByText('Dentist').click()
+  await input('Day of the visit').fill('2026-12-21')
+  await button('Save entry').click()
+  await page.locator('dialog').waitFor({ state: 'detached' })
+  const { date, last_day, doctor } = rin.feelings.find(row => row.id === dentist.id).details
+  assert.deepEqual({ date, last_day, doctor }, { date: '2026-12-21', last_day: '2026-12-21', doctor: null })
   rin.doctor_lines.push({ id: today, details: { line: longest } })
   await focus()
   await button('Trends').click()

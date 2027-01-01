@@ -25,7 +25,7 @@ test('Clinic distinguishes unreadable feelings from an empty year', () => {
   assert.match(missing, /couldn’t be loaded/)
   assert.doesNotMatch(missing, /Nobody|Nothing marked|No entries|clinic-months/)
   const empty = render({ feelings: [] })
-  assert.match(empty, /Nobody’s complaining/)
+  assert.match(empty, /Nothing much to see yet/)
   assert.match(empty, /Nothing marked as ongoing/)
   assert.doesNotMatch(empty, /Medical bills|glow/)
 })
@@ -43,6 +43,12 @@ test('Clinic shows one bout across two confirmed days, a visit and a separate bi
   assert.equal(january.match(/mark checkup/g)?.length, 1)
   assert.equal(page.match(/<button[^>]*disabled/g)?.length, 2)
   assert.doesNotMatch(page, /S\$2.80/)
+})
+
+test('an entry that began in another year says which year', () => {
+  const page = render({ feelings: [headache, { ...headache, id: 'new', name: 'Sore back', date: today, last_day: today }] })
+  assert.match(page, /Headache<\/strong> · Fri 31 Dec 2027 · meh/)
+  assert.match(page, /Sore back<\/strong> · Mon 3 Jan · meh/)
 })
 
 test('Doctor Siu Mai’s daily line stays plain text and quiet hides the bubble', () => {

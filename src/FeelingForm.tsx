@@ -65,6 +65,7 @@ export function FeelingForm({ initial, editing, today, viewOnly, onSignIn, onSav
         level: visit ? null : draft.level,
         last_day: visit || last < draft.date ? draft.date : last,
         over: visit || answer === 'gone',
+        doctor: visit ? null : draft.doctor, // a check-up's own day says it
         mc_days: draft.mc_days === '' ? null : Number(draft.mc_days),
         cents: draft.cents === '' ? null : Math.round(Number(draft.cents) * 100),
       })

@@ -18,6 +18,7 @@ export function doctorMessage(diary: Diary, today: string) {
   const yesterday = shiftDate(today, -1)
   if (diary.feelings.some(f => f.type !== 'checkup' && f.over && (f.last_day === today || f.last_day === yesterday)))
     return 'Discharged. Don’t come back too soon.'
+  if (today.slice(5) <= '01-14') return 'Nothing much to see yet. That’s the good kind of boring.'
   return 'Nobody’s complaining. Go away and enjoy it.'
 }
 
@@ -34,7 +35,7 @@ export function clinicYear(feelings: Feeling[], today: string) {
   const records: Feeling[] = []
   const bills = { cents: 0, count: 0 }
   for (const f of feelings) {
-    const visit = f.doctor ?? (f.type === 'checkup' ? f.date : null)
+    const visit = f.type === 'checkup' ? f.date : f.doctor
     const inYear = visit && visit >= first && visit <= today
     if (inYear) days.get(visit)!.visits.push(f)
     if (f.cents != null && (visit ? inYear : f.date >= first && f.date <= today)) {
