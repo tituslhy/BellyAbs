@@ -44,7 +44,7 @@ before(async () => {
     await db.exec(sql.replace(/^create extension .*;$/gm, ''))
   }
 })
-beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences, public.bao_lines, public.diary_helpers, public.diary_keys, public.reminders, public.push_key, public.nudge_lines, public.feelings, public.doctor_lines, public.expenses, public.regular_bills, public.cards, net.calls'))
+beforeEach(() => db.exec('truncate public.entries, public.favourites, public.preferences, public.bao_lines, public.diary_helpers, public.diary_keys, public.reminders, public.push_key, public.nudge_lines, public.feelings, public.doctor_lines, public.expenses, public.regular_bills, public.cards, public.card_rates, net.calls'))
 
 /** Runs one statement as a signed-in person, or as a signed-out visitor when who is null, perhaps with a key. */
 const as = (who, sql, params = [], key) =>
@@ -549,7 +549,7 @@ const spent = { date: '2028-07-14', cents: 500 }
 const rent = (more = {}) => ({ name: 'Rent', category: 'home', cents: 100_000, day: 31, from: '2028-01', method: 'card:blue', ...more })
 const addDue = async (today, owner = A, who = A, key) => (await as(who, 'select public.add_due_bills($1, $2::date) as added', [owner, today], key)).rows[0].added
 const dates = async () => (await db.query("select day from public.expenses order by day")).rows.map((r) => r.day)
-const MONEY = { expenses: spent, regular_bills: rent(), cards: { name: 'Blue card' } }
+const MONEY = { expenses: spent, regular_bills: rent(), cards: { name: 'Blue card' }, card_rates: { versions: [] } }
 
 for (const [table, details] of Object.entries(MONEY)) {
   test(`${table}: only the owner and their own helper's key can reach them`, async () => {
@@ -577,6 +577,17 @@ test('money: broken rows and card numbers are refused, and a card is never delet
     await assert.rejects(record(table, 'x', details, A, A), /check constraint/, JSON.stringify(details))
   await record('cards', 'blue', { name: 'Blue card' }, A, A)
   await assert.rejects(as(A, 'delete from public.cards'), /permission denied/)
+})
+
+test('card rates: broken rows are refused, none is deleted, and the value of a mile stays on its own', async () => {
+  for (const details of [{}, { versions: 'all' }, { versions: [], id: 'other' }, { versions: [], pad: 'x'.repeat(33_000) }])
+    await assert.rejects(record('card_rates', 'x', details, A, A), /check constraint/)
+  await record('card_rates', 'blue', { versions: [] }, A, A)
+  await assert.rejects(as(A, 'update public.card_rates set mile_value = 2'), /check constraint/)
+  await as(A, 'update public.card_rates set mile_value = 0.02')
+  await as(A, "update public.card_rates set details = details || '{\"versions\": []}'")
+  assert.equal(Number((await db.query('select mile_value from public.card_rates')).rows[0].mile_value), 0.02)
+  await assert.rejects(as(A, 'delete from public.card_rates'), /permission denied/)
 })
 
 test('a regular bill adds each month once, on its day or the month’s last', async () => {

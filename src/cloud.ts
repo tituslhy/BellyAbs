@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { localDate, type Diary, type Entry, type Feeling, type Preferences } from './diary'
 import { monthOf, shiftMonth, type Bill, type Card, type Expense, type Money } from './money'
 import type { MealTimes, PushDevice } from './reminders'
+import { readCardRates, type CardRates } from './rewards'
 
 export class OfflineError extends Error {
   override name = 'OfflineError'
@@ -43,6 +44,7 @@ export type Cloud = {
   saveBill(bill: Bill, owner?: string, editing?: boolean): Promise<void>
   removeBill(id: string, owner?: string): Promise<void>
   saveCard(card: Card, owner?: string): Promise<void> // adding, renaming and removing are all this
+  saveMileValue(cardId: string, value: number, owner?: string): Promise<void> // Claude saves the rates themselves
   addMissing(diary: Diary, owner: string): Promise<Added>
   // No key until the sender has run once, and no times until the person has switched reminders on.
   // `sealed` says whether the sender can seal words for that device.
@@ -57,9 +59,15 @@ const BATCH = 100
 const LINES = 500 // more than a year of lines, newest first
 
 type Reply<T> = { data: T; error: { message: string; code?: string } | null; status: number }
-type Row = { user_id: string; id?: string; details: Entry | Feeling | Preferences | Expense | Bill | Card; added_through?: string | null }
+type Row = {
+  user_id: string
+  id?: string
+  details: Entry | Feeling | Preferences | Expense | Bill | Card | CardRates
+  added_through?: string | null
+  mile_value?: number | null
+}
 type Records = { entries: Entry; favourites: Entry; feelings: Feeling; expenses: Expense; cards: Card }
-type Table = keyof Records | 'preferences' | 'regular_bills'
+type Table = keyof Records | 'preferences' | 'regular_bills' | 'card_rates'
 
 /** The database looked at the data and said no, as opposed to a lost connection or an ended login. */
 class Refused extends Error {}
@@ -157,18 +165,29 @@ export function createCloud(
     unwrapReply(await client.rpc('add_due_bills', { for_user: person }).abortSignal(signal()))
   }
 
+  /** One malformed card means none can be trusted, so that it says so and doesn't quietly leave a card out. */
+  async function cardRates(person: string): Promise<CardRates[]> {
+    const rows = unwrapReply(
+      await client.from('card_rates').select('details,mile_value').eq('user_id', person).order('id').abortSignal(signal()),
+    ) as { details: object; mile_value: number | null }[]
+    return rows.map(({ details, mile_value }) =>
+      readCardRates({ ...details, ...(mile_value != null && { mileValue: Number(mile_value) }) }))
+  }
+
   async function money(person: string): Promise<Money> {
     await addDueBills(person) // first, so the expenses read below include them
-    const [expenses, bills, cards] = await Promise.all([
+    const [expenses, bills, cards, rates] = await Promise.all([
       all('expenses', person),
       client.from('regular_bills').select('details,added_through').eq('user_id', person).order('id').abortSignal(signal())
         .then((reply) => unwrapReply(reply) as { details: Bill; added_through: string | null }[]),
       all('cards', person),
+      optional(cardRates(person)), // the books open without them
     ])
     return {
       expenses,
       bills: bills.map(({ details, added_through }) => ({ ...details, added_through })),
       cards,
+      ...(rates && { rates }),
     }
   }
 
@@ -197,7 +216,8 @@ export function createCloud(
         // One at a time, to find the ones the database won't take.
         for (const row of batch) {
           const saved = await unlessRefused(send([row]))
-          if (saved === undefined) skipped.push(table === 'preferences' ? 'Preferences' : (row.details as { name: string }).name)
+          const called = table === 'preferences' ? 'Preferences' : table === 'card_rates' ? 'a card’s rates' : (row.details as { name: string }).name
+          if (saved === undefined) skipped.push(called)
           else added += saved
         }
       }
@@ -315,6 +335,12 @@ export function createCloud(
       const row = { user_id: await check(person), id: card.id, details: card, updated_at: new Date().toISOString() }
       unwrapReply(await client.from('cards').upsert(row, { onConflict: 'user_id,id' }).abortSignal(signal()))
     },
+    async saveMileValue(cardId, value, person) {
+      const owner = await check(person)
+      const changed = client.from('card_rates').update({ mile_value: value, updated_at: new Date().toISOString() })
+        .eq('user_id', owner).eq('id', cardId)
+      unwrapReply(await changed.abortSignal(signal()))
+    },
     async addMissing({ entries, favourites, preferences, feelings = [], money: books }, user_id) {
       await check(user_id)
       const rows = (list: (Entry | Feeling)[]) => list.map((details) => ({ user_id, id: details.id, details }))
@@ -348,6 +374,18 @@ export function createCloud(
           spent = { added: spent.added, skipped: ['your money records'] }
         }
       }
+      // By themselves, so a database that can't keep rates yet doesn't seem to have lost the money too.
+      let rated: string[] = []
+      if (books?.rates?.length) {
+        try {
+          const rows = books.rates.map(({ id, versions, mileValue }) =>
+            ({ user_id, id, details: { id, versions }, mile_value: mileValue ?? null }))
+          rated = (await add('card_rates', rows)).skipped
+        } catch (error) {
+          if (error instanceof OfflineError || error instanceof SignInNeeded) throw error
+          rated = ['your card rates']
+        }
+      }
       return {
         entries: meals.added,
         favourites: saved.added,
@@ -355,7 +393,7 @@ export function createCloud(
         ...(books && { expenses: spent.added, bills: billed.added }),
         skipped: [
           ...meals.skipped, ...saved.skipped, ...person.skipped, ...felt.skipped,
-          ...spent.skipped, ...billed.skipped, ...carded.skipped,
+          ...spent.skipped, ...billed.skipped, ...carded.skipped, ...rated,
         ],
       }
     },

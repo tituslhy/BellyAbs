@@ -1,5 +1,6 @@
 import { feelingTypes, type Diary, type Entry, type Feeling, type Payment } from './diary'
 import { cardName, expenseCategories, isMethod, type Bill, type Card, type Expense, type Money } from './money'
+import { readCardRates, type CardRates } from './rewards'
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -81,7 +82,21 @@ function readMoney(file: unknown): Money {
     seen.add(id)
     return { id, name: known, ...(removed === true && { removed }) }
   })
-  return { expenses, bills, cards }
+  // Not in every file.
+  if (file.rates === undefined) return { expenses, bills, cards }
+  const rated = new Set<string>()
+  const rates = Array.isArray(file.rates) ? file.rates.map((item): CardRates => {
+    try {
+      const read = readCardRates(item)
+      if (rated.has(read.id)) throw new Error()
+      rated.add(read.id)
+      return read
+    } catch {
+      throw new Error('A card’s rates in this file can’t be used.')
+    }
+  }) : undefined
+  if (!rates) throw new Error('The card rates in this file are unreadable. Choose a BellyAbs download.')
+  return { expenses, bills, cards, rates }
 }
 
 /** Checks what every record has, and leaves the rest to `read`. */

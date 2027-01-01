@@ -56,12 +56,15 @@ async function keepRemoved(id: string, owner: string): Promise<void> {
 
 /** What a read couldn't get stays in the copy as it was, so one bad read doesn't wipe it. */
 async function keepCopy(owner: string, diary: Diary): Promise<void> {
-  const last = diary.feelings && diary.doctorLines && diary.money ? undefined : await readCopy()
+  const last = diary.feelings && diary.doctorLines && diary.money?.rates ? undefined : await readCopy()
   const { feelings, doctorLines, money } = (last?.owner === owner && last.diary) || {}
   await writeCopy({
     owner,
     savedAt: new Date().toISOString(),
-    diary: { ...(feelings && { feelings }), ...(doctorLines && { doctorLines }), ...(money && { money }), ...diary },
+    diary: {
+      ...(feelings && { feelings }), ...(doctorLines && { doctorLines }), ...(money && { money }), ...diary,
+      ...(diary.money && !diary.money.rates && money?.rates && { money: { ...diary.money, rates: money.rates } }),
+    },
   })
 }
 
@@ -186,6 +189,15 @@ export async function putCard(card: Card): Promise<void> {
   await save(
     (owner) => cloud.saveCard(card, owner),
     (diary) => withMoney(diary, ({ cards }) => ({ cards: [...without(cards, card.id), card] })),
+  )
+}
+
+export async function putMileValue(cardId: string, value: number): Promise<void> {
+  await save(
+    (owner) => cloud.saveMileValue(cardId, value, owner),
+    (diary) => withMoney(diary, ({ rates }) => ({
+      ...(rates && { rates: rates.map((r) => (r.id === cardId ? { ...r, mileValue: value } : r)) }),
+    })),
   )
 }
 
