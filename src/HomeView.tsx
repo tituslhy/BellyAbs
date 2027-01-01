@@ -1,6 +1,6 @@
-// The page the app opens on: three friends, four doors and one shared week.
+// The page the app opens on: four friends, four doors and one shared week.
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowUpRight, CalendarDays, ChevronRight, Expand, Hand, HeartPulse, Soup, Wallet } from 'lucide-react'
+import { ArrowUpRight, CalendarDays, ChevronRight, Dumbbell, Expand, Hand, HeartPulse, Soup, Wallet } from 'lucide-react'
 import { version } from '../package.json'
 import { baoPicture } from './bao'
 import { doctorMessage, doctorPicture } from './clinic'
@@ -9,7 +9,7 @@ import { baoNow } from './friends'
 import { kowLine } from './kow'
 import { dollars as sgd, monthOf, monthStart, tally } from './money'
 import { bodyNow, foodToday, sickLine, week, type Body } from './home'
-import { coachLine, trainingStatus, workoutTypes, type TrainingState } from './training'
+import { coachSays, trainingStatus, workoutTypes, type TrainingState } from './training'
 import { dateLabel, displayTime, money, totalText } from './summary'
 
 const KOW = '/har-kow.webp'
@@ -26,7 +26,7 @@ const short = (value: number) => (value >= 1000 ? (value / 1000).toFixed(1) + 'k
 const dollars = (cents: number) => (cents > 0 && cents < 50 ? '<$1' : '$' + short(cents / 100))
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-function Friends({ diary, today, now }: { diary: Diary; today: string; now: Date }) {
+function Friends({ diary, today, now, training }: Readonly<CoachProps & { now: Date }>) {
   const [speaker, setSpeaker] = useState(0)
   const [hopping, setHopping] = useState<number>()
   const bao = baoNow(diary, today, today, now)
@@ -34,6 +34,7 @@ function Friends({ diary, today, now }: { diary: Diary; today: string; now: Date
     { name: 'Bao', ...bao },
     { name: 'Dr. Siew Mai', picture: doctorPicture(diary, today), line: doctorMessage(diary, today) ?? 'I’m here if you need me.' },
     { name: 'Har Kow, CPA', picture: KOW, line: kowLine(diary, today) },
+    { name: 'Coach Cheong Fun', picture: '/cheong-fun.webp', line: coachSays(diary, today, training) },
   ]
   // The poorly picture already has the doctor in it, so it takes both places and she isn't drawn twice.
   const together = bao.picture === '/bao-unwell.webp'
@@ -62,7 +63,7 @@ function Friends({ diary, today, now }: { diary: Diary; today: string; now: Date
         className="hub-speech"
         aria-live="polite"
         aria-atomic="true"
-        style={{ '--tip': ((speaker + 0.5) * 100) / 3 + '%' } as CSSProperties}
+        style={{ '--tip': ((speaker + 0.5) * 100) / friends.length + '%' } as CSSProperties}
       >
         <div className="hub-byline">
           <strong>{friends[speaker].name}</strong>
@@ -86,6 +87,7 @@ function Friends({ diary, today, now }: { diary: Diary; today: string; now: Date
           [alone(0), alone(1)]
         )}
         {alone(2, ' kow')}
+        {alone(3, ' coach')}
         <Steamer />
       </div>
     </section>
@@ -192,26 +194,30 @@ function Door({ tone, icon, title, metric, detail, open }: {
 
 type CoachProps = { diary: Diary; today: string; training: TrainingState }
 
-function Coach({ diary, today, training }: Readonly<CoachProps>) {
-  const days = typeof training === 'string' ? null : training.days
-  const line = typeof training === 'string' ? trainingStatus[training] : coachLine(diary, today, days)
+function trainingCard(training: TrainingState): { metric?: ReactNode; detail: string } {
+  if (typeof training === 'string') return { detail: trainingStatus[training] }
+  const { days } = training
+  if (days === null) return { detail: 'No workouts in Dad Band yet' }
+  return {
+    metric: days === 0 ? 'Today' : <>{days} <small>{days === 1 ? 'day ago' : 'days ago'}</small></>,
+    detail: 'Last workout, in Dad Band',
+  }
+}
+
+/** Looks like the other doors, but leads out to Dad Band. */
+function TrainingDoor({ training }: Readonly<{ training: TrainingState }>) {
+  const { metric, detail } = trainingCard(training)
   return (
     <a className="hub-door training" href="https://dad-band.vercel.app/" target="_blank" rel="noopener noreferrer">
-      <img src="/cheong-fun.webp" alt="" />
+      <span className="hub-tile"><Dumbbell size={26} /></span>
       <span className="hub-door-text">
         <span className="hub-door-top">
-          <span className="hub-door-title">Coach Cheong Fun</span>
-          <span className="hub-open">Dad Band <ArrowUpRight size={16} /></span>
+          <span className="hub-door-title">Training</span>
+          {metric && <span className="hub-metric">{metric}</span>}
         </span>
-        <span aria-live="polite">
-          {typeof training !== 'string' && (
-            <span className="hub-last">
-              {days === null ? 'No workouts in Dad Band yet' : <>Last workout <strong>{days === 0 ? 'today' : plural(days, 'day', 'days') + ' ago'}</strong></>}
-            </span>
-          )}
-          {line && <span className="hub-detail">{line}</span>}
-        </span>
+        <span className="hub-detail" aria-live="polite">{detail}</span>
       </span>
+      <ArrowUpRight size={18} />
     </a>
   )
 }
@@ -397,7 +403,7 @@ export function Home({ diary, today, training, now, notices, nav, goHome, openFo
           </time>
         </header>
         {notices}
-        <Friends diary={diary} today={today} now={now} />
+        <Friends diary={diary} today={today} now={now} training={training} />
         <section className="hub-doors" aria-label="Today">
           <Door
             tone="food"
@@ -419,7 +425,7 @@ export function Home({ diary, today, training, now, notices, nav, goHome, openFo
           />
           <Door tone="body" icon={<HeartPulse size={26} />} title="Body" {...body} open={openBody} />
           <Door tone="money" icon={<Wallet size={26} />} title="Money" {...moneyCard(diary, today)} open={openMoney} />
-          <Coach diary={diary} today={today} training={training} />
+          <TrainingDoor training={training} />
         </section>
         <section className="hub-week" aria-labelledby="hub-week-title">
           <div className="hub-week-heading">

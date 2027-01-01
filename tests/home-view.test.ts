@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { blankEntry, type Diary, type Feeling } from '../src/diary'
 import { Clinic } from '../src/ClinicView'
 import { baoNow } from '../src/friends'
-import type { TrainingState } from '../src/training'
+import { coachSays, type TrainingState } from '../src/training'
 import { Home, WeekTotals } from '../src/HomeView'
 
 const today = '2027-01-01'
@@ -114,27 +114,30 @@ test('Coach uses the Dad Band count, and training counts every workout in these 
   ] }
   const page = home({}, data)
   assert.match(page, /href="https:\/\/dad-band\.vercel\.app\/"/)
-  assert.match(text(page), /Last workout 3 days ago Sigh/)
+  assert.match(text(page), /Training 3 days ago Last workout, in Dad Band/)
+  assert.match(page, /Hear from Coach Cheong Fun/)
   assert.match(text(page), /Training 3 workouts 1 2/)
   assert.match(text(page), /29 Dec Gym 8.5 min Knee angry 29 Dec Walk 9 min Knee unknown/)
   assert.match(text(page), /26 Dec With kids \? min Knee good 25 Dec Bike 12 min Knee unknown/)
   const table = renderToStaticMarkup(createElement(WeekTotals, { diary, today, training: data }))
   assert.match(table, /<td>2<\/td>/)
-  assert.match(text(home({ feelings: [cough] }, data)), /Rest up\. My whistle can wait/)
+  assert.equal(coachSays(diary, today, data), 'Sigh. I miss our little workouts.')
+  assert.equal(coachSays({ ...diary, feelings: [cough] }, today, data), 'Rest up. My whistle can wait.')
   for (const changes of [{ feelings: [cough] }, { feelings: undefined },
     { preferences: { ...diary.preferences, quiet: true } }, { preferences: { ...diary.preferences, birthday: '01-01' } }])
-    assert.doesNotMatch(home(changes, data), /Sigh/)
+    assert.doesNotMatch(coachSays({ ...diary, ...changes }, today, data), /Sigh/)
 })
 
 test('Coach distinguishes today, no history, an older workout and an unavailable read', () => {
   for (const state of ['offline', 'setup', 'loading', 'error'] as const) {
     const page = home({}, state)
-    assert.doesNotMatch(page, /Last workout|0 days|No workouts|0 workouts|Sigh/)
+    assert.doesNotMatch(page, /Last workout|0 days ago|No workouts|0 workouts|Sigh/)
     assert.match(page, /Training/)
+    assert.match(coachSays(diary, today, state), /Dad Band|online/)
   }
-  assert.match(text(home({}, { days: 0, today, workouts: [] })), /Last workout today/)
-  assert.match(text(home({}, { days: 1, today, workouts: [] })), /Last workout 1 day ago/)
-  assert.match(text(home({}, { days: 65, today, workouts: [] })), /Last workout 65 days ago/)
+  assert.match(text(home({}, { days: 0, today, workouts: [] })), /Training Today Last workout/)
+  assert.match(text(home({}, { days: 1, today, workouts: [] })), /Training 1 day ago Last workout/)
+  assert.match(text(home({}, { days: 65, today, workouts: [] })), /Training 65 days ago Last workout/)
   assert.match(text(home({}, { days: null, today, workouts: [] })), /No workouts in Dad Band yet/)
 })
 

@@ -26,6 +26,12 @@ export function coachLine(diary: Diary, today: string, days: number | null) {
   return 'Sigh. I miss our little workouts.'
 }
 
+/** What the Coach says from the basket when tapped. */
+export function coachSays(diary: Diary, today: string, training: TrainingState) {
+  if (typeof training === 'string') return trainingStatus[training]
+  return coachLine(diary, today, training.days) || 'I’m here when you’re ready.'
+}
+
 // Only the open Home screen and its week sheet share this read. Never put it in a Diary.
 export function useTraining(active: boolean, today: string, copy: boolean): TrainingState {
   const [state, setState] = useState<TrainingState>('loading')
