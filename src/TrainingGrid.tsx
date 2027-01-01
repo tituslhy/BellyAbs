@@ -16,7 +16,7 @@ function highlights(moves: Move[]) {
   return main.slice(0, 2).map((m) => m.name).join(', ') + more
 }
 
-function Moves({ moves }: Readonly<{ moves: Move[] }>) {
+export function Moves({ moves }: Readonly<{ moves: Move[] }>) {
   const rest = moves.filter((m) => !setsText(m)).map((m) => m.name)
   return (
     <dl>
