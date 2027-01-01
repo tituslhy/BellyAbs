@@ -267,3 +267,32 @@ test('adding missing feelings keeps the ones online, and comes after the meals',
   await assert.rejects(cloud.addMissing({ ...file, entries: [meal('2')] }, 'person-a'), OfflineError)
   assert.equal(mine().entries.length, 2)
 })
+
+const rent = { id: 'rent', name: 'Rent', category: 'home' as const, cents: 90_000, day: 1, from: '2020-01' }
+
+test('money comes with the diary, and a database without it says nothing rather than zero', async () => {
+  await cloud.saveCard({ id: 'blue', name: 'Blue card' }, 'person-a')
+  await cloud.saveExpense({ id: 'bus', name: 'Bus', category: 'transport', date: '2020-01-02', cents: 200, note: '', method: 'card:blue' }, 'person-a')
+  const { money } = await cloud.read()
+  assert.deepEqual([money!.expenses.map((e) => e.id), money!.cards.map((c) => c.name)], [['bus'], ['Blue card']])
+  server.keepsMoney = false
+  const without = await cloud.read()
+  assert.equal('money' in without, false)
+  assert.deepEqual(without.entries, [])
+  const added = await cloud.addMissing({ ...nothing, entries: [meal('1')] }, 'person-a')
+  assert.deepEqual(added.skipped, [])
+})
+
+test('restoring money fills the gaps, and doesn’t bring back a deleted month of a bill', async () => {
+  await cloud.saveBill(rent, 'person-a')
+  const first = (await cloud.read()).money!
+  await cloud.removeExpense('bill-rent-2020-01', 'person-a')
+  const backup = (await cloud.read()).money!
+  assert.equal(backup.expenses.length, first.expenses.length - 1)
+  server.people.get('person-a')!.expenses = []
+  server.people.get('person-a')!.regular_bills = []
+  const added = await cloud.addMissing({ ...nothing, money: backup }, 'person-a')
+  assert.deepEqual([added.expenses, added.bills], [backup.expenses.length, 1])
+  const after = (await cloud.read()).money!
+  assert.deepEqual(after.expenses.map((e) => e.id).sort(), backup.expenses.map((e) => e.id).sort())
+})

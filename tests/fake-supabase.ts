@@ -9,6 +9,8 @@ type Person = {
   expenses: Row[]; regular_bills: Row[]; cards: Row[]
 }
 const MONEY = ['expenses', 'regular_bills', 'cards']
+/** Tables with a time of last change. */
+const stamped = (table: string) => table === 'entries' || table === 'feelings' || MONEY.includes(table)
 type Table = keyof Person
 
 const byId = (a: Row, b: Row) => (a.id < b.id ? -1 : 1)
@@ -153,7 +155,7 @@ export class FakeSupabase {
     const within = reach.filter((id) => !wanted || id === wanted).map((id) => this.people.get(id)!)
     const refused = () => json({ code: '23514', message: 'violates check constraint' }, 400)
     const put = (table: Table, row: Row) => {
-      if (table === 'entries' || table === 'feelings') row.updated_at = this.nextEntryTimestamp()
+      if (stamped(table)) row.updated_at = this.nextEntryTimestamp()
       const before = person[table].find((r) => r.id === row.id) // an upsert leaves columns it doesn't name
       person[table] = [...person[table].filter((r) => r.id !== row.id), table === 'regular_bills' ? { ...before, ...row } : row]
     }
@@ -166,7 +168,7 @@ export class FakeSupabase {
     }
     if (!(name in person)) return json({ code: 'PGRST205', message: 'Could not find the table' }, 404)
     const table = name as Table
-    const dated = table === 'entries' || table === 'feelings'
+    const dated = stamped(table)
     const chosen = (r: Row) =>
       [...url.searchParams].every(([column, filter]) => {
         if (!['id', 'day', 'last_day', 'updated_at'].includes(column)) return true
