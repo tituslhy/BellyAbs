@@ -1,6 +1,6 @@
 # Home page (v0.2.0)
 
-The approved look is `astra.html` beside this file: Astra’s warm bamboo and cream page, with three dim sum friends in a steamer, three doors and one shared week. Take only the design from it. Its numbers and lines are made up; the app shows real ones. `hub.html` is the earlier mock-up it started from. Har Kow, CPA was drawn by Terra and is `public/har-kow.png`. `kow.svg` was his stand-in and isn’t used.
+The approved look is `astra-home.png` beside this file (with `astra-add.png` and `astra-money.png`): Astra’s warm bamboo and cream page, with three dim sum friends in a steamer, three doors and one shared week, drawn from Titus’s mock-up. Take only the design from the pictures. Their numbers and lines are made up; the app shows real ones. Har Kow, CPA was drawn by Terra and is `public/har-kow.png`. The design is built in `src/HomeView.tsx` and `src/home.css`.
 
 ## Moving about
 

@@ -1,4 +1,4 @@
-/* The warm home page, from docs/design/home/astra.html. Everything stays under .hub or dialog.warm,
+/* The warm home page, designed by Astra (docs/design/home/astra-home.png). Everything stays under .hub or dialog.warm,
    so the purple pages keep their look. */
 .hub,
 dialog.warm {
