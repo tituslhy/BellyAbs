@@ -218,6 +218,15 @@ try {
   trainingStatus = 200
   await focus()
   await visible('3 days ago')
+  // The longest things the Coach can say still have to fit.
+  Object.assign(training, { days: null, today: '2027-01-01' })
+  await focus()
+  await visible('No workouts in Dad Band yet')
+  await visible('Dad Band is on another date')
+  await layouts('home-training')
+  Object.assign(training, { days: 3, today: '2026-12-31' })
+  await focus()
+  await visible('3 days ago')
   await bar()
   await button('Add entry').click()
   await page.getByRole('dialog', { name: 'What happened?' }).waitFor()

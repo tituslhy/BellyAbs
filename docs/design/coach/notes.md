@@ -12,19 +12,19 @@ Coach uses `get_stats.right_now.days_since_last_workout` even beyond the list wi
 
 ## Data path
 
-Home makes an authenticated POST to BellyAbs’s `dadband` function. The function checks the bearer token with BellyAbs Auth and compares the returned user ID with a configured owner UUID. Missing or invalid owner settings deny access. The body can’t select a user, tool, destination or arguments. Only `get_stats` and `get_workouts` are called. The response contains the day count and the four display fields per session. Titles, movements, targets and upstream errors stay out of replies and logs.
+Home makes an authenticated POST to BellyAbs’s `dadband` function. The function checks the bearer token with BellyAbs Auth and compares the returned user ID with a configured owner UUID. Missing or invalid owner settings deny access. The body can’t select a user, tool, destination or arguments. Only `get_stats` and `get_workouts` are called. The response contains the day count, Dad Band’s date for today and the four display fields per session. Titles, movements, targets and upstream errors stay out of replies and logs.
 
 The response is marked `private, no-store`. The existing service worker handles only listed same-origin GET assets, including Coach’s picture. The POST bypasses it. Training lives in memory while Home is open, separate from the diary, device copy and download. Leaving Home, going offline or hiding the page clears the view. Returning refreshes it. There’s no database change.
 
 ## Setup left
 
-Do these in order, before publishing the updated app.
+Do these in order, **before merging into `main`**, because Vercel publishes the app from it.
 
 1. In the **BellyAbs** Supabase project, find the owner’s UUID under Authentication → Users. Use the person’s BellyAbs login, never the helper account or the ID from Dad Band.
 2. Have the Dad Band connector key ready. **Dad Band keeps one key per person and shows it only once.** Making a new one stops the old one working, including in Claude’s Dad Band connector. So use the key Claude already has, or make a new one and update Claude and BellyAbs together. The key can also add workouts, so treat it as write-capable.
 3. In that project’s Edge Function secrets, set `DADBAND_OWNER_ID` to the UUID, `DADBAND_URL` to the address Dad Band gives under “Copy address”, and `DADBAND_KEY` to the key without the Bearer prefix. Keep the key out of browser settings, build variables, files and logs.
 4. Deploy the `dadband` function to BellyAbs with JWT verification on. Until it is deployed, the app can only say that Dad Band couldn’t answer.
-5. Check that the owner can read, that a second signed-in account and a signed-out request are refused, and that the card matches Dad Band. Then publish the app and check it on a phone.
+5. Check that the owner can read, that a second signed-in account and a signed-out request are refused, and that the card matches Dad Band. Then merge, and check it on a phone.
 
 ## Checks and gaps
 
