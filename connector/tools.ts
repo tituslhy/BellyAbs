@@ -1,10 +1,12 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
-import { type Entry, shiftDate, summarise } from '../src/diary'
+import { type Entry, type Feeling, feelingTypes, shiftDate, summarise } from '../src/diary'
 import { DiaryError, type Login } from './diary-login'
 
 const PAGE = 500
 const MOST_MEALS = 100
+const MOST_FEELINGS = 100
+const STILL_GOING = 14 // days without news before a bout no longer counts as going on
 const LONGEST_LINE = 160
 const NUTRIENTS = ['kcal', 'protein', 'carbs', 'fat', 'saturated_fat', 'fibre', 'sugar', 'sodium', 'cholesterol', 'caffeine'] as const
 
@@ -46,6 +48,21 @@ const fields = {
   note: z.string().trim().max(1500),
 }
 type Fields = z.infer<z.ZodObject<typeof fields>>
+
+// No defaults here either, for the same reason.
+const feelingFields = {
+  name: z.string().trim().min(1).max(200).describe('In the person’s own words, such as "Sore throat"'),
+  type: z
+    .enum(feelingTypes)
+    .describe('cold covers colds, flu, fever, cough and sore throat. ache is muscles, joints and back. skin includes allergies. checkup is a visit with nothing wrong, such as a dentist.'),
+  level: z.enum(['mild', 'meh', 'awful']).nullable().describe('At its worst. Null if unknown.'),
+  over: z.boolean().describe('True once it has gone.'),
+  last_day: date.describe('The last day it was known to be there, YYYY-MM-DD in Singapore'),
+  medicine: z.string().trim().max(300).describe('What they took, in their words'),
+  doctor: date.nullable().describe('The date they saw a doctor about it. Null if they didn’t.'),
+  mc_days: z.preprocess(fromText, z.number().int().min(0).max(365).nullable()).describe('Days of medical leave. Null if none or unknown.'),
+  note: z.string().trim().max(1500),
+}
 
 /** One line for Bao to say. */
 const spoken = z
@@ -111,6 +128,15 @@ function toEntry({ paid_sgd, ...rest }: Partial<Fields & { date: string; time: s
   return paid_sgd === undefined ? given : { ...given, cents: paid_sgd === null ? null : Math.round(paid_sgd * 100) }
 }
 
+/** Refuses dates that can't be right, and keeps a check-up to its day. */
+function sound(feeling: Feeling, today: string): Feeling {
+  if (feeling.type === 'checkup') feeling = { ...feeling, level: null, last_day: feeling.date, over: true }
+  const { date: first, last_day, doctor } = feeling
+  if (last_day < first) throw new Mistake('last_day must not be before the date it started.')
+  if (last_day > today || (doctor ?? '') > today) throw new Mistake(`No date can be in the future. Today is ${today}.`)
+  return feeling
+}
+
 function totals(entries: Entry[]) {
   const { cents, ...sums } = summarise(entries)
   return {
@@ -125,8 +151,10 @@ type Moment = ReturnType<typeof singapore>
 function retry(tool: string, started: Moment): string {
   if (tool === 'log_meal')
     return ` It’s safe to try log_meal again with the same request_id. If you left out the date or time, send date ${started.date} and time ${started.time}, so that it stays when it was.`
-  if (tool === 'update_meal' || tool === 'delete_meal')
-    return ' The change may or may not have gone through. Check with find_meals before trying again.'
+  if (tool === 'log_feeling')
+    return ` It’s safe to try log_feeling again with the same request_id. If you left out the date or time, send date ${started.date} and time ${started.time}, so that it stays when it was.`
+  const changed = /^(?:update|delete)_(meal|feeling)$/.exec(tool)
+  if (changed) return ` The change may or may not have gone through. Check with find_${changed[1]}s before trying again.`
   if (tool === 'send_nudge') return ` ${unsent.unsure}`
   return ''
 }
@@ -148,8 +176,11 @@ function explain(error: unknown, tool: string, started: Moment): string {
   }[problem]
 }
 
-type Rows = { id: string; details: Entry }[]
-type MealRow = Rows[number] & { updated_at: string }
+type Table = 'entries' | 'feelings'
+type Details<T extends Table> = T extends 'entries' ? Entry : Feeling
+type Row<T extends Table = 'entries'> = { id: string; details: Details<T> }
+type Rows<T extends Table = 'entries'> = Row<T>[]
+type Dated<T extends Table> = Row<T> & { updated_at: string }
 
 /** Looks up the link each time, so that removing it stops the connector at once and clearly. */
 async function openDiary(diary: Login) {
@@ -163,15 +194,16 @@ async function openDiary(diary: Login) {
   if (!owner) throw new DiaryError('unlinked')
 
   // Every query names the owner.
-  async function between(from: string, to: string): Promise<Entry[]> {
-    const found: Entry[] = []
+  /** Everything from these dates. A bout counts if any of its days do. */
+  async function between<T extends Table>(table: T, from: string, to: string): Promise<Details<T>[]> {
+    const found: Details<T>[] = []
     for (let last = ''; ; ) {
-      const rows = await diary.ask<Rows | null>((db) => {
+      const rows = await diary.ask<Rows<T> | null>((db) => {
         const page = db
-          .from('entries')
+          .from(table)
           .select('id,details')
           .eq('user_id', owner)
-          .gte('day', from)
+          .gte(table === 'entries' ? 'day' : 'last_day', from)
           .lte('day', to)
           .order('id')
           .limit(PAGE)
@@ -185,14 +217,33 @@ async function openDiary(diary: Login) {
   return {
     owner,
     between,
-    find: async (meal: string) =>
+    find: async <T extends Table>(table: T, id: string) =>
       (
-        await diary.ask<MealRow[] | null>((db) =>
-          db.from('entries').select('id,details,updated_at').eq('user_id', owner).eq('id', meal),
+        await diary.ask<Dated<T>[] | null>((db) =>
+          db.from(table).select('id,details,updated_at').eq('user_id', owner).eq('id', id),
         )
       )?.[0],
-    /** The change itself is done by now, so a problem here must not look like a failure. */
-    dayTotals: (day: string) => between(day, day).then(totals, () => null),
+    /** Adds a row unless its ID is taken, and returns it only if it is new. */
+    add: async <T extends Table>(table: T, details: Details<T>) =>
+      (
+        await diary.ask<Rows<T> | null>((db) =>
+          db
+            .from(table)
+            .upsert({ user_id: owner, id: details.id, details }, { onConflict: 'user_id,id', ignoreDuplicates: true })
+            .select('id,details'),
+        )
+      )?.[0]?.details,
+    remove: async <T extends Table>(table: T, id: string) =>
+      (
+        await diary.ask<Rows<T> | null>((db) =>
+          db.from(table).delete().eq('user_id', owner).eq('id', id).select('id,details'),
+        )
+      )?.[0]?.details,
+    // The meal itself is done by now, so a problem with either of these must not look like a failure.
+    dayTotals: (day: string) => between('entries', day, day).then(totals, () => null),
+    /** What is bothering the person now, so that Claude sees it beside the meal. */
+    feelingNow: (today: string) =>
+      between('feelings', shiftDate(today, -STILL_GOING), today).then((all) => all.filter((f) => !f.over), () => null),
   }
 }
 type Diary = Awaited<ReturnType<typeof openDiary>> & { today: Moment }
@@ -213,13 +264,43 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       }
     }
   const noMeal = () => new Mistake('No meal has that ID. Use find_meals to look it up.')
+  const noFeeling = () => new Mistake('Nothing has that ID. Use find_feelings to look it up.')
+
+  /** Changes a row only if it is still the version that was read, and reads it again if it isn't. */
+  async function correct<T extends Table>(
+    { owner, find }: Diary,
+    table: T,
+    id: string,
+    change: (before: Details<T>) => Details<T>,
+    gone: () => Mistake,
+  ): Promise<Details<T>> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const before = await find(table, id)
+      if (!before) throw gone()
+      const { details, updated_at } = before
+      // Give the write a fresh version even if two edits share a clock tick.
+      const next = new Date(Math.max(now().getTime(), Date.parse(updated_at) + 1)).toISOString()
+      const rows = await diary.ask<Rows<T> | null>((db) =>
+        db
+          .from(table)
+          .update({ details: change(details), updated_at: next })
+          .eq('user_id', owner)
+          .eq('id', id)
+          .eq('updated_at', updated_at)
+          .select('id,details'),
+      )
+      if (rows?.length) return rows[0].details
+    }
+    if (!(await find(table, id))) throw gone()
+    throw new Mistake('It changed meanwhile. Nothing was saved. Try again.')
+  }
 
   server.registerTool(
     'log_meal',
     {
       title: 'Log a meal or drink',
       description:
-        'Saves one meal or drink. The reply’s status is "saved", "already_saved" (this request_id was used before, so check that it is the meal you meant) or "possible_duplicate" (nothing was saved, because a meal with the same date, time and name exists). That check can miss meals sent at the same moment, so send each meal once. For a real second helping, ask the person, then send it with a new request_id and allow_duplicate. day_totals is null if the meal was saved but the totals couldn’t be read.',
+        'Saves one meal or drink. The reply’s status is "saved", "already_saved" (this request_id was used before, so check that it is the meal you meant) or "possible_duplicate" (nothing was saved, because a meal with the same date, time and name exists). That check can miss meals sent at the same moment, so send each meal once. For a real second helping, ask the person, then send it with a new request_id and allow_duplicate. day_totals is null if the meal was saved but the totals couldn’t be read. feeling_now lists anything physical that is bothering the person now, or is null if that couldn’t be read.',
       inputSchema: z.strictObject({
         request_id: z
           .string()
@@ -236,7 +317,7 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
-    answer('log_meal', async ({ request_id, allow_duplicate, date: day, time: at, ...given }, { owner, find, between, dayTotals, today }) => {
+    answer('log_meal', async ({ request_id, allow_duplicate, date: day, time: at, ...given }, { find, between, add, dayTotals, feelingNow, today }) => {
       if (day && day !== today.date && !at) throw new Mistake('Give a time as well, because the date isn’t today.')
       if (!day && at && at > today.time) throw new Mistake('Give the date, because this meal may have been yesterday.')
       const meal = await idFor(request_id)
@@ -262,29 +343,23 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
         note: '',
         ...toEntry(given),
       }
-      const reply = async (status: string, saved: Entry) => ({
-        status,
-        meal: toMeal(saved),
-        day_totals: await dayTotals(saved.date),
-      })
+      const reply = async (status: string, saved: Entry) => {
+        const [day_totals, feeling_now] = await Promise.all([dayTotals(saved.date), feelingNow(today.date)])
+        return { status, meal: toMeal(saved), day_totals, feeling_now }
+      }
 
       // First, or trying again after a lost reply would look like a second helping.
-      const earlier = await find(meal)
+      const earlier = await find('entries', meal)
       if (earlier) return reply('already_saved', earlier.details)
       if (!allow_duplicate) {
-        const twin = (await between(entry.date, entry.date)).find(
+        const twin = (await between('entries', entry.date, entry.date)).find(
           (e) => e.time === entry.time && tidy(e.name) === tidy(entry.name),
         )
         if (twin) return reply('possible_duplicate', twin)
       }
-      const rows = await diary.ask<Rows | null>((db) =>
-        db
-          .from('entries')
-          .upsert({ user_id: owner, id: meal, details: entry }, { onConflict: 'user_id,id', ignoreDuplicates: true })
-          .select('id,details'),
-      )
-      if (rows?.length) return reply('saved', rows[0].details)
-      const other = await find(meal)
+      const added = await add('entries', entry)
+      if (added) return reply('saved', added)
+      const other = await find('entries', meal)
       if (!other) throw new DiaryError('error')
       return reply('already_saved', other.details)
     }),
@@ -294,7 +369,7 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
     'find_meals',
     {
       title: 'Find meals',
-      description: `Lists meals and drinks, newest first. Covers the last 30 days unless you give dates. Returns at most ${MOST_MEALS}, and more is true if there are others.`,
+      description: `Lists meals and drinks, newest first. Covers the last 30 days unless you give dates. Returns at most ${MOST_MEALS}, and more is true if there are others. feeling_now lists anything physical that is bothering the person now.`,
       inputSchema: z.strictObject({
         from: date.optional(),
         to: date.optional(),
@@ -302,14 +377,15 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    answer('find_meals', async ({ from, to, name }, { between, today }) => {
+    answer('find_meals', async ({ from, to, name }, { between, feelingNow, today }) => {
       const last = to ?? today.date
       const first = from ?? shiftDate(last, -30)
       if (first > last) throw new Mistake('from must not be after to.')
-      const meals = (await between(first, last))
+      const [entries, feeling_now] = await Promise.all([between('entries', first, last), feelingNow(today.date)])
+      const meals = entries
         .filter((e) => !name || tidy(e.name).includes(tidy(name)))
         .sort((a, b) => (a.date + a.time < b.date + b.time ? 1 : -1))
-      return { from: first, to: last, meals: meals.slice(0, MOST_MEALS).map(toMeal), more: meals.length > MOST_MEALS }
+      return { from: first, to: last, meals: meals.slice(0, MOST_MEALS).map(toMeal), more: meals.length > MOST_MEALS, feeling_now }
     }),
   )
 
@@ -322,33 +398,12 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       inputSchema: z.strictObject({ id, ...z.object({ ...fields, date, time }).partial().shape }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    answer('update_meal', async ({ id: meal, ...given }, { owner, find, dayTotals }) => {
+    answer('update_meal', async ({ id: meal, ...given }, diary) => {
       const changes = toEntry(given)
       if (given.source === undefined && NUTRIENTS.some((n) => given[n] != null)) changes.source = 'Estimated by Claude'
       if (!Object.keys(changes).length) throw new Mistake('Give at least one field to change.')
-      let before = await find(meal)
-      if (!before) throw noMeal()
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const { details, updated_at } = before
-        // Give the write a fresh version even if two edits share a clock tick.
-        const next = new Date(Math.max(now().getTime(), Date.parse(updated_at) + 1)).toISOString()
-        const rows = await diary.ask<Rows | null>((db) =>
-          db
-            .from('entries')
-            .update({ details: { ...details, ...changes }, updated_at: next })
-            .eq('user_id', owner)
-            .eq('id', meal)
-            .eq('updated_at', updated_at)
-            .select('id,details'),
-        )
-        if (rows?.length) {
-          const after = rows[0].details
-          return { meal: toMeal(after), day_totals: await dayTotals(after.date) }
-        }
-        before = await find(meal)
-        if (!before) throw noMeal()
-      }
-      throw new Mistake('The meal changed meanwhile. Nothing was saved. Try again.')
+      const after = await correct(diary, 'entries', meal, (before) => ({ ...before, ...changes }), noMeal)
+      return { meal: toMeal(after), day_totals: await diary.dayTotals(after.date) }
     }),
   )
 
@@ -361,12 +416,10 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       inputSchema: z.strictObject({ id }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
-    answer('delete_meal', async ({ id: meal }, { owner, dayTotals }) => {
-      const rows = await diary.ask<Rows | null>((db) =>
-        db.from('entries').delete().eq('user_id', owner).eq('id', meal).select('id,details'),
-      )
-      if (!rows?.length) throw noMeal()
-      return { deleted: toMeal(rows[0].details), day_totals: await dayTotals(rows[0].details.date) }
+    answer('delete_meal', async ({ id: meal }, { remove, dayTotals }) => {
+      const gone = await remove('entries', meal)
+      if (!gone) throw noMeal()
+      return { deleted: toMeal(gone), day_totals: await dayTotals(gone.date) }
     }),
   )
 
@@ -375,19 +428,152 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
     {
       title: 'Add up a day or a period',
       description:
-        'Adds up spending and nutrition for the dates given, both included. BellyAbs weeks run from Monday to Sunday. For each total, missing counts the meals with no value, so a total with missing above 0 is a minimum. A null value means nothing is known.',
+        'Adds up spending and nutrition for the dates given, both included. BellyAbs weeks run from Monday to Sunday. For each total, missing counts the meals with no value, so a total with missing above 0 is a minimum. A null value means nothing is known. feeling_now lists anything physical that is bothering the person now, which matters when they ask what to eat.',
       inputSchema: z.strictObject({
         from: date.optional().describe('YYYY-MM-DD, in Singapore. The same as to if left out.'),
         to: date.optional().describe('YYYY-MM-DD, in Singapore. Today if left out.'),
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    answer('get_totals', async ({ from: first, to: last }, { between, today }) => {
+    answer('get_totals', async ({ from: first, to: last }, { between, feelingNow, today }) => {
       const to = last ?? today.date
       const from = first ?? to
       if (from > to) throw new Mistake('from must not be after to.')
-      const entries = await between(from, to)
-      return { from, to, meals: entries.length, totals: totals(entries) }
+      const [entries, feeling_now] = await Promise.all([between('entries', from, to), feelingNow(today.date)])
+      return { from, to, meals: entries.length, totals: totals(entries), feeling_now }
+    }),
+  )
+
+  server.registerTool(
+    'log_feeling',
+    {
+      title: 'Log how the body feels',
+      description:
+        'Saves one bout of something physical, such as a headache, a stomachache or a cold, or a check-up. Not moods, such as a bad day. One bout runs from start to finish, so a cough that lasts five days is logged once and then kept up to date with update_feeling. The reply’s status is "saved", "already_saved" (this request_id was used before) or "possible_duplicate" (nothing was saved, because something of the same type is still going or was there on the same days). If it is the same bout, use update_feeling. If it is a new one, send it with a new request_id and allow_duplicate, and if the old one has gone, set its over to true.',
+      inputSchema: z.strictObject({
+        request_id: z
+          .string()
+          .min(8)
+          .max(200)
+          .describe('A new random UUID for each bout. Use the same one only when trying the same bout again.'),
+        name: feelingFields.name,
+        type: feelingFields.type,
+        date: date.optional().describe('When it started, YYYY-MM-DD in Singapore. Today if left out.'),
+        time: time.optional().describe('When it started, HH:MM, 24-hour, in Singapore. If you leave out the date as well, it is now. With a date and no time, the time stays unknown.'),
+        ...z.object(feelingFields).omit({ name: true, type: true }).partial().shape,
+        allow_duplicate: z.boolean().default(false),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    answer('log_feeling', async ({ request_id, allow_duplicate, date: day, time: at, ...given }, { find, between, add, today }) => {
+      if (!day && at && at > today.time) throw new Mistake('Give the date, because this may have started yesterday.')
+      const bout = await idFor(request_id)
+      const first = day ?? today.date
+      const over = given.over ?? false
+      const feeling = sound(
+        {
+          id: bout,
+          name: given.name,
+          type: given.type,
+          level: given.level ?? null,
+          date: first,
+          time: at ?? (day ? null : today.time),
+          last_day: given.last_day ?? (over ? first : today.date),
+          over,
+          medicine: given.medicine ?? '',
+          doctor: given.doctor ?? null,
+          mc_days: given.mc_days ?? null,
+          note: given.note ?? '',
+        },
+        today.date,
+      )
+      const earlier = await find('feelings', bout)
+      if (earlier) return { status: 'already_saved', feeling: earlier.details }
+      if (!allow_duplicate) {
+        const recent = shiftDate(today.date, -STILL_GOING)
+        const near = await between('feelings', feeling.date < recent ? feeling.date : recent, today.date)
+        const twin = near.find(
+          (f) =>
+            f.type === feeling.type &&
+            (f.type === 'checkup'
+              ? f.date === feeling.date
+              : (!f.over && f.last_day >= recent) || (f.date <= feeling.last_day && f.last_day >= feeling.date)),
+        )
+        if (twin) return { status: 'possible_duplicate', feeling: twin }
+      }
+      const added = await add('feelings', feeling)
+      if (added) return { status: 'saved', feeling: added }
+      const other = await find('feelings', bout)
+      if (!other) throw new DiaryError('error')
+      return { status: 'already_saved', feeling: other.details }
+    }),
+  )
+
+  server.registerTool(
+    'update_feeling',
+    {
+      title: 'Update how the body feels',
+      description:
+        'Changes only the fields you give. Still there today: set last_day to today. Gone: set over to true, and last_day only if they say when it last bothered them. Worse than before: raise the level. Null makes level, doctor or mc_days unknown again.',
+      inputSchema: z.strictObject({
+        id: z.string().min(1).max(200).describe('The bout’s ID, from another tool’s reply'),
+        ...z.object({ ...feelingFields, date, time: time.nullable() }).partial().shape,
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    answer('update_feeling', async ({ id: bout, ...given }, diary) => {
+      const changes = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined)) as Partial<Feeling>
+      if (!Object.keys(changes).length) throw new Mistake('Give at least one field to change.')
+      const change = (before: Feeling) => {
+        const after = { ...before, ...changes }
+        // A corrected start takes the last day with it, unless they gave that too.
+        if (!changes.last_day && after.last_day < after.date) after.last_day = after.date
+        return sound(after, diary.today.date)
+      }
+      return { feeling: await correct(diary, 'feelings', bout, change, noFeeling) }
+    }),
+  )
+
+  server.registerTool(
+    'find_feelings',
+    {
+      title: 'Find how the body felt',
+      description: `Lists headaches, colds, check-ups and so on that were there on any of the dates, newest first. Covers the last year unless you give dates. Returns at most ${MOST_FEELINGS}, and more is true if there are others. counts covers all of them, by type. To see what came before one, use find_meals for that day and the day before. A few meals before a stomachache are suspects, not proof, and a day with nothing logged isn’t proof that the person was well.`,
+      inputSchema: z.strictObject({
+        from: date.optional(),
+        to: date.optional(),
+        type: z.enum(feelingTypes).optional(),
+        name: z.string().trim().min(1).max(200).optional().describe('Part of the name'),
+      }),
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    answer('find_feelings', async ({ from, to, type, name }, { between, today }) => {
+      const last = to ?? today.date
+      const first = from ?? shiftDate(last, -365)
+      if (first > last) throw new Mistake('from must not be after to.')
+      const start = (f: Feeling) => f.date + (f.time ?? '')
+      const feelings = (await between('feelings', first, last))
+        .filter((f) => (!type || f.type === type) && (!name || tidy(f.name).includes(tidy(name))))
+        .sort((a, b) => (start(a) < start(b) ? 1 : -1))
+      const counts: Partial<Record<Feeling['type'], number>> = {}
+      for (const f of feelings) counts[f.type] = (counts[f.type] ?? 0) + 1
+      return { from: first, to: last, feelings: feelings.slice(0, MOST_FEELINGS), more: feelings.length > MOST_FEELINGS, counts }
+    }),
+  )
+
+  server.registerTool(
+    'delete_feeling',
+    {
+      title: 'Delete how the body felt',
+      description:
+        'Deletes one bout for good and returns it, so it can be logged again. For something that has gone away, use update_feeling instead. Make sure it is the right one first.',
+      inputSchema: z.strictObject({ id: z.string().min(1).max(200).describe('The bout’s ID, from another tool’s reply') }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    answer('delete_feeling', async ({ id: bout }, { remove }) => {
+      const gone = await remove('feelings', bout)
+      if (!gone) throw noFeeling()
+      return { deleted: gone }
     }),
   )
 
@@ -411,28 +597,42 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
     }),
   )
 
-  server.registerTool(
-    'set_bao_line',
-    {
-      title: 'Leave a line for Bao',
-      description: `Stores a short, kind line for Bao, the BellyAbs mascot, for one date. At most ${LONGEST_LINE} characters. Each date has one line, and a new one replaces it.`,
-      inputSchema: z.strictObject({
-        text: spoken,
-        date: date.optional().describe('YYYY-MM-DD, in Singapore. Today if left out.'),
+  const speakers = [
+    ['set_bao_line', 'bao_lines', 'Leave a line for Bao', 'a short, kind line for Bao, the BellyAbs mascot,'],
+    [
+      'set_doctor_line',
+      'doctor_lines',
+      'Leave a line for Doctor Siu Mai',
+      'a short line for Doctor Siu Mai, the gruff but kind dumpling who looks after the page about how the body feels,',
+    ],
+  ] as const
+  for (const [tool, table, title, what] of speakers)
+    server.registerTool(
+      tool,
+      {
+        title,
+        description:
+          `Stores ${what} for one date. At most ${LONGEST_LINE} characters. Each date has one line, and a new one replaces it.` +
+          (table === 'doctor_lines'
+            ? ' On days without one she uses her own lines. She may tease, but she never diagnoses or advises on medicine. For anything worrying she sends the person to a real doctor.'
+            : ''),
+        inputSchema: z.strictObject({
+          text: spoken,
+          date: date.optional().describe('YYYY-MM-DD, in Singapore. Today if left out.'),
+        }),
+        annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+      },
+      answer(tool, async ({ text, date: given }: { text: string; date?: string }, { owner, today }) => {
+        const day = given ?? today.date
+        await diary.ask((db) =>
+          db
+            .from(table)
+            .upsert({ user_id: owner, day, line: text, updated_at: now().toISOString() }, { onConflict: 'user_id,day' })
+            .select('day,line'),
+        )
+        return { date: day, text }
       }),
-      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
-    },
-    answer('set_bao_line', async ({ text, date: given }, { owner, today }) => {
-      const day = given ?? today.date
-      await diary.ask((db) =>
-        db
-          .from('bao_lines')
-          .upsert({ user_id: owner, day, line: text, updated_at: now().toISOString() }, { onConflict: 'user_id,day' })
-          .select('day,line'),
-      )
-      return { date: day, text }
-    }),
-  )
+    )
 
   server.registerTool(
     'send_nudge',
