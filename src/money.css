@@ -429,3 +429,104 @@ body:has(.kow) {
 .cards .fav input {
   flex: 1;
 }
+
+.kow-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.kow-rate,
+.kow-choice {
+  display: grid;
+  gap: 5px;
+  padding: 12px 0;
+}
+.kow-rate-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+.kow-rate-top strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.kow-rate-top b {
+  flex: none;
+  color: var(--tone);
+  font: 600 19px var(--display);
+}
+.kow-rate > .kow-bar {
+  flex: none;
+  height: 10px;
+}
+.hub.kow .kow-card p.kow-rate-line {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.hub.kow .kow-card p.kow-tip {
+  padding: 11px 12px;
+  border-radius: 16px;
+  background: #fdf6e8;
+}
+.kow-choice.best {
+  margin: 4px -8px;
+  padding: 12px 8px;
+  border-radius: 16px;
+  background: var(--tint);
+}
+.kow-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.kow .kow-kinds button {
+  padding: 0 14px;
+  border: 1px solid var(--rule);
+  border-radius: 30px;
+  background: #fff;
+  font-size: 14px;
+  font-weight: 800;
+}
+.kow .kow-kinds button[aria-pressed='true'] {
+  border-color: var(--tone);
+  background: var(--tone);
+  color: #fff;
+}
+.kow-amount-field,
+.kow-mile label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.kow-amount-field input,
+.kow-mile input {
+  width: 7em;
+  min-height: 40px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: #fff;
+  font-size: 16px;
+}
+.kow-mile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+.kow .kow-mile button {
+  padding: 0 16px;
+  border-radius: 30px;
+  background: var(--tint);
+  color: var(--tone);
+}
+.kow-mile label {
+  margin-top: 2px;
+}

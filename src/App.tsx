@@ -22,6 +22,7 @@ import {
   putBill,
   removeBill,
   putCard,
+  putMileValue,
   readDiary,
   removeEntry,
   removeFavourite,
@@ -477,6 +478,12 @@ export function App() {
         })}
         openBill={(bill) => setPanel({ title: 'Edit regular bill', bill })}
         openMonth={openMonth}
+        saveMileValue={(id, value) => change(
+          () => putMileValue(id, value),
+          current => withMoney(current, ({ rates }) => ({
+            ...(rates && { rates: rates.map(r => (r.id === id ? { ...r, mileValue: value } : r)) }),
+          })),
+        )}
       />
     )
   }

@@ -11,6 +11,7 @@ import {
   biggest, categories, dollars, lastWeek, monthOf, monthPicture, monthsWithSpending, monthStart, origin, paidLabel, share,
   spends, tally, type Bill, type Card, type CategoryId, type MonthPicture, type Spend,
 } from './money'
+import { CardRewards, WhichCard } from './RewardsView'
 import { dateLabel } from './summary'
 import './money.css'
 
@@ -127,7 +128,7 @@ const Unavailable = () => (
   </section>
 )
 
-export function MoneyPage({ diary, today, notices, nav, viewOnly, add, open, addBill, openBill, openMonth }: {
+export function MoneyPage({ diary, today, notices, nav, viewOnly, add, open, addBill, openBill, openMonth, saveMileValue }: {
   diary: Diary
   today: string
   notices: ReactNode
@@ -138,6 +139,7 @@ export function MoneyPage({ diary, today, notices, nav, viewOnly, add, open, add
   addBill: () => void
   openBill: (bill: Bill) => void
   openMonth: (month: string) => void
+  saveMileValue: (cardId: string, value: number) => Promise<void>
 }) {
   const [shown, setShown] = useState(5)
   const month = monthOf(today)
@@ -219,6 +221,9 @@ export function MoneyPage({ diary, today, notices, nav, viewOnly, add, open, add
                 </>
               )}
             </section>
+
+            <CardRewards diary={diary} month={month} today={today} viewOnly={viewOnly} saveMileValue={saveMileValue} />
+            <WhichCard diary={diary} today={today} />
 
             <section className="kow-card">
               <h2>Recent entries</h2>
@@ -441,6 +446,7 @@ export function MonthPage({ diary, month, today, notices, nav, back, openMonth }
             )}
 
             <HowPaid picture={picture} cards={diary.money.cards} />
+            <CardRewards diary={diary} month={month} today={today} />
             <MonthSteps diary={diary} month={month} today={today} openMonth={openMonth} />
             <FromDiary />
           </>
