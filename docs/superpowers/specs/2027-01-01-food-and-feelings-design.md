@@ -1,6 +1,6 @@
 # Food and feelings in one diary
 
-**Stage** — 1 January 2027. The database change and the connector are live. The app gets the shared diary and Clinic in v0.1.8. The connector’s field for a medical bill is still to come. It adds to [the product brief](../../PRODUCT.md) and [the note on Claude and Bao](../../design/claude-and-bao.md). **Decided** means Titus chose it. **Proposed** means Claude suggested it and it can still change. All examples are made up.
+**Stage** — 1 January 2027. The database change and the connector are live. The app gets the shared diary and Clinic in v0.1.8. The connector’s field for a medical bill comes with v0.1.9. It adds to [the product brief](../../PRODUCT.md) and [the note on Claude and Bao](../../design/claude-and-bao.md). **Decided** means Titus chose it. **Proposed** means Claude suggested it and it can still change. All examples are made up.
 
 ## Why
 
@@ -90,7 +90,7 @@ A bout of `head`, `tummy` or `skin` lists the meals and drinks from the 24 hours
 
 **`log_meal`, `find_meals` and `get_totals` also return `feeling_now`**, the bouts still going. One with no news for 14 days is left out. That is what makes it one diary for Claude: it sees the sore throat as it logs the ice cream, without having to remember to look. If feelings can't be read, `feeling_now` is null and the meal still saves.
 
-**Still to come: the medical bill.** `log_feeling` and `update_feeling` need a field for it. Show it in dollars, as meals do with `paid_sgd`. Until then, `find_feelings` returns a bill saved in the app as raw `cents`.
+**A medical bill is `paid_sgd`**, in dollars, as with meals. `log_feeling` and `update_feeling` take it, and every reply shows it. `find_feelings` adds up the bills in `medical_bills`, by the same dates as Clinic. `get_totals` stays food only.
 
 Logs hold the tool's name and a code, never what was felt. Feelings are never sent to “Ask Bao online”.
 

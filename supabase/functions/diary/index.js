@@ -114,6 +114,7 @@ import { z } from "npm:zod@4.6.7";
 
 // src/diary.ts
 var feelingTypes = ["head", "tummy", "cold", "ache", "skin", "other", "checkup"];
+var visitDay = (feeling) => feeling.type === "checkup" ? feeling.date : feeling.doctor;
 function localDate(now = /* @__PURE__ */ new Date()) {
   const month = String(now.getMonth() + 1).padStart(2, "0");
   const day = String(now.getDate()).padStart(2, "0");
@@ -202,6 +203,7 @@ var feelingFields = {
   medicine: z.string().trim().max(300).describe("What they took, in their words"),
   doctor: date.nullable().describe("The date they saw a doctor about it. Null if they didn’t."),
   mc_days: z.preprocess(fromText, z.number().int().min(0).max(365).nullable()).describe("Days of medical leave. Null if none or unknown."),
+  paid_sgd: amount("What the person paid for it in all, in Singapore dollars, after subsidies and claims. Only if they say. For a second bill, send the new total. Never part of food spending. 0 is a free visit."),
   note: z.string().trim().max(1500)
 };
 var spoken = z.string().transform((text) => text.trim().replace(/\s+/g, " ")).pipe(z.string().min(1).max(LONGEST_LINE));
@@ -247,10 +249,12 @@ function toMeal({ cents, ...entry }) {
     note: entry.note
   };
 }
-function toEntry({ paid_sgd, ...rest }) {
+var toFeeling = ({ cents, ...feeling }) => ({ ...feeling, paid_sgd: cents == null ? null : cents / 100 });
+function toStored({ paid_sgd, ...rest }) {
   const given = Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== void 0));
   return paid_sgd === void 0 ? given : { ...given, cents: paid_sgd === null ? null : Math.round(paid_sgd * 100) };
 }
+var toEntry = (given) => toStored(given);
 function sound(feeling, today) {
   if (feeling.type === "checkup") feeling = { ...feeling, level: null, last_day: feeling.date, over: true };
   const { date: first, last_day, doctor } = feeling;
@@ -329,7 +333,7 @@ async function openDiary(diary) {
       let timer;
       const late = new Promise((done) => timer = setTimeout(done, PATIENCE, null));
       const read = between("feelings", newsSince(today), today).then(
-        (all) => all.filter((f) => !f.over),
+        (all) => all.filter((f) => !f.over).map(toFeeling),
         (error) => {
           console.error(`feeling_now: ${codeOf(error)}`);
           return null;
@@ -532,12 +536,14 @@ function registerTools(server, diary, now) {
           medicine: given.medicine ?? "",
           doctor: given.doctor ?? null,
           mc_days: given.mc_days ?? null,
-          note: given.note ?? ""
+          cents: null,
+          note: given.note ?? "",
+          ...toStored({ paid_sgd: given.paid_sgd })
         },
         today.date
       );
       const earlier = await find("feelings", bout);
-      if (earlier) return { status: "already_saved", feeling: earlier.details };
+      if (earlier) return { status: "already_saved", feeling: toFeeling(earlier.details) };
       if (feeling.type !== "checkup" && first < today.date && given.over === void 0 && given.last_day !== today.date)
         throw new Mistake("Is it still there? Nothing was saved. Send it again with over false if it is, or over true if it has gone, and last_day if they said when it ended. If you can’t tell, ask the person.");
       if (!allow_duplicate) {
@@ -547,20 +553,20 @@ function registerTools(server, diary, now) {
           (f) => f.type === feeling.type && (f.type === "checkup" ? f.date === feeling.date : !f.over && f.last_day >= recent || f.date <= feeling.last_day && f.last_day >= feeling.date)
         );
         const twin = twins.find((f) => tidy(f.name) === tidy(feeling.name)) ?? twins[0];
-        if (twin) return { status: "possible_duplicate", feeling: twin };
+        if (twin) return { status: "possible_duplicate", feeling: toFeeling(twin) };
       }
       const added = await add("feelings", feeling);
-      if (added) return { status: "saved", feeling: added };
+      if (added) return { status: "saved", feeling: toFeeling(added) };
       const other = await find("feelings", bout);
       if (!other) throw new DiaryError("error");
-      return { status: "already_saved", feeling: other.details };
+      return { status: "already_saved", feeling: toFeeling(other.details) };
     })
   );
   server.registerTool(
     "update_feeling",
     {
       title: "Update how the body feels",
-      description: "Changes only the fields you give. Still there today: set last_day to today. Gone: set over to true, and last_day only if they say when it last bothered them. Worse than before: raise the level. Null makes level, doctor or mc_days unknown again.",
+      description: "Changes only the fields you give. Still there today: set last_day to today. Gone: set over to true, and last_day only if they say when it last bothered them. Worse than before: raise the level. A bill: set paid_sgd to what they have paid for it in all. Null makes level, doctor, mc_days or paid_sgd unknown again.",
       inputSchema: z.strictObject({
         id: z.string().min(1).max(200).describe("The bout’s ID, from another tool’s reply"),
         ...z.object({ ...feelingFields, date, time: time.nullable() }).partial().shape
@@ -568,21 +574,21 @@ function registerTools(server, diary, now) {
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
     },
     answer("update_feeling", async ({ id: bout, ...given }, diary2) => {
-      const changes = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== void 0));
+      const changes = toStored(given);
       if (!Object.keys(changes).length) throw new Mistake("Give at least one field to change.");
       const change = (before) => {
         const after = { ...before, ...changes };
         if (!changes.last_day && after.last_day < after.date) after.last_day = after.date;
         return sound(after, diary2.today.date);
       };
-      return { feeling: await correct(diary2, "feelings", bout, change, noFeeling) };
+      return { feeling: toFeeling(await correct(diary2, "feelings", bout, change, noFeeling)) };
     })
   );
   server.registerTool(
     "find_feelings",
     {
       title: "Find how the body felt",
-      description: `Lists headaches, colds, check-ups and so on that were there on any of the dates, newest first. Covers the last year unless you give dates. Returns at most ${MOST_FEELINGS}, and more is true if there are others. counts covers all of them, by type. To see what came before one, use find_meals for that day and the day before. A few meals before a stomachache are suspects, not proof, and a day with nothing logged isn’t proof that the person was well.`,
+      description: `Lists headaches, colds, check-ups and so on that were there, or had a doctor’s visit, on any of the dates, newest first. Covers the last year unless you give dates. Returns at most ${MOST_FEELINGS}, and more is true if there are others. counts covers all of them, by type. medical_bills adds up what was paid in those dates, by the day of the visit, or the day it started if there was none, and says how many have a bill. It is null if none has one. Keep it apart from food spending. To see what came before one, use find_meals for that day and the day before. A few meals before a stomachache are suspects, not proof, and a day with nothing logged isn’t proof that the person was well.`,
       inputSchema: z.strictObject({
         from: date.optional(),
         to: date.optional(),
@@ -596,10 +602,20 @@ function registerTools(server, diary, now) {
       const first = from ?? shiftDate(last, -365);
       if (first > last) throw new Mistake("from must not be after to.");
       const start = (f) => f.date + (f.time ?? "");
-      const feelings = (await between("feelings", first, last)).filter((f) => (!type || f.type === type) && (!name || tidy(f.name).includes(tidy(name)))).sort((a, b) => start(a) < start(b) ? 1 : -1);
+      const inside = (day) => first <= day && day <= last;
+      const feelings = (await between("feelings", "0001-01-01", "9999-12-31")).filter((f) => f.date <= last && f.last_day >= first || inside(visitDay(f) ?? "")).filter((f) => (!type || f.type === type) && (!name || tidy(f.name).includes(tidy(name)))).sort((a, b) => start(a) < start(b) ? 1 : -1);
       const counts = {};
       for (const f of feelings) counts[f.type] = (counts[f.type] ?? 0) + 1;
-      return { from: first, to: last, feelings: feelings.slice(0, MOST_FEELINGS), more: feelings.length > MOST_FEELINGS, counts };
+      const bills = feelings.filter((f) => f.cents != null && inside(visitDay(f) ?? f.date));
+      const paid_sgd = bills.reduce((sum, f) => sum + (f.cents ?? 0), 0) / 100;
+      return {
+        from: first,
+        to: last,
+        feelings: feelings.slice(0, MOST_FEELINGS).map(toFeeling),
+        more: feelings.length > MOST_FEELINGS,
+        counts,
+        medical_bills: bills.length ? { paid_sgd, entries: bills.length } : null
+      };
     })
   );
   server.registerTool(
@@ -613,7 +629,7 @@ function registerTools(server, diary, now) {
     answer("delete_feeling", async ({ id: bout }, { remove }) => {
       const gone = await remove("feelings", bout);
       if (!gone) throw noFeeling();
-      return { deleted: gone };
+      return { deleted: toFeeling(gone) };
     })
   );
   server.registerTool(

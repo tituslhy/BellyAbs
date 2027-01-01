@@ -1,4 +1,4 @@
-import { feelingTypes, shiftDate, type Diary, type Entry, type Feeling } from './diary'
+import { feelingTypes, shiftDate, visitDay, type Diary, type Entry, type Feeling } from './diary'
 import { dayNumber, newestFeeling, ongoing } from './feelings'
 
 export const doctorPicture = '/doctor-siu-mai.webp'
@@ -36,7 +36,7 @@ export function clinicYear(feelings: Feeling[], today: string) {
   const records: Feeling[] = []
   const bills = { cents: 0, count: 0 }
   for (const f of feelings) {
-    const visit = f.type === 'checkup' ? f.date : f.doctor
+    const visit = visitDay(f)
     const inYear = visit && visit >= first && visit <= today
     if (inYear) days.get(visit)!.visits.push(f)
     if (f.cents != null && (visit ? inYear : f.date >= first && f.date <= today)) {
