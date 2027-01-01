@@ -1,6 +1,6 @@
 # BellyAbs
 
-A mobile-first food diary with Bao, a xiao long bao who loves a good meal. Log meals, caffeine and out-of-pocket costs together. Review your day on Today, search the Journal or tap a bar in Trends to revisit a day.
+A mobile-first diary for food and how your body feels. Log meals, caffeine and food spending with Bao, a xiao long bao who loves a good meal. Review your day on Today, search the Journal or tap a bar in Trends → Food to revisit a day.
 
 ## Set up
 
@@ -24,13 +24,21 @@ If this computer already runs an older BellyAbs, finish steps 1 to 4 first. `npm
 
 Try a Quick add tile, enter the full price, choose a portion and save. Tap a meal to edit or delete it. You can also enter your own foods with the plus button. Save frequent orders as favourites. Tap Bao for quick questions about your logs. Set a birthday under You to get a birthday greeting.
 
+## Food and feelings
+
+Tap **+** and choose **Feeling something** to log a physical complaint or a check-up. You can leave the time and severity blank. Under **Medicine, doctor and notes**, add a visit, medical leave or the bill you paid after subsidies and claims. Leave a missing bill blank. Enter 0 for a visit that cost you nothing.
+
+Today and Journal show feelings alongside meals. Tap **Still there** to confirm a bout through today. **Better** closes it and asks for the last day if it’s been more than a day since you checked in. Bao can ask how you’re doing for up to a week without an answer.
+
+In **Trends → Clinic**, Doctor Siu Mai shows the current year. Tap a month for individual days, or a type to see severity. A blank day means nothing was recorded. Open a head, tummy or skin entry to see meals and drinks around the start. These are clues only. Medical bills have their own total in Clinic and stay out of food spending. **Keep Bao quiet** silences Doctor Siu Mai too.
+
 ## Where the diary lives
 
 The diary is online, behind your login. The database gives each login its own rows. It gives signed-out visitors nothing, unless they hold the connector's key (see below).
 
 - **No internet:** BellyAbs shows the copy saved on the device, and when it was saved. You can look back but not log. Signing out clears that copy.
 - **Meals from the older, browser-only version:** they are copied online once, the first time you sign in. This has to happen in the same browser, at the same address. The originals stay in that browser.
-- **Backups:** the free Supabase plan has none. Under You, download a JSON copy now and then. **Restore from a file** adds whatever is missing and never replaces or deletes anything.
+- **Backups:** the free Supabase plan has none. Under You, download a JSON copy now and then. It includes feelings and medical bills when available. Keep it private. Older meal-only files still work. **Restore from a file** adds whatever is missing and never replaces or deletes anything.
 - **Pausing:** the free plan pauses a project after about a week with little activity. Your meals are kept, and BellyAbs is view only until you wake the project from the Supabase dashboard.
 
 ## Put it online
@@ -66,7 +74,7 @@ The section stays hidden until the sender is set up:
 
 ## The Claude connector
 
-The connector lets the Claude app log, find, correct and delete meals, add up spending and nutrition, list favourites, leave a line for Bao, send a notification and change the lines of Bao's reminders. It can also log and look up how the body feels, such as a headache or a cold, and leave a line for Doctor Siu Mai. The app doesn't show those two yet. Bao says the line on that day's page, unless you keep him quiet or it's your birthday. The connector doesn't take photos yet.
+The connector lets the Claude app log, find, correct and delete meals, add up spending and nutrition, list favourites, leave a line for Bao, send a notification and change the lines of Bao's reminders. It can also log and look up how the body feels, such as a headache or a cold, and leave a line for Doctor Siu Mai. Doctor Siu Mai says her line in Clinic. Bao says his on Today, unless you keep him quiet or it's your birthday. The connector doesn't take photos yet.
 
 It runs as a Supabase function called `diary`. The source is in `connector/`, and `npm run build:connector` bundles it into the file that Supabase runs. Claude has signed in through it on a real Supabase project. It hasn't been tried in the Claude phone app yet.
 
@@ -107,7 +115,7 @@ It has its own login, so it never needs your password. A link in the database le
 
 Tap **+**, type a description with an optional price in **Name**, then tap **Estimate from text**. Try “Doom 2 piece meal $12”. The app checks exact favourites and local recipes first, including the [KFC Singapore meals](https://www.kfc.com.sg/menu) with [third-party calorie estimates](https://halalcrowd.sg/menus/kfc/). Check the portion, adjust any values and tap **Save entry**. A manually entered amount takes priority over the description. Menu prices never determine your spending.
 
-When a local match is missing, **Ask Bao online** is optional. It sends the remaining meal description to OpenAI, where GPT-6 Luna can search the web. Charges may apply. The server uses `OPENAI_API_KEY` from its process environment. To explicitly load a local .env file yourself, stop the preview, run `npm run build` and then `npm run start:ai` on the same port. Keep this server on loopback.
+When a local match is missing, **Ask Bao online** is optional. It leaves feeling records out and sends the remaining meal description to OpenAI, where GPT-6 Luna can search the web. Charges may apply. The server uses `OPENAI_API_KEY` from its process environment. To explicitly load a local .env file yourself, stop the preview, run `npm run build` and then `npm run start:ai` on the same port. Keep this server on loopback.
 
 Nutrition fields describe a full serving. The diary multiplies them by the fraction consumed. It keeps the entire amount paid, including S$0 for a gift. A dash indicates missing data and an asterisk flags an incomplete sum. Daily and weekly totals describe logged entries only.
 

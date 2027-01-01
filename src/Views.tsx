@@ -3,45 +3,64 @@ import { ChevronLeft, ChevronRight, Heart, Search, Trash2 } from 'lucide-react'
 import { parseBackup } from './backup'
 import { OfflineError, type Added } from './cloud'
 import { autosave, type SaveState } from './autosave'
-import { shiftDate, summarise, type Diary, type Entry, type Preferences } from './diary'
+import { shiftDate, summarise, type Diary, type Entry, type Feeling, type Preferences } from './diary'
+import { Clinic } from './ClinicView'
+import { DayList } from './FeelingList'
+import { midSentence, toAskAbout, typeNames } from './feelings'
 import { ReminderSettings } from './ReminderSettings'
-import { dateLabel, displayTime, MealList, metrics, money, totalText, type Metric } from './summary'
+import { dateLabel, displayTime, metrics, money, totalText, type Metric } from './summary'
 
-export function Journal({ entries, edit }: { entries: Entry[]; edit: (entry: Entry) => void }) {
+export function Journal({ entries, feelings, today, editMeal, editFeeling }: {
+  entries: Entry[]
+  feelings?: Feeling[]
+  today: string
+  editMeal: (entry: Entry) => void
+  editFeeling: (feeling: Feeling) => void
+}) {
   const [search, setSearch] = useState('')
-  const matches = entries.filter((e) =>
-    (e.name + ' ' + e.note).toLowerCase().includes(search.trim().toLowerCase()),
-  )
-  const days = [...new Set(matches.map((e) => e.date))]
+  const found = (...text: string[]) => text.join(' ').toLowerCase().includes(search.trim().toLowerCase())
+  const matches = entries.filter((e) => found(e.name, e.note))
+  // Each bout is listed once, on the day it began.
+  const felt = (feelings ?? []).filter((f) => found(f.name, f.note, f.medicine, typeNames[f.type]))
+  const days = [...new Set([...matches, ...felt].map((e) => e.date))].sort((a, b) => b.localeCompare(a))
+  const empty = !entries.length && !feelings?.length
   const bao = <img src="/bao-company.webp" alt="" />
   return (
     <section className="panel journal">
       <div className="section-heading">
         <h1>Journal</h1>
-        {entries.length > 0 && bao}
+        {!empty && bao}
       </div>
+      {!feelings && <p>Your feelings couldn’t be loaded, so only meals are here.</p>}
       <label className="search">
         <Search size={19} />
         <input
           type="search"
-          placeholder="Find a meal or drink"
+          placeholder="Find a meal, drink or feeling"
           aria-label="Search diary"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
       </label>
-      {!entries.length ? (
+      {empty ? (
         <div className="journal-empty">
           {bao}
           <p>Your meals will appear here as you log them.</p>
         </div>
       ) : (
-        !matches.length && <p>No matches. Try another name.</p>
+        !days.length && <p>No matches. Try another name.</p>
       )}
       {days.map((d) => (
         <section className="group" key={d}>
           <h3>{dateLabel(d, { day: 'numeric', month: 'short', year: 'numeric', weekday: 'short' })}</h3>
-          <MealList items={matches.filter((e) => e.date === d)} edit={edit} />
+          <DayList
+            meals={matches.filter((e) => e.date === d)}
+            feelings={felt.filter((f) => f.date === d)}
+            day={d}
+            today={today}
+            editMeal={editMeal}
+            editFeeling={editFeeling}
+          />
         </section>
       ))}
     </section>
@@ -53,15 +72,29 @@ export function weekDays(day: string) {
   return Array.from({ length: 7 }, (_, i) => shiftDate(day, i - ((weekday + 6) % 7)))
 }
 
-export function Trends({
-  entries,
-  today,
-  visit,
-}: {
-  entries: Entry[]
-  today: string
+export function Trends({ visit, ...props }: Omit<React.ComponentProps<typeof Clinic>, 'children'> & {
   visit: (day: string) => void
 }) {
+  const [clinic, setClinic] = useState(false)
+  const title = (
+    <div className="trends-title">
+      <h1>Trends</h1>
+      <div className="either" role="group" aria-label="Trends">
+        <button aria-pressed={!clinic} onClick={() => setClinic(false)}>Food</button>
+        <button aria-pressed={clinic} onClick={() => setClinic(true)}>Clinic</button>
+      </div>
+    </div>
+  )
+  if (clinic) return <Clinic {...props}>{title}</Clinic>
+  return (
+    <section className="panel trends">
+      {title}
+      <FoodTrends entries={props.diary.entries} today={props.today} visit={visit} />
+    </section>
+  )
+}
+
+function FoodTrends({ entries, today, visit }: { entries: Entry[]; today: string; visit: (day: string) => void }) {
   const [offset, setOffset] = useState(0)
   const [metric, setMetric] = useState<Metric>('kcal')
   const days = weekDays(shiftDate(today, offset))
@@ -71,11 +104,11 @@ export function Trends({
   const max = Math.max(1, ...daily.map((t) => t[metric].value ?? 0))
   const count = new Set(selected.map((e) => e.date)).size
   return (
-    <section className="panel trends">
+    <>
       <div className="section-heading">
-        <h1>Trends</h1>
+        <label htmlFor="food-measure">Measure</label>
         <select
-          aria-label="Measure"
+          id="food-measure"
           value={metric}
           onChange={(e) => setMetric(e.target.value as Metric)}
         >
@@ -148,7 +181,7 @@ export function Trends({
           <b>{totalText(totals, 'cents')}</b>
         </div>
       </div>
-    </section>
+    </>
   )
 }
 
@@ -161,13 +194,15 @@ type SettingsProps = {
   restore: (file: Diary) => Promise<Added>
 }
 
-function counts(meals: number, favourites: number) {
+/** Mentions feelings only when there are some. */
+function counts(meals: number, favourites: number, feelings = 0) {
   const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
-  return `${count(meals, 'meal')} and ${count(favourites, 'favourite')}`
+  const rest = `${count(favourites, 'favourite')}${feelings ? ` and ${count(feelings, 'feeling')}` : ''}`
+  return `${count(meals, 'meal')}${feelings ? ', ' : ' and '}${rest}`
 }
 
 function DiaryFiles({ diary, viewOnly, restore }: Pick<SettingsProps, 'diary' | 'viewOnly' | 'restore'>) {
-  const { entries, favourites, preferences } = diary
+  const { entries, favourites, preferences, feelings } = diary
   const picker = useRef<HTMLInputElement>(null)
   const choose = useRef<HTMLButtonElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
@@ -214,7 +249,7 @@ function DiaryFiles({ diary, viewOnly, restore }: Pick<SettingsProps, 'diary' | 
       const added = await restore(pending)
       const skipped = added.skipped.length ? ` Couldn’t add ${added.skipped.join(', ')}.` : ''
       setPending(undefined)
-      setMessage(`Added ${counts(added.entries, added.favourites)}.${skipped}`)
+      setMessage(`Added ${counts(added.entries, added.favourites, added.feelings)}.${skipped}`)
     } catch (reason) {
       setMessage('')
       setError(reason instanceof OfflineError
@@ -230,10 +265,11 @@ function DiaryFiles({ diary, viewOnly, restore }: Pick<SettingsProps, 'diary' | 
       <a
         className="inline"
         download="bellyabs-diary.json"
-        href={'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify({ entries, favourites, preferences }))}
+        href={'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify({ entries, favourites, preferences, feelings }))}
       >
         Download diary (JSON)
       </a>
+      {!feelings && <p>Your feelings couldn’t be loaded, so this file leaves them out.</p>}
       <input
         hidden
         ref={picker}
@@ -251,7 +287,7 @@ function DiaryFiles({ diary, viewOnly, restore }: Pick<SettingsProps, 'diary' | 
       </button>
       <div role="status" id="restore-status">
         {message || (pending && (
-          <>This file has {counts(pending.entries.length, pending.favourites.length)}. Missing ones will be added. Nothing is replaced.</>
+          <>This file has {counts(pending.entries.length, pending.favourites.length, pending.feelings?.length)}. Missing ones will be added. Nothing is replaced.</>
         ))}
       </div>
       {error && <div role="alert">{error}</div>}
@@ -436,11 +472,18 @@ export function Settings({ diary, viewOnly, signOut, save, remove, restore }: Se
   )
 }
 
-export function baoMessage(items: Entry[], prefs: Preferences, date: string, line?: string) {
+/** `going` is what is bothering the person today. Bao asks about it once a day, and never teases about it. */
+export function baoMessage(items: Entry[], prefs: Preferences, date: string, line?: string, going: Feeling[] = []) {
   if (prefs.quiet) return 'I’m here if you need me.'
   if (prefs.birthday === date.slice(5))
     return 'Happy birthday' + (prefs.name ? ', ' + prefs.name : '') + '! I brought the party hat. 🎉'
   if (line) return line
+  const ask = toAskAbout(going, date)
+  if (ask)
+    return ask.name.length > 40
+      ? 'Feeling any better today? I kept your blanket warm.'
+      : `Any news on the ${midSentence(ask.name)}? I kept your blanket warm.`
+  if (going.some((f) => f.last_day === date)) return 'Rest up. I’ll stay right here with the soup.'
   if (!items.length)
     return prefs.name
       ? 'Hi, ' + prefs.name + '! What’s on the menu?'

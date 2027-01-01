@@ -1,0 +1,360 @@
+.trends-title,
+.doctor,
+.clinic-key,
+.clinic-key span,
+.clinic-filters button {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.trends-title {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.trends-title .either {
+  margin: 0;
+  gap: 0;
+}
+.trends-title button {
+  flex: auto;
+  padding-inline: 1rem;
+}
+.trends .section-heading {
+  margin-top: 1rem;
+}
+.trends .section-heading label {
+  font-weight: 850;
+}
+
+body:has(.clinic) {
+  background: linear-gradient(white 6rem, #ecfaf5 22rem, var(--paper) 40rem);
+}
+.inner:has(.clinic) {
+  max-width: 1120px;
+  margin-top: 1rem;
+}
+.clinic {
+  overflow-wrap: anywhere;
+}
+.clinic :is(button, summary) {
+  min-height: 44px;
+  min-width: 44px;
+  scroll-margin-block: 1rem 7rem;
+}
+.clinic .hero {
+  min-height: 0;
+  padding: 0 1% 1.25rem;
+  gap: 1rem;
+}
+.clinic .trends-title {
+  display: grid;
+  gap: 1rem;
+}
+.clinic h1 {
+  font-size: 3rem;
+}
+.clinic .either {
+  background: #edf4f2;
+}
+.doctor {
+  justify-content: center;
+  width: 65%;
+  gap: 1rem;
+}
+.portrait {
+  position: relative;
+  flex: none;
+  width: min(40%, 214px);
+  border-radius: 22%;
+  background: var(--mint);
+}
+.portrait img {
+  width: 100%;
+  display: block;
+}
+.glow {
+  position: absolute;
+  top: 25%;
+  left: 50%;
+  width: 16%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  color: #ff9c25;
+  background: color-mix(in srgb, currentColor 45%, transparent);
+  box-shadow: 0 0 6px 2px currentColor, 0 0 20px 6px color-mix(in srgb, currentColor 48%, transparent);
+}
+.glow.meh { color: #ff6b32; }
+.glow.awful { color: #ee3530; }
+.doctor .bubble {
+  max-width: 22rem;
+  box-shadow: 0 6px 22px #284c4110;
+}
+.clinic .columns {
+  grid-template-columns: 1.18fr 1fr;
+  gap: 1.15rem;
+  margin-top: 1.15rem;
+}
+.clinic .panel {
+  padding: 1.45rem;
+  box-shadow: 0 4px 18px #325a4d08, 0 0 0 1px #e4f0ec;
+}
+.clinic h2 { font-size: 1.5rem; }
+.clinic .section-heading { flex-wrap: wrap; }
+.clinic-count {
+  background: var(--mint);
+  border-radius: 2rem;
+  padding: .32rem .75rem;
+  font-size: .88rem;
+  font-weight: 850;
+}
+.clinic .hint {
+  font-size: .9rem;
+  margin: .35rem 0 0;
+}
+.clinic-months {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .45rem 2%;
+  margin: 1rem -.3rem .65rem;
+}
+.clinic-month {
+  border-radius: 15px;
+  padding: .45rem 6%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .3rem;
+  font-size: .9rem;
+}
+.clinic-month.current {
+  background: #ebfaf5;
+  box-shadow: inset 0 0 0 1px #c6eade;
+}
+.month-dots,
+.month-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.month-dots {
+  width: 100%;
+  max-width: 118px;
+  gap: 3px;
+}
+.day-symbol,
+.split {
+  display: block;
+  position: relative;
+  width: 14px;
+  height: 14px;
+}
+.month-dots .day-symbol {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+}
+.day-symbol > :is(.mark, .split) {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.clinic .future {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px #dae5e2;
+}
+.clinic .excluded {
+  background: white;
+  box-shadow: inset 0 0 0 1px #829493;
+}
+.is-today {
+  outline: 1.5px solid var(--ink);
+  outline-offset: 1px;
+}
+.clinic .split {
+  display: flex;
+  gap: 1px;
+  border-radius: 25%;
+  overflow: hidden;
+  transform: rotate(45deg) scale(.85);
+}
+.split .mark {
+  flex: 1;
+  transform: none;
+  clip-path: none;
+  border-radius: 0;
+  height: 100%;
+}
+.day-symbol > .mark.checkup {
+  position: absolute;
+  inset: 20%; /* small enough to leave the day's own shape showing */
+  width: 60%;
+  height: 60%;
+  border-radius: 50%;
+  background: white;
+}
+.clinic-key {
+  gap: .4rem .9rem;
+  margin-top: .7rem;
+  flex-wrap: wrap;
+  font-size: .82rem;
+  color: var(--muted);
+}
+.clinic-key span { gap: .33rem; }
+.clinic .mark:is(.mild, .meh, .awful, .unknown) {
+  border-radius: 50%;
+  clip-path: none;
+  transform: none;
+}
+.clinic .mark.mild {
+  background: color-mix(in srgb, var(--type) 46%, white);
+  transform: scale(.72);
+}
+.clinic .mark.meh { transform: scale(.88); }
+.clinic .mark.awful {
+  background: color-mix(in srgb, var(--type) 65%, #25102c);
+  outline: 1px solid var(--ink);
+}
+.clinic .mark.unknown {
+  background: white;
+  border: 2px solid var(--type);
+}
+.filter-title {
+  border-top: 1px solid var(--edge);
+  margin-top: 1rem;
+  padding-top: .9rem;
+}
+.clinic-filters {
+  margin-top: .65rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .45rem;
+}
+.clinic-filters button {
+  text-align: left;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  padding: .55rem .75rem;
+  font-size: .92rem;
+  background: #fbfdfc;
+}
+.clinic-filters b { margin-left: auto; }
+.clinic-filters [aria-pressed='true'],
+.month-days [aria-pressed='true'] {
+  background: var(--mint);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+.show-all {
+  flex: none;
+  background: var(--soft);
+  color: var(--purple);
+  border-radius: 2rem;
+  padding: .55rem 1rem;
+  font-size: .94rem;
+}
+.show-all.more {
+  margin-top: .45rem;
+  width: 100%;
+}
+.clinic details + details { border-top: 1px solid var(--edge); }
+.clinic summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  gap: .6rem;
+  align-items: center;
+  padding: .95rem .2rem;
+  font-size: .95rem;
+  border-radius: 10px;
+}
+.clinic summary::-webkit-details-marker { display: none; }
+.clinic summary::after {
+  content: '';
+  flex: none;
+  margin: 0 .25rem 0 auto;
+  width: .46rem;
+  height: .46rem;
+  border: solid var(--purple);
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+}
+.clinic details[open] summary::after { transform: rotate(45deg); }
+.clinic-note {
+  padding: 0 .2rem .3rem;
+  font-size: .92rem;
+}
+.clinic-note p {
+  margin: 0 0 .6rem;
+  color: var(--ink);
+}
+.before, .day-note {
+  border-radius: 18px;
+  background: var(--paper);
+  padding: .8rem;
+}
+.before small, .month-days > span {
+  color: var(--muted);
+  font-size: .82rem;
+}
+.before ul {
+  list-style: none;
+  padding: 0;
+  margin: .55rem 0 0;
+}
+.before li {
+  display: flex;
+  justify-content: space-between;
+  gap: .35rem;
+  flex-wrap: wrap;
+  padding: .32rem 0;
+}
+
+.clinic-dialog {
+  width: min(100%, 480px);
+  max-width: 100%;
+  margin: auto;
+}
+.clinic-dialog .sheet-header { padding: 1rem; }
+.month-days {
+  margin: 0 6px;
+  text-align: center;
+}
+.month-days button {
+  padding: .25rem 0;
+  display: grid;
+  place-items: center;
+  gap: 3px;
+  border-radius: 14px;
+}
+.month-days small { display: none; }
+.day-note { margin: 1rem; }
+.day-note p { margin: .4rem 0 0; }
+.clinic :is(.clinic-month, summary, .month-days button, .clinic-filters button):hover {
+  background-color: #ecf9f5;
+}
+@media (max-width: 930px) {
+  .clinic .hero { padding: 0 0 1rem; display: grid; gap: .9rem; }
+  .clinic .trends-title { display: flex; gap: .55rem; }
+  .clinic h1 { font-size: 1.9rem; margin-left: .25rem; }
+  .doctor { width: 100%; gap: 3%; }
+  .portrait { width: min(44%, 214px); }
+  .doctor .bubble { max-width: 53%; padding: 1.1rem 1rem; font-size: 1.15rem; line-height: 1.18; }
+  .doctor .bubble::before { bottom: calc(46% - 10px); }
+  .clinic .columns { gap: 14px; margin-top: 14px; }
+  .clinic .panel { padding: 1rem; }
+  .clinic h2 { font-size: 1.4rem; }
+  .clinic-months { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem 1.5%; margin-top: .65rem; }
+}
+@media (max-width: 360px) {
+  .trends-title button { padding-inline: .8rem; }
+  .clinic .panel { padding: .85rem; }
+  .doctor .bubble { font-size: 1.06rem; padding: .9rem .8rem; }
+  .month-dots { gap: 2px; }
+  .clinic-filters button { font-size: .86rem; padding-inline: .5rem; }
+}
+@media (max-width: 19.99em) {
+  .clinic-filters { grid-template-columns: 1fr; }
+  .month-days { grid-template-columns: repeat(auto-fit, minmax(max(44px, 3em), 1fr)); }
+  .month-days > span { display: none; }
+  .month-days button { grid-column-start: auto !important; }
+  .month-days small { display: block; }
+}

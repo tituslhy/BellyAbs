@@ -294,3 +294,24 @@
 .entry-form .ef-footer button:disabled {
   cursor: default;
 }
+
+.entry-form .ef-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+}
+.entry-form .ef-types button {
+  flex: 1 0 auto;
+  gap: 8px;
+  padding: 0 12px;
+}
+.entry-form .ef-hint {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+  margin: 4px 0 0;
+}
+.entry-form label + .ef-hint {
+  margin-top: -8px;
+}

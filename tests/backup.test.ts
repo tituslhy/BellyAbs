@@ -7,8 +7,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { parseBackup } from '../src/backup'
 import { createCloud, OfflineError, SESSION_KEY, SignInNeeded } from '../src/cloud'
 import { readCopy } from '../src/device-copy'
-import { blankEntry, type Diary, type Entry } from '../src/diary'
-import { putEntry, putPreferences, readDiary, restoreDiary, signIn, useCloud } from '../src/store'
+import { blankEntry, type Diary, type Entry, type Feeling } from '../src/diary'
+import { putEntry, putFeeling, putPreferences, readDiary, restoreDiary, signIn, useCloud } from '../src/store'
 import { Settings } from '../src/Views'
 import { FakeSupabase, memoryStorage } from './fake-supabase'
 
@@ -18,7 +18,15 @@ const drink: Entry = {
 }
 const meal: Entry = { ...blankEntry('0001-01-01'), id: 'rice', name: 'Chicken rice', time: '23:59' }
 const preferences = { name: 'Jo', birthday: '02-29', quiet: true }
-const diary: Diary = { entries: [drink, meal], favourites: [drink], preferences }
+const migraine: Feeling = {
+  id: 'migraine', name: 'Migraine', type: 'head', level: 'awful', date: '2028-02-28', time: '00:00', last_day: '2028-02-29',
+  over: true, medicine: 'Two tablets', doctor: '2028-02-29', mc_days: 1, cents: 4250, note: 'After a late night',
+}
+const dentist: Feeling = {
+  ...migraine, id: 'dentist', name: 'Dentist', type: 'checkup', level: null, date: '2028-03-01', time: null, last_day: '2028-03-01',
+  medicine: '', doctor: null, mc_days: null, cents: 0, note: '',
+}
+const diary: Diary = { entries: [drink, meal], favourites: [drink], preferences, feelings: [dentist, migraine] }
 let server: FakeSupabase
 let storage: ReturnType<typeof memoryStorage>
 
@@ -36,6 +44,8 @@ test('a download keeps unknown values, a free drink and a leap birthday', async 
   await putEntry(drink, true)
   await putEntry(meal, false)
   await putPreferences(preferences)
+  await putFeeling(dentist)
+  await putFeeling(migraine)
   const html = renderToStaticMarkup(createElement(Settings, {
     diary: await readDiary(), viewOnly: false, restore: restoreDiary, save: putPreferences,
     signOut: () => {}, remove: async () => {},
@@ -49,6 +59,7 @@ test('only diary fields survive, even inside meals, favourites and preferences',
   const extra = { ...drink, user_id: 'other' }
   assert.deepEqual(parseBackup(JSON.stringify({
     entries: [extra, meal], favourites: [extra], preferences: { ...preferences, extra: true },
+    feelings: [dentist, { ...migraine, user_id: 'other' }], doctorLines: { '2028-08-15': 'Back again?' },
     copySavedAt: '2028-08-15', extra: 'unknown',
   })), diary)
 })
@@ -66,6 +77,30 @@ test('a file downloaded before saturated fat and cholesterol were tracked still 
   const older = ({ saturated_fat, cholesterol, ...entry }: Entry) => entry
   const file = { ...diary, entries: diary.entries.map(older), favourites: diary.favourites.map(older) }
   assert.deepEqual(parseBackup(JSON.stringify(file)), diary)
+})
+
+test('a file downloaded before feelings were tracked still restores, and says nothing about them', async () => {
+  const { feelings, ...older } = diary
+  const file = parseBackup(JSON.stringify(older))
+  assert.deepEqual(file, older)
+  assert.ok(!('feelings' in file))
+  assert.deepEqual(await restoreDiary(file), { entries: 2, favourites: 1, feelings: 0, skipped: [] })
+})
+
+test('a file says so when it leaves out feelings that couldn’t be read', () => {
+  const page = (shown: Diary) => renderToStaticMarkup(createElement(Settings, {
+    diary: shown, viewOnly: false, restore: restoreDiary, save: putPreferences, signOut: () => {}, remove: async () => {},
+  }))
+  const warning = /feelings couldn’t be loaded/
+  assert.doesNotMatch(page(diary), warning)
+  const { feelings, ...partly } = diary
+  assert.match(page(partly), warning)
+})
+
+test('a feeling without a bill restores with the bill unknown, never as zero', () => {
+  const { cents, ...claudes } = migraine
+  const file = parseBackup(JSON.stringify({ ...diary, feelings: [claudes, dentist] }))
+  assert.deepEqual(file.feelings!.map((f) => f.cents), [null, 0])
 })
 
 function refused(value: unknown) {
@@ -113,6 +148,29 @@ test('checks every meal and favourite, including the last one', () => {
   }
 })
 
+test('checks every feeling, including the last one', () => {
+  const invalid: Record<string, unknown[]> = {
+    id: [undefined, '', 'a'.repeat(201)],
+    name: [undefined, 5, ' '],
+    type: [undefined, 'mood'],
+    level: [undefined, 'dreadful', 3],
+    date: [undefined, '2028-02-30'],
+    time: [undefined, '24:00'],
+    last_day: [undefined, null, '2028-02-27', '2028-02-30'],
+    over: [undefined, 'yes'],
+    medicine: [undefined, null],
+    doctor: [undefined, 'Tuesday'],
+    mc_days: [undefined, -1, 0.5, '2'],
+    cents: [-1, 10.5, '42'],
+    note: [undefined, null],
+  }
+  refused({ ...diary, feelings: {} })
+  refused({ ...diary, feelings: null })
+  refused({ ...diary, feelings: [dentist, { ...migraine, id: dentist.id }] })
+  for (const [key, values] of Object.entries(invalid))
+    for (const value of values) refused({ ...diary, feelings: [dentist, { ...migraine, [key]: value }] })
+})
+
 test('refuses invalid preferences after valid meals', () => {
   for (const change of [
     { name: undefined }, { name: 5 }, { quiet: undefined }, { quiet: 'false' },
@@ -126,16 +184,16 @@ test('restore fills gaps once and keeps online meals, favourites and preferences
   await putEntry(online, true)
   await putPreferences(profile)
   const file = { ...diary, favourites: [drink, meal] }
-  assert.deepEqual(await restoreDiary(file), { entries: 1, favourites: 1, skipped: [] })
-  assert.deepEqual(await restoreDiary(file), { entries: 0, favourites: 0, skipped: [] })
-  assert.deepEqual(await readDiary(), { entries: [online, meal], favourites: [online, meal], preferences: profile, lines: {} })
+  assert.deepEqual(await restoreDiary(file), { entries: 1, favourites: 1, feelings: 2, skipped: [] })
+  assert.deepEqual(await restoreDiary(file), { entries: 0, favourites: 0, feelings: 0, skipped: [] })
+  assert.deepEqual(await readDiary(), { entries: [online, meal], favourites: [online, meal], preferences: profile, lines: {}, feelings: [dentist, migraine], doctorLines: {} })
 })
 
 test('one refused meal is named and the rest are added', async () => {
   const refusedMeal = { ...meal, id: 'pie', name: 'Refused pie' }
   const file = { ...diary, entries: [drink, refusedMeal, meal] }
-  assert.deepEqual(await restoreDiary(file), { entries: 2, favourites: 1, skipped: ['Refused pie'] })
-  assert.deepEqual(await readDiary(), { ...diary, lines: {} })
+  assert.deepEqual(await restoreDiary(file), { entries: 2, favourites: 1, feelings: 2, skipped: ['Refused pie'] })
+  assert.deepEqual(await readDiary(), { ...diary, lines: {}, doctorLines: {} })
 })
 
 test('a missing or switched login blocks restore before sending anything', async () => {
@@ -152,8 +210,8 @@ test('a lost connection partway through can be retried safely', async () => {
   server.intercept = (_, path) => path.includes('/favourites') ? new TypeError('Failed to fetch') : undefined
   await assert.rejects(restoreDiary(diary), OfflineError)
   server.intercept = () => undefined
-  assert.deepEqual(await restoreDiary(diary), { entries: 0, favourites: 1, skipped: [] })
-  assert.deepEqual(await readDiary(), { ...diary, lines: {} })
+  assert.deepEqual(await restoreDiary(diary), { entries: 0, favourites: 1, feelings: 2, skipped: [] })
+  assert.deepEqual(await readDiary(), { ...diary, lines: {}, doctorLines: {} })
 })
 
 test('an older read cannot overwrite the copy refreshed after restore', async () => {
@@ -168,5 +226,5 @@ test('an older read cannot overwrite the copy refreshed after restore', async ()
   await readDiary()
   release()
   await slow
-  assert.deepEqual((await readCopy())?.diary, { ...diary, lines: {} })
+  assert.deepEqual((await readCopy())?.diary, { ...diary, lines: {}, doctorLines: {} })
 })

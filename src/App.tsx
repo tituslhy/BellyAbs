@@ -3,14 +3,16 @@ import { baoPicture } from './bao'
 import { DiaryCalendar } from './DiaryCalendar'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, ChartNoAxesColumn, House, MessageCircle, Plus, UserRound, X } from 'lucide-react'
-import { blankEntry, localDate, repeatEntry, type Diary, type Entry } from './diary'
+import { blankEntry, blankFeeling, localDate, repeatEntry, withFeelings, type Diary, type Entry, type Feeling } from './diary'
 import {
   moveBrowserDiary,
   putEntry,
+  putFeeling,
   putPreferences,
   readDiary,
   removeEntry,
   removeFavourite,
+  removeFeeling,
   restoreDiary,
   signOut,
 } from './store'
@@ -18,11 +20,18 @@ import { OfflineError, SESSION_KEY, SignInNeeded, type Added } from './cloud'
 import { SignIn } from './SignIn'
 import { watchVersions } from './update'
 import { EntryForm } from './EntryForm'
-import { Summary, QuickAdd, MealList, Details, dateLabel, quickMeals } from './summary'
+import { FeelingForm, type FeelingDraft } from './FeelingForm'
+import { DayList, Ongoing } from './FeelingList'
+import { covers, ongoing } from './feelings'
+import { Summary, QuickAdd, Details, dateLabel, quickMeals } from './summary'
 import { Journal, Trends, Settings, AskBao, baoMessage } from './Views'
 
 type Page = 'Today' | 'Journal' | 'Trends' | 'You'
-type Panel = { title: 'Add entry' | 'Edit entry'; entry: Entry } | { title: 'Ask Bao' | 'Daily details' }
+type Panel =
+  | { title: 'Add entry'; entry: Entry; feeling?: FeelingDraft } // with both, the person picks one
+  | { title: 'Edit entry'; entry: Entry }
+  | { title: 'Edit entry'; feeling: Feeling }
+  | { title: 'Ask Bao' | 'Daily details' }
 const tabs = [
   ['Today', House],
   ['Trends', ChartNoAxesColumn],
@@ -47,7 +56,7 @@ function Navigation({ page, go, add, viewOnly }: {
       {links.slice(0, 2)}
       <button className="primary add" aria-label="Add entry" disabled={viewOnly} onClick={add}>
         <Plus size={26} strokeWidth={3} />
-        <span>Log meal</span>
+        <span>Log</span>
       </button>
       {links.slice(2)}
     </nav>
@@ -94,6 +103,21 @@ function Sheet({
   )
 }
 
+/** One log button for both. Each form keeps what was typed while the other is showing. */
+function Either({ meal, feeling, busy }: { meal: React.ReactNode; feeling: React.ReactNode; busy: boolean }) {
+  const [felt, setFelt] = useState<boolean>()
+  return (
+    <>
+      <div className="either" role="group" aria-label="What happened">
+        <button aria-pressed={!felt} disabled={busy} onClick={() => setFelt(felt && false)}>Ate something</button>
+        <button aria-pressed={!!felt} disabled={busy} onClick={() => setFelt(true)}>Feeling something</button>
+      </div>
+      <div hidden={felt}>{meal}</div>
+      {felt !== undefined && <div hidden={!felt}>{feeling}</div>}
+    </>
+  )
+}
+
 type Snapshot = Awaited<ReturnType<typeof readDiary>>
 
 /** Reports the one-time move of meals that were kept in this browser. */
@@ -137,7 +161,7 @@ export function App() {
   const [diary, setDiary] = useState<Snapshot>()
   const [access, setAccess] = useState<'open' | 'signedOut' | 'signingOut' | 'restoreExpired'>('open')
   const [today, setToday] = useState(() => localDate())
-  const [picture, setPicture] = useState(() => baoPicture(new Date()))
+  const [now, setNow] = useState(() => new Date())
   const [selected, setSelected] = useState('')
   const [page, setPage] = useState<Page>('Today')
   const [panel, setPanel] = useState<Panel>()
@@ -168,7 +192,7 @@ export function App() {
     setPage('Today')
     setAccess(reason === 'expired' ? 'signedOut' : reason)
     // Keep just the open draft until the person has seen the warning.
-    setPanel(current => reason === 'expired' && current && 'entry' in current ? current : undefined)
+    setPanel(current => reason === 'expired' && current && ('entry' in current || 'feeling' in current) ? current : undefined)
   }, [])
 
   async function leave() {
@@ -254,7 +278,7 @@ export function App() {
   useEffect(() => {
     const tick = () => {
       setToday(localDate())
-      setPicture(baoPicture(new Date()))
+      setNow(new Date())
     }
     const update = () => {
       tick()
@@ -349,12 +373,23 @@ export function App() {
     window.scrollTo(0, 0)
   }
   const edit = (entry: Entry) => setPanel({ title: 'Edit entry', entry })
-  const add = (entry: Entry = blankEntry(page === 'Today' ? day : today)) =>
-    setPanel({ title: 'Add entry', entry })
+  const editFeeling = (feeling: Feeling) => setPanel({ title: 'Edit entry', feeling })
+  // A feeling can't be logged ahead of time.
+  const add = (date = page === 'Today' ? day : today) =>
+    setPanel({ title: 'Add entry', entry: blankEntry(date), feeling: blankFeeling(date < today ? date : today) })
+  const saveFeeling = (feeling: Feeling, done?: () => void) => change(
+    () => holdOpen(() => putFeeling(feeling)),
+    current => withFeelings(current, list => [...list.filter(f => f.id !== feeling.id), feeling]),
+    done,
+  )
   const close = () => setPanel(current => current === panel ? undefined : current)
   const entries = diary?.entries ?? []
   const favourites = diary?.favourites ?? []
   const items = entries.filter((e) => e.date === day)
+  const feelings = diary?.feelings ?? []
+  const going = ongoing(feelings, today)
+  // What is still going has its own rows above today's list, so it isn't in the list as well.
+  const felt = feelings.filter((f) => covers(f, day) && !(day === today && going.includes(f)))
   const shortcuts = [
     ...favourites,
     ...quickMeals(day).filter(
@@ -405,10 +440,10 @@ export function App() {
               )}
             </div>
             <button className="bao" aria-label="Ask Bao" onClick={() => setPanel({ title: 'Ask Bao' })}>
-              <img src={picture} alt="" />
+              <img src={baoPicture(now, going.length > 0 && diary.preferences.birthday !== today.slice(5))} alt="" />
               <i aria-hidden="true">✦</i>
               <span className="bubble">
-                {baoMessage(items, diary.preferences, day, diary.lines?.[day])}
+                {baoMessage(items, diary.preferences, day, diary.lines?.[day], day === today ? going : [])}
                 <small>
                   <MessageCircle size={14} /> Ask Bao
                 </small>
@@ -419,24 +454,32 @@ export function App() {
             <Summary items={items} details={() => setPanel({ title: 'Daily details' })} />
             <section className="panel log">
               <div className="section-heading">
-                <h2>{day === today ? 'Today’s meals' : 'Meals'}</h2>
+                <h2>{day === today ? 'Today’s log' : 'Log'}</h2>
                 <button className="inline" disabled={viewOnly} onClick={() => add()}>
                   <Plus size={17} strokeWidth={3} /> Add
                 </button>
               </div>
+              {!diary.feelings && <p>Your feelings couldn’t be loaded, so only meals are here.</p>}
+              {day === today && (
+                <Ongoing feelings={going} today={today} viewOnly={viewOnly} save={saveFeeling} edit={editFeeling} />
+              )}
               {items.length === 0 && (
                 <p>{viewOnly ? 'No meals logged for this day.' : 'Pick a quick add or log your own meal.'}</p>
               )}
-              <QuickAdd disabled={viewOnly} items={shortcuts} open={(entry) => add(repeatEntry(entry, day))} />
-              <MealList items={items} edit={edit} />
+              <QuickAdd
+                disabled={viewOnly}
+                items={shortcuts}
+                open={(entry) => setPanel({ title: 'Add entry', entry: repeatEntry(entry, day) })}
+              />
+              <DayList meals={items} feelings={felt} day={day} today={today} editMeal={edit} editFeeling={editFeeling} />
             </section>
           </div>
         </main>
       ) : (
         <main className="container inner">
-          {page === 'Journal' && <Journal entries={entries} edit={edit} />}
+          {page === 'Journal' && <Journal entries={entries} feelings={diary.feelings} today={today} editMeal={edit} editFeeling={editFeeling} />}
           {page === 'Trends' && (
-            <Trends entries={entries} today={today} visit={(date) => go('Today', date)} />
+            <Trends diary={diary} viewOnly={viewOnly} edit={editFeeling} save={saveFeeling} today={today} visit={(date) => go('Today', date)} />
           )}
           {page === 'You' && (
             <Settings
@@ -459,40 +502,62 @@ export function App() {
     </>
   )
 
+  const mealForm = panel && 'entry' in panel && (
+    <EntryForm
+      initial={panel.entry}
+      editing={panel.title === 'Edit entry'}
+      favourites={favourites}
+      viewOnly={viewOnly}
+      onSignIn={!diary ? close : undefined}
+      onSave={(entry, favourite) => change(
+        () => holdOpen(() => putEntry(entry, favourite)),
+        current => ({
+          ...current,
+          entries: [...current.entries.filter(e => e.id !== entry.id), entry].sort(newestFirst),
+        }),
+        () => {
+          close()
+          if (panel.title === 'Add entry' || page === 'Today') go('Today', entry.date)
+        },
+      )}
+      onDelete={() => change(
+        () => holdOpen(() => removeEntry(panel.entry.id)),
+        current => ({
+          ...current,
+          entries: current.entries.filter(e => e.id !== panel.entry.id),
+        }),
+        close,
+      )}
+    />
+  )
+  const draft = panel && 'feeling' in panel ? panel.feeling : undefined
+  const feelingForm = panel && draft && (
+    <FeelingForm
+      initial={draft}
+      editing={panel.title === 'Edit entry'}
+      today={today}
+      viewOnly={viewOnly}
+      onSignIn={!diary ? close : undefined}
+      onSave={(feeling) => saveFeeling(feeling, () => {
+        close()
+        // Where it can be seen: among what is going on, or on the day it began.
+        if (panel.title === 'Add entry') go('Today', feeling.over ? feeling.date : today)
+      })}
+      onDelete={() => change(
+        () => holdOpen(() => removeFeeling(draft.id)),
+        current => withFeelings(current, list => list.filter(f => f.id !== draft.id)),
+        close,
+      )}
+    />
+  )
+
   return (
     <>
       {content}
       {panel && (
         <Sheet panel={panel} close={diary ? close : undefined} saving={saving}>
           {status}
-          {'entry' in panel && (
-            <EntryForm
-              initial={panel.entry}
-              editing={panel.title === 'Edit entry'}
-              favourites={favourites}
-              viewOnly={viewOnly}
-              onSignIn={!diary ? close : undefined}
-              onSave={(entry, favourite) => change(
-                () => holdOpen(() => putEntry(entry, favourite)),
-                current => ({
-                  ...current,
-                  entries: [...current.entries.filter(e => e.id !== entry.id), entry].sort(newestFirst),
-                }),
-                () => {
-                  close()
-                  if (panel.title === 'Add entry' || page === 'Today') go('Today', entry.date)
-                },
-              )}
-              onDelete={() => change(
-                () => holdOpen(() => removeEntry(panel.entry.id)),
-                current => ({
-                  ...current,
-                  entries: current.entries.filter(e => e.id !== panel.entry.id),
-                }),
-                close,
-              )}
-            />
-          )}
+          {mealForm && feelingForm ? <Either meal={mealForm} feeling={feelingForm} busy={saving} /> : mealForm || feelingForm}
           {panel.title === 'Daily details' && <Details items={items} />}
           {panel.title === 'Ask Bao' && <AskBao entries={entries} day={day} />}
         </Sheet>

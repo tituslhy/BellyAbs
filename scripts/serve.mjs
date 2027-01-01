@@ -26,8 +26,10 @@ const types = {
   '/bao-afternoon.webp': 'image/webp',
   '/bao-dinner.webp': 'image/webp',
   '/bao-night.webp': 'image/webp',
+  '/bao-unwell.webp': 'image/webp',
   '/bao-company.webp': 'image/webp',
   '/bao-dashboard.webp': 'image/webp',
+  '/doctor-siu-mai.webp': 'image/webp',
   '/food.webp': 'image/webp',
 }
 

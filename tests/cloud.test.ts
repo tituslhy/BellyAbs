@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { steadyFetch, createCloud, OfflineError, SignInNeeded, type Cloud } from '../src/cloud'
-import { blankEntry, type Entry } from '../src/diary'
+import { blankEntry, type Entry, type Feeling } from '../src/diary'
 import { FakeSupabase, memoryStorage } from './fake-supabase'
 
 const meal = (id: string, more: Partial<Entry> = {}): Entry => ({
@@ -12,6 +12,11 @@ const meal = (id: string, more: Partial<Entry> = {}): Entry => ({
   ...more,
 })
 const blank = { name: '', birthday: '', quiet: false }
+const cough = (id: string, more: Partial<Feeling> = {}): Feeling => ({
+  id, name: 'Cough', type: 'cold', level: 'mild', date: '2028-07-10', time: null, last_day: '2028-07-12',
+  over: false, medicine: '', doctor: null, mc_days: null, note: '', ...more,
+})
+const nothing = { entries: [], favourites: [], preferences: blank, lines: {}, feelings: [], doctorLines: {} }
 let server: FakeSupabase
 let cloud: Cloud
 let storage: ReturnType<typeof memoryStorage>
@@ -37,7 +42,7 @@ test('signing in explains what went wrong', async () => {
 })
 
 test('a new diary is empty, with blank preferences', async () => {
-  assert.deepEqual(await cloud.read(), { entries: [], favourites: [], preferences: blank, lines: {} })
+  assert.deepEqual(await cloud.read(), nothing)
 })
 
 test('the lines Claude leaves for Bao come with the diary, by day, and only this person’s own', async () => {
@@ -119,7 +124,7 @@ test('saving, changing and removing a meal and its favourite', async () => {
   assert.deepEqual(diary.favourites, [meal('fish soup', { cents: 0 })])
   await cloud.removeEntry('1')
   await cloud.removeFavourite('fish soup')
-  assert.deepEqual(await cloud.read(), { entries: [], favourites: [], preferences: blank, lines: {} })
+  assert.deepEqual(await cloud.read(), nothing)
 })
 
 test('a meal the database refuses is an error, not a lost connection', async () => {
@@ -140,7 +145,7 @@ test('adding what is missing never replaces what is online', async () => {
     favourites: [meal('fish soup')],
     preferences: { name: 'Old name', birthday: '', quiet: false },
   }, 'person-a')
-  assert.deepEqual(added, { entries: 1, favourites: 1, skipped: [] })
+  assert.deepEqual(added, { entries: 1, favourites: 1, feelings: 0, skipped: [] })
   const diary = await cloud.read()
   assert.deepEqual(diary.entries.map((e) => e.name), ['Online version', 'Fish soup'])
   assert.equal(diary.preferences.name, 'Mei')
@@ -156,7 +161,7 @@ test('blank preferences are never uploaded, so a later restore can still fill th
 test('one refused meal does not hold back the rest', async () => {
   const entries = Array.from({ length: 100 }, (_, i) => meal(String(i), i === 40 ? { name: 'Refused pie' } : {}))
   const added = await cloud.addMissing({ entries, favourites: [], preferences: blank }, 'person-a')
-  assert.deepEqual(added, { entries: 99, favourites: 0, skipped: ['Refused pie'] })
+  assert.deepEqual(added, { entries: 99, favourites: 0, feelings: 0, skipped: ['Refused pie'] })
   assert.equal(mine().entries.length, 99)
 })
 
@@ -172,7 +177,7 @@ test('the connector’s login never mixes the diary it helps with into its own',
   await cloud.savePreferences({ name: 'Mei', birthday: '07-14', quiet: true })
   await cloud.signOut()
   assert.equal(await cloud.signIn('claude@example.com', 'soup'), 'ok')
-  assert.deepEqual(await cloud.read(), { entries: [], favourites: [], preferences: blank, lines: {} })
+  assert.deepEqual(await cloud.read(), nothing)
   await cloud.removeEntry('1')
   assert.equal(mine().entries.length, 1)
 })
@@ -198,4 +203,67 @@ test('a sign-in that gets lost on the way is sent once more, and nothing else is
   sent = 0
   await assert.rejects(lose(1, 'dropped')('https://example.test/rest/v1/rpc/save_meal', { method: 'POST' }))
   assert.equal(sent, 1)
+})
+
+test('saving, changing and removing a feeling, with a fresh time for Claude to check against', async () => {
+  const before = new Date().toISOString()
+  await cloud.saveFeeling(cough('1'))
+  const sent = server.requests.at(-1)!.body as { user_id: string; updated_at: string }
+  assert.equal(sent.user_id, 'person-a')
+  assert.ok(sent.updated_at >= before)
+  await cloud.saveFeeling(cough('1', { last_day: '2028-07-14', over: true }))
+  assert.deepEqual((await cloud.read()).feelings, [cough('1', { last_day: '2028-07-14', over: true })])
+  await cloud.removeFeeling('1')
+  assert.deepEqual(await cloud.read(), nothing)
+})
+
+test('a feeling needs the right person, a connection and a database that accepts it', async () => {
+  await assert.rejects(cloud.saveFeeling(cough('1'), 'person-b'), SignInNeeded)
+  await assert.rejects(cloud.removeFeeling('1', 'person-b'), SignInNeeded)
+  await assert.rejects(cloud.saveFeeling(cough('1', { name: 'Refused' })), (e) => !(e instanceof OfflineError) && !(e instanceof SignInNeeded))
+  server.mode = 'offline'
+  await assert.rejects(cloud.saveFeeling(cough('1')), OfflineError)
+  assert.equal(mine().feelings.length, 0)
+})
+
+test('Claude’s lines for Doctor Siu Mai come by day, apart from Bao’s, and only this person’s own', async () => {
+  const line = (id: string, text: string) => ({ id, details: { line: text } })
+  mine().bao_lines = [line('2028-07-14', 'Soup day!')]
+  mine().doctor_lines = [line('2028-07-14', 'Back again?')]
+  server.addPerson('person-b', 'ravi@example.com', 'laksa').doctor_lines = [line('2028-07-14', 'Not yours')]
+  server.links.set('person-a', 'person-b')
+  const { lines, doctorLines } = await cloud.read()
+  assert.deepEqual([lines, doctorLines], [{ '2028-07-14': 'Soup day!' }, { '2028-07-14': 'Back again?' }])
+})
+
+test('meals still open when feelings can’t be read, and that never looks like having none', async () => {
+  await cloud.saveMeal(meal('1'))
+  mine().feelings = Array.from({ length: 501 }, (_, i) => String(i).padStart(4, '0')).map((id) => ({ id, details: cough(id) }))
+  const gone = () => Response.json({ code: 'PGRST205', message: 'Could not find the table' }, { status: 404 })
+  const problems: [string, () => Response | Error][] = [
+    ['/feelings', gone],
+    ['/feelings', () => new TypeError('Failed to fetch')],
+    ['id=gt.', () => new TypeError('Failed to fetch')], // a part of them is no better than none
+  ]
+  for (const [where, problem] of problems) {
+    server.intercept = (_, path) => (path.includes(where) ? problem() : undefined)
+    const diary = await cloud.read()
+    assert.equal(diary.entries.length, 1)
+    assert.equal(diary.feelings, undefined)
+    assert.deepEqual(diary.doctorLines, {})
+  }
+  server.intercept = (_, path) => (path.includes('/doctor_lines') ? gone() : undefined)
+  const diary = await cloud.read()
+  assert.equal(diary.feelings!.length, 501)
+  assert.equal(diary.doctorLines, undefined)
+})
+
+test('adding missing feelings keeps the ones online, and comes after the meals', async () => {
+  await cloud.saveFeeling(cough('1', { name: 'Online version' }))
+  const file = { entries: [meal('1')], favourites: [], preferences: blank, feelings: [cough('1'), cough('2'), cough('3', { name: 'Refused' })] }
+  assert.deepEqual(await cloud.addMissing(file, 'person-a'), { entries: 1, favourites: 0, feelings: 1, skipped: ['Refused'] })
+  assert.deepEqual((await cloud.read()).feelings!.map((f) => f.name), ['Online version', 'Cough'])
+  server.intercept = (_, path) => (path.includes('/feelings') ? new TypeError('Failed to fetch') : undefined)
+  await assert.rejects(cloud.addMissing({ ...file, entries: [meal('2')] }, 'person-a'), OfflineError)
+  assert.equal(mine().entries.length, 2)
 })

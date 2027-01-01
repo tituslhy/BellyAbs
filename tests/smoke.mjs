@@ -5,6 +5,7 @@ import { chromium } from 'playwright-core'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { blankEntry, blankFeeling } from '../src/diary.ts'
 import { FakeSupabase } from './fake-supabase.ts'
 
 const output = await mkdtemp(join(tmpdir(), 'bellyabs-ui-'))
@@ -12,7 +13,7 @@ console.log('Screenshots in', output)
 const build = join(output, 'app')
 const version = 'v' + JSON.parse(await readFile('package.json', 'utf8')).version
 const endpoint = 'https://bellyabs.test'
-execFileSync(process.execPath, ['scripts/build.mjs', '--out', build], {
+execFileSync(process.execPath, ['scripts/build.mjs', '--out', build, '--env', '/dev/null'], {
   env: {
     ...process.env,
     BELLYABS_SUPABASE_URL: endpoint,
@@ -547,6 +548,151 @@ try {
   await button('Sign in').click()
   await signedOut()
 
+  // A separate diary keeps Sam's meal and Bao checks independent of ongoing feelings.
+  fake.intercept = () => undefined
+  const rin = fake.addPerson('rin', 'rin@example.test', password)
+  const cough = {
+    ...blankFeeling('2026-12-29'), id: 'cough', type: 'cold', name: 'Cough', level: 'mild',
+    extra: { recordedBy: 'fictional helper' },
+  }
+  rin.feelings.push({ id: cough.id, details: cough })
+  const tea = { ...blankEntry(today), id: 'tea', name: 'Mint tea', kind: 'drink', time: '08:00', cents: 240 }
+  rin.entries.push({ id: tea.id, details: tea })
+  await input('Email').fill('rin@example.test')
+  await input('Password').fill(password)
+  await button('Sign in').click()
+  await shown('.bao img[src="/bao-unwell.webp"]')
+  await page.locator('.bubble').getByText(/Any news on the cough/).waitFor()
+  await layouts('bao-unwell')
+  await page.locator('.ongoing-name').click()
+  await button('Meh').click()
+  await button('Save entry').click()
+  await page.locator('.ongoing-name').filter({ hasText: 'day 3 · meh' }).waitFor()
+  const savedCough = () => rin.feelings.find(row => row.id === cough.id).details
+  assert.deepEqual(savedCough().extra, cough.extra)
+  assert.equal(savedCough().last_day, '2026-12-29')
+  await button('Add entry').click()
+  await button('Feeling something').click()
+  await input('What’s bothering you?').fill('Headache')
+  await button('Head').click()
+  await button('Mild').click()
+  await input('Time, if known').fill('10:00')
+  await button('It’s gone').click()
+  await page.getByText('Medicine, doctor and notes', { exact: true }).click()
+  await input('Saw a doctor on').fill(today)
+  await input('Medical bill').fill('32.80')
+  await input('Anything else').fill('After a morning walk')
+  await layouts('feeling-form')
+  await button('Save entry').click()
+  await visible('Headache')
+  await visible('S$32.80')
+  await visible('S$2.40')
+  await button('Journal').click()
+  await input('Search diary').fill('morning walk')
+  await visible('Headache')
+  assert.equal(await page.locator('.meals button').count(), 1)
+  await button('Trends').click()
+  await visible('S$2.40')
+  assert.doesNotMatch(await page.locator('.trends').innerText(), /32\.80|35\.20/)
+  await button('Clinic').click()
+  await shown('.doctor img[src="/doctor-siu-mai.webp"]')
+  await visible('Medical bills · S$32.80 across 1 entry')
+  await visible('I’ve seen worse. I’ve been steamed.')
+  await layouts('clinic')
+  await button('December, 2 entries').click()
+  const month = page.getByRole('dialog', { name: 'December 2026' })
+  await month.getByRole('button', { name: /30 Dec, No entry/ }).click()
+  await month.getByText('No entry', { exact: true }).waitFor()
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 844 })
+    await snap('picker-clinic-' + width)
+    assert.ok(await month.evaluate(el => el.scrollWidth <= el.clientWidth))
+    assert.ok(await month.locator('.month-days button').evaluateAll(days =>
+      days.length === 31 && days.every(day => day.offsetWidth >= 44 && day.offsetHeight >= 44)))
+  }
+  await button('Close month').click()
+  await button('Still there').click()
+  await button('✓ Still there').waitFor()
+  assert.equal(savedCough().last_day, today)
+  assert.deepEqual(savedCough().extra, cough.extra)
+  await page.locator('.clinic-filters button').filter({ hasText: 'Head' }).click()
+  await visible('Head entries')
+  await page.locator('.clinic summary').click()
+  await visible('Suspects, not proof')
+  await page.locator('.before').getByText('Mint tea').waitFor()
+  await layouts('clinic-head')
+  await button('Show all').click()
+  await button('December, 2 entries').click()
+  await month.getByRole('button', { name: /30 Dec, Cold & flu · Cough/ }).click()
+  await month.getByText('Cold & flu · Cough · meh', { exact: true }).waitFor()
+  await page.keyboard.press('Escape')
+  await button('Today').click()
+  await page.locator('.bubble').getByText(/Rest up/).waitFor()
+
+  await setOffline(true)
+  await page.reload()
+  await copy.waitFor()
+  await shown('.bao img[src="/bao-unwell.webp"]')
+  await disabled(button('Add entry'), button('✓ Still there'), button('Better'))
+  await page.locator('.ongoing-name').click()
+  await disabled(input('What’s bothering you?'), button('Save entry'), button('Delete entry'))
+  await button('Close').click()
+  await button('Trends').click()
+  await button('Clinic').click()
+  await shown('.doctor img[src="/doctor-siu-mai.webp"]')
+  await disabled(button('✓ Still there'), button('Better'))
+  await setOffline(false)
+  await copy.waitFor({ state: 'detached' })
+  await button('Better').click()
+  await visible('Discharged. Don’t come back too soon.')
+  assert.equal(savedCough().over, true)
+  assert.equal(savedCough().last_day, today)
+  await button('You').click()
+  const withFeelings = page.waitForEvent('download')
+  await page.getByRole('link', { name: /Download diary/ }).click()
+  const rinFile = join(output, 'rin.json')
+  await (await withFeelings).saveAs(rinFile)
+  await button('Today').click()
+  await page.locator('.meals').getByText('Headache').click()
+  await button('Delete entry').click()
+  await button('Confirm delete').click()
+  await page.locator('dialog').waitFor({ state: 'detached' })
+  await button('You').click()
+  await selectFile(rinFile)
+  await page.getByText(/This file has 1 meal, 0 favourites and 2 feelings/).waitFor()
+  await button('Restore').click()
+  await visible('Added 0 meals, 0 favourites and 1 feeling.')
+  await button('Today').click()
+  await visible('S$32.80')
+
+  // A check-up's own day is the day of the visit, so moving it leaves no old doctor's date behind.
+  const dentist = { ...blankFeeling('2026-12-20'), id: 'dentist', type: 'checkup', name: 'Dentist', over: true, doctor: '2026-12-20' }
+  rin.feelings.push({ id: dentist.id, details: dentist })
+  await focus()
+  await button('Journal').click()
+  await page.locator('.meals').getByText('Dentist').click()
+  await input('Day of the visit').fill('2026-12-21')
+  await button('Save entry').click()
+  await page.locator('dialog').waitFor({ state: 'detached' })
+  const { date, last_day, doctor } = rin.feelings.find(row => row.id === dentist.id).details
+  assert.deepEqual({ date, last_day, doctor }, { date: '2026-12-21', last_day: '2026-12-21', doctor: null })
+  rin.doctor_lines.push({ id: today, details: { line: longest } })
+  await focus()
+  await button('Trends').click()
+  await button('Clinic').click()
+  await visible(longest)
+  await layouts('clinic-long')
+  fake.intercept = (method, path) => method === 'GET' && path.includes('/feelings')
+    ? Response.json({ message: 'Unavailable' }, { status: 400 }) : undefined
+  await focus()
+  await page.locator('.clinic [role=status]').filter({ hasText: 'couldn’t be loaded' }).waitFor()
+  assert.equal(await page.locator('.clinic .bubble, .clinic-months').count(), 0)
+  fake.intercept = () => undefined
+  await button('You').click()
+  await button('Sign out').click()
+  await button('Confirm sign out').click()
+  await signedOut()
+
   // A browser that still holds the diary from before it went online.
   fake.addPerson('mei', 'mei@example.test', password)
   await page.evaluate(() => new Promise((resolve, reject) => {
@@ -612,7 +758,7 @@ try {
   await signedOut()
   await page.getByRole('alert').filter({ hasText: /login has ended/i }).waitFor()
   assert.deepEqual(errors, [])
-  console.log('Diary, favourites, birthday, offline and layout checks passed.')
+  console.log('Diary, favourites, birthday, feelings, Clinic, offline and layout checks passed.')
 } finally {
   await browser?.close()
   server.kill()

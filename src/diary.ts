@@ -35,6 +35,7 @@ export type Feeling = {
   medicine: string
   doctor: string | null // the date of a visit
   mc_days: number | null // days of medical leave
+  cents?: number | null // what the person paid for it in all. Never part of food spending, and not in what Claude logged before it was tracked.
   note: string
 }
 
@@ -44,6 +45,14 @@ export type Diary = {
   favourites: Entry[]
   preferences: Preferences
   lines?: Record<string, string> // what Claude left for Bao to say, by day
+  // Left out when they couldn't be read. That must never look like having none.
+  feelings?: Feeling[]
+  doctorLines?: Record<string, string> // and for Doctor Siu Mai
+}
+
+/** Changes the feelings, unless they couldn't be read. One new one must not look like all there are. */
+export function withFeelings<T extends Diary>(diary: T, change: (list: Feeling[]) => Feeling[]): T {
+  return diary.feelings ? { ...diary, feelings: change(diary.feelings) } : diary
 }
 
 export function localDate(now = new Date()): string {
@@ -84,6 +93,24 @@ export function blankEntry(day: string): Entry {
     sodium: null,
     cholesterol: null,
     source: '',
+    note: '',
+  }
+}
+
+/** A new feeling. Its type isn't known yet, and its time is left open, because it usually began before it was logged. */
+export function blankFeeling(day: string): Omit<Feeling, 'type'> {
+  return {
+    id: newRecord(day).id,
+    name: '',
+    level: null,
+    date: day,
+    time: null,
+    last_day: day,
+    over: false,
+    medicine: '',
+    doctor: null,
+    mc_days: null,
+    cents: null,
     note: '',
   }
 }

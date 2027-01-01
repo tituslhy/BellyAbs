@@ -47,8 +47,8 @@ beforeEach(async () => {
 
 test('everything moves once and the browser keeps its own records', async () => {
   await keepInBrowser(old)
-  assert.deepEqual(await moveIn(cloud, marker), { entries: 3, favourites: 1, skipped: [] })
-  assert.deepEqual(await cloud.read(), { ...old, lines: {} })
+  assert.deepEqual(await moveIn(cloud, marker), { entries: 3, favourites: 1, feelings: 0, skipped: [] })
+  assert.deepEqual(await cloud.read(), { ...old, lines: {}, feelings: [], doctorLines: {} })
   assert.deepEqual(await readBrowserDiary(), old)
 
   await cloud.removeEntry('1')
@@ -65,8 +65,8 @@ test('a move that breaks halfway can be finished without duplicates', async () =
   server.intercept = (_, path) => (path.includes('/favourites') ? new TypeError('Failed to fetch') : undefined)
   await assert.rejects(moveIn(cloud, marker), OfflineError)
   server.intercept = () => undefined
-  assert.deepEqual(await moveIn(cloud, marker), { entries: 0, favourites: 1, skipped: [] })
-  assert.deepEqual(await cloud.read(), { ...old, lines: {} })
+  assert.deepEqual(await moveIn(cloud, marker), { entries: 0, favourites: 1, feelings: 0, skipped: [] })
+  assert.deepEqual(await cloud.read(), { ...old, lines: {}, feelings: [], doctorLines: {} })
   assert.equal(await moveIn(cloud, marker), null)
 })
 
@@ -82,7 +82,7 @@ test('what is already online is kept', async () => {
 
 test('a refused meal is named once and the rest still move', async () => {
   await keepInBrowser({ ...old, entries: [...old.entries, meal('4', 'Refused pie')] })
-  assert.deepEqual(await moveIn(cloud, marker), { entries: 3, favourites: 1, skipped: ['Refused pie'] })
+  assert.deepEqual(await moveIn(cloud, marker), { entries: 3, favourites: 1, feelings: 0, skipped: ['Refused pie'] })
   assert.equal(await moveIn(cloud, marker), null)
   assert.equal((await readBrowserDiary()).entries.length, 4)
 })

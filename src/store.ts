@@ -1,7 +1,7 @@
 // The one place the app reads and saves the diary. It lives online, with a view-only copy on this device.
 import { OfflineError, SignInNeeded, type Added, type Cloud, type SignInResult } from './cloud'
 import { changeCopy, clearCopy, readCopy, writeCopy } from './device-copy'
-import type { Diary, Entry, Preferences } from './diary'
+import { withFeelings, type Diary, type Entry, type Feeling, type Preferences } from './diary'
 import { moveIn, noteRemoved } from './move-in'
 import { Reminders } from './reminders'
 
@@ -53,6 +53,17 @@ async function keepRemoved(id: string, owner: string): Promise<void> {
   noteRemoved(localStorage, id, owner)
 }
 
+/** What a read couldn't get stays in the copy as it was, so one bad read doesn't wipe it. */
+async function keepCopy(owner: string, diary: Diary): Promise<void> {
+  const last = diary.feelings && diary.doctorLines ? undefined : await readCopy()
+  const { feelings, doctorLines } = (last?.owner === owner && last.diary) || {}
+  await writeCopy({
+    owner,
+    savedAt: new Date().toISOString(),
+    diary: { ...(feelings && { feelings }), ...(doctorLines && { doctorLines }), ...diary },
+  })
+}
+
 /** `copySavedAt` is there only when this is the device copy, which can be viewed but not changed. */
 export async function readDiary(): Promise<Diary & { copySavedAt?: string }> {
   const fromCopy = async () => {
@@ -74,7 +85,7 @@ export async function readDiary(): Promise<Diary & { copySavedAt?: string }> {
     if (owner !== cloud.savedOwner()) throw new SignInNeeded()
     shownTo = owner
     if (before === changes) {
-      await writeCopy({ owner, savedAt: new Date().toISOString(), diary }).catch(() => {})
+      await keepCopy(owner, diary).catch(() => {})
     }
     return diary
   } catch (error) {
@@ -84,7 +95,7 @@ export async function readDiary(): Promise<Diary & { copySavedAt?: string }> {
   }
 }
 
-const without = (list: Entry[], id: string) => list.filter((item) => item.id !== id)
+const without = <T extends { id: string }>(list: T[], id: string) => list.filter((item) => item.id !== id)
 
 /** Saves online, then updates the copy, but only for the person whose diary is on screen. */
 async function save(online: (owner: string) => Promise<void>, change: (diary: Diary) => Diary): Promise<void> {
@@ -125,6 +136,20 @@ export async function removeFavourite(id: string): Promise<void> {
       await cloud.removeFavourite(id, owner)
     },
     (diary) => ({ ...diary, favourites: without(diary.favourites, id) }),
+  )
+}
+
+export async function putFeeling(feeling: Feeling): Promise<void> {
+  await save(
+    (owner) => cloud.saveFeeling(feeling, owner),
+    (diary) => withFeelings(diary, (list) => [...without(list, feeling.id), feeling]),
+  )
+}
+
+export async function removeFeeling(id: string): Promise<void> {
+  await save(
+    (owner) => cloud.removeFeeling(id, owner),
+    (diary) => withFeelings(diary, (list) => without(list, id)),
   )
 }
 
