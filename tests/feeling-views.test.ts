@@ -34,9 +34,11 @@ test('a day shows meals and feelings together, and a bill only when there is one
 })
 
 test('Journal opens with feelings alone, and lists each bout once', () => {
-  const journal = (feelings: Feeling[]) => text(renderToStaticMarkup(createElement(Journal, {
+  const journal = (feelings?: Feeling[]) => text(renderToStaticMarkup(createElement(Journal, {
     entries: [], feelings, today, editMeal: () => {}, editFeeling: () => {},
   })))
+  assert.match(journal(), /couldn’t be loaded/)
+  assert.doesNotMatch(journal([]), /couldn’t be loaded/)
   assert.match(journal([]), /Your meals will appear here/)
   const page = journal([cough, { ...cough, id: 'back', name: 'Sore back', date: '2028-07-13' }])
   assert.doesNotMatch(page, /will appear here/)

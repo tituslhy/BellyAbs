@@ -477,9 +477,9 @@ export function App() {
         </main>
       ) : (
         <main className="container inner">
-          {page === 'Journal' && <Journal entries={entries} feelings={feelings} today={today} editMeal={edit} editFeeling={editFeeling} />}
+          {page === 'Journal' && <Journal entries={entries} feelings={diary.feelings} today={today} editMeal={edit} editFeeling={editFeeling} />}
           {page === 'Trends' && (
-            <Trends entries={entries} today={today} visit={(date) => go('Today', date)} />
+            <Trends diary={diary} viewOnly={viewOnly} edit={editFeeling} save={saveFeeling} today={today} visit={(date) => go('Today', date)} />
           )}
           {page === 'You' && (
             <Settings

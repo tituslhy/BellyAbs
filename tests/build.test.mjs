@@ -8,7 +8,7 @@ import { test } from 'node:test'
 const { BELLYABS_SUPABASE_URL, BELLYABS_SUPABASE_PUBLISHABLE_KEY, ...clean } = process.env
 const url = 'https://bellyabs.test'
 // Never this computer's own .env.local, which would hide a missing setting.
-async function build(settings, file = '/nowhere/.env.local') {
+async function build(settings, file = '/dev/null') {
   const out = await mkdtemp(join(tmpdir(), 'bellyabs-build-'))
   const { status, stderr } = spawnSync(process.execPath, ['scripts/build.mjs', '--out', out, '--env', file], {
     env: { ...clean, ...settings },
@@ -49,7 +49,7 @@ test('the build refuses anything but a plain web address, without printing it', 
 })
 
 test('settings can come from a local file, which the real environment overrides', async () => {
-  const file = join(await mkdtemp(join(tmpdir(), 'bellyabs-env-')), '.env.local')
+  const file = join(await mkdtemp(join(tmpdir(), 'bellyabs-env-')), 'settings.txt')
   await writeFile(file, `BELLYABS_SUPABASE_URL=https://from-file.test\nBELLYABS_SUPABASE_PUBLISHABLE_KEY=sb_publishable_from_file\nOPENAI_API_KEY=example\n`)
   const local = await build({}, file)
   assert.equal(local.status, 0, local.stderr)
@@ -62,7 +62,13 @@ test('settings can come from a local file, which the real environment overrides'
 })
 
 test('the build goes to the chosen folder', async () => {
-  const { out, status, stderr } = await build({ BELLYABS_SUPABASE_URL: url, BELLYABS_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_example' })
+  const { out, status, stderr, files } = await build({ BELLYABS_SUPABASE_URL: url, BELLYABS_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_example' })
   assert.equal(status, 0, stderr)
-  assert.match(await readFile(join(out, 'sw.js'), 'utf8'), /bellyabs-shell-/)
+  const worker = await readFile(join(out, 'sw.js'), 'utf8')
+  assert.match(worker, /bellyabs-shell-/)
+  for (const image of ['bao-unwell.webp', 'doctor-siu-mai.webp']) {
+    assert.ok(files.includes(image))
+    assert.ok(worker.includes('/' + image))
+  }
+  assert.deepEqual(files.filter(name => name.startsWith('doctor-')), ['doctor-siu-mai.webp'])
 })

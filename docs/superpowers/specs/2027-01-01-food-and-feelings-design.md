@@ -1,6 +1,6 @@
 # Food and feelings in one diary
 
-**Stage** — 1 January 2027. The database change and the connector are written and tested, but not switched on. The app's part is not built. It adds to [the product brief](../../PRODUCT.md) and [the note on Claude and Bao](../../design/claude-and-bao.md). **Decided** means Titus chose it. **Proposed** means Claude suggested it and it can still change. All examples are made up.
+**Stage** — 1 January 2027. The database change and the connector are written and tested, but not switched on. The app implements the shared diary and Clinic in v0.1.8. It adds to [the product brief](../../PRODUCT.md) and [the note on Claude and Bao](../../design/claude-and-bao.md). **Decided** means Titus chose it. **Proposed** means Claude suggested it and it can still change. All examples are made up.
 
 ## Why
 
@@ -45,16 +45,17 @@ One row is **one bout, from start to finish**, so a five-day cough is one cough.
 | `medicine`, `note` | Optional text |
 | `doctor` | The date of a visit, if any |
 | `mc_days` | Days of medical leave, if any |
+| `cents` | Optional out-of-pocket medical bill after subsidies and claims, in Singapore cents. Missing or null means unknown. Zero means nothing paid. |
 
 **`last_day` keeps the diary honest.** If the person forgets to say a cold is gone, the year map doesn't colour in weeks that nobody confirmed. It colours only up to the last day they said it was there.
 
-**`checkup` is for visits with nothing wrong**, such as a dentist or a health screening. Doctor's fees stay out, because the diary's spending is food and drink.
+**`checkup` is for visits with nothing wrong**, such as a dentist or a health screening. Clinic shows one total for medical bills and how many entries have one. Count the bill on the doctor’s date if given, otherwise on the day the bout began. Hide the total if no bill is known. Medical bills never enter food spending, Food trends or Bao’s lines.
 
 A second table, `doctor_lines`, holds the line Claude leaves for her, one per day. It is apart from `bao_lines` because a copy of the app from before this would have Bao say hers.
 
 ## The shared timeline
 
-This is the app's part. It comes after Claude can log feelings.
+The app can log and edit feelings directly. If feelings couldn’t be read, say so and keep meals available.
 
 - **Today** and **Journal** show meals and feelings in one list, by time. Journal's search finds both.
 - **The log button opens one sheet** with two choices at the top: “Ate something” and “Feeling something”. The second is a short form in the style of the first: what, how bad, since when, with the rest folded away. Claude builds it without a new design.
@@ -131,7 +132,7 @@ Claude's line for the day comes first. “Keep Bao quiet” quietens her too. Th
 2. **The skill**, once the tools are live. From here feelings can be logged through Claude.
 3. **Astra designs the clinic** from [the brief](../../design/body/brief.md), and **Terra draws Doctor Siu Mai** from [hers](../../design/body/doctor-siu-mai.md). Titus sees both before they are used.
 4. **The app:** the clinic, the form, the shared timeline, and feelings in the download and restore.
-5. **The product brief**, whose boundaries still leave body check-ins out.
+5. **The product brief** includes physical check-ins and separate medical bills.
 
 ## Left out for now
 

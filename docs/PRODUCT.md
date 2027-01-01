@@ -10,7 +10,7 @@ Alongside that, the goal is to make patterns visible and offer a gentle nudge wh
 
 There are two ways into one diary. The Claude app is the main one, because Claude can reason about a meal and send the right details. BellyAbs is the second, where the person can still log, edit and add photos.
 
-Spending on food matters as much as the food itself. Every cost belongs to a meal or a drink. Groceries stay out of the diary.
+Spending on food matters as much as the food itself. Food spending covers meals and drinks. Medical bills belong to physical check-ins and have a separate total in Clinic. Groceries stay out of the diary.
 
 ## What the first release should do
 
@@ -28,6 +28,18 @@ Record what the person consumed and what they paid independently. Use Singapore 
 | “I paid S$120 for family dinner. One bowl of rice, a little fish and lots of veg for me.” | Count S$120 in spending. Estimate only the person's portions and flag the uncertainty. |
 | “Grande caramel Frappuccino, half finished, S$8.50.” | Scale nutrition and caffeine to the portion consumed. Keep the full cost and the time of the drink. |
 | “My usual kopi, friend bought it.” | Recall the saved preparation, show it for confirmation and record S$0. |
+
+### Record how the body feels
+
+Today and Journal bring meals, drinks and physical check-ins together. The same log button offers **Ate something** and **Feeling something**. A check-in can be a headache, a cold, a small ache or a routine check-up. It can include severity, timing, medicine taken, a doctor’s visit, medical leave, notes and an out-of-pocket bill. Count a zero bill as known and leave an unknown bill blank. Feelings never count as meals or silence meal reminders.
+
+Treat one bout as one entry. **Still there** confirms it through today. **Better** keeps the last confirmed date and asks when it ended if that date was more than a day ago. Bao can gently ask once a day for up to a week without an answer. Birthday greetings, quiet and a line left for Bao take priority.
+
+**Trends → Clinic** shows Doctor Siu Mai, ongoing bouts and the year map. Colour only confirmed days. Empty days mean nothing was logged. Report an unavailable diary section clearly. Show medical spending for the year of the visit, or of the start if there was no visit, and count only entries with a known bill. Keep bills out of Bao’s lines and Food trends.
+
+For example, a cough from 30 December to 2 January is one bout. The new year shows 1 and 2 January. A S$24 visit on 2 January counts towards that year’s medical bills. A S$4 lunch that day still adds just S$4 to food spending.
+
+Clinic reports counts without inferring causes. Mention a weekday only when at least half of ten or more bouts of the same type started on it. Exclude check-ups. For head, tummy and skin entries, show meals and drinks from the preceding 24 hours, or that day and the day before if the time is unknown. Label them “Suspects, not proof”. Doctor Siu Mai never diagnoses or advises on medicine. A daily line left for her takes precedence over her own, and **Keep Bao quiet** silences her too.
 
 ### See the numbers and the patterns
 
@@ -60,9 +72,9 @@ For example, with a birthday of **14 July**, a drink logged that day still contr
 
 ## Boundaries
 
-Keep the diary online behind the person's login, including spending. Without an internet connection, the person can view the diary, and logging waits until they are back online. Make it clear what leaves the device for AI processing and share only the context needed for the request. Meal costs come from entries. The app should work independently of bank connections and Apple Health.
+Keep the diary online behind the person's login, including spending. Without an internet connection, the person can view the diary, and logging waits until they are back online. Make it clear what leaves the device for AI processing and share only the context needed for the request. Include physical check-ins and bills in the private diary download and restore. Leave them out of online meal estimates and notifications. Meal costs come from entries. The app should work independently of bank connections and Apple Health.
 
-Sleep, stress and energy check-ins, weight logging and body fat measurements are outside the first release. Fat loss is a personal goal. Meal records alone cannot establish a change in body fat.
+Mood, sleep, stress and energy check-ins, weight logging and body fat measurements are outside the first release. Fat loss is a personal goal. Meal records alone cannot establish a change in body fat.
 
 ## Open decisions
 
