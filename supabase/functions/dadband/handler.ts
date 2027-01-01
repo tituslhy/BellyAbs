@@ -50,23 +50,32 @@ async function read(url: URL, key: string, send: typeof fetch, signal: AbortSign
 
   try {
     await client.connect(transport)
-    // Dad Band chooses today's date in the owner's timezone and defaults to 30 days.
-    const [now, first] = await Promise.all([call('get_stats'), call('get_workouts')])
+    // Dad Band chooses today's date in the owner's timezone. It is asked for everything, so that “days since” is right.
+    const [now, first] = await Promise.all([call('get_stats'), call('get_workouts', { from: '2000-01-01' })])
     const days = stats.parse(now).right_now.days_since_last_workout
     const { from, to, total, workouts, older_ones_not_shown } = page.parse(first)
     // Pin the range across pages. Don't present an incomplete read as a quiet week.
-    let left = total - workouts.length
-    if (left !== older_ones_not_shown || (left && !workouts.length)) throw new Error('Dad Band’s pages don’t add up')
-    while (left) {
-      const more = page.parse(await call('get_workouts', { from, to, skip: workouts.length }))
-      if (more.from !== from || more.to !== to || more.total !== total || !more.workouts.length ||
-        more.older_ones_not_shown !== left - more.workouts.length)
+    const size = workouts.length
+    if (total - size !== older_ones_not_shown || (total && !size)) throw new Error('Dad Band’s pages don’t add up')
+    const skips: number[] = []
+    for (let skip = size; skip < total; skip += size) skips.push(skip)
+    const rest = await Promise.all(skips.map(async (skip) => {
+      const more = page.parse(await call('get_workouts', { from, to, skip }))
+      const here = Math.min(size, total - skip)
+      if (more.from !== from || more.to !== to || more.total !== total || more.workouts.length !== here ||
+        more.older_ones_not_shown !== total - skip - here)
         throw new Error('Dad Band changed between pages')
-      workouts.push(...more.workouts)
-      left = more.older_ones_not_shown
-    }
+      return more.workouts
+    }))
+    workouts.push(...rest.flat())
     // `to` is today where Dad Band dates workouts, which may not be today on this phone.
-    return { days, today: to, workouts }
+    // The last 30 days stay under `workouts`, so a copy of the app from before the grid shows what it always did.
+    const recent = new Date(Date.parse(to) - 29 * 86_400_000).toISOString().slice(0, 10)
+    return {
+      days, today: to,
+      workouts: workouts.filter((w) => w.date >= recent),
+      earlier: workouts.filter((w) => w.date < recent),
+    }
   } finally {
     await client.close()
   }
@@ -114,4 +123,6 @@ export async function dadBand(request: Request, env: (name: string) => string | 
   }
 }
 
-export type Training = Awaited<ReturnType<typeof read>>
+type Read = Awaited<ReturnType<typeof read>>
+/** A function from before the grid sends no `earlier`, so then only the last 30 days are known. */
+export type Training = Omit<Read, 'earlier'> & Partial<Pick<Read, 'earlier'>>
