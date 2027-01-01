@@ -850,8 +850,9 @@ var mentions = (value, shops = []) => {
   const said = words(value);
   return shops.some((shop) => words(shop).trim() !== "" && said.includes(words(shop)));
 };
-var excluded = (p, { exclude }) => !!exclude && (!!(p.category && exclude.categories?.includes(p.category)) || mentions(p.merchant, exclude.merchants) || mentions(p.name, exclude.merchants));
-var shopOf = (p) => p.merchant || (p.category === "food" ? "" : p.name);
+var nameOf = (p) => p.category === "food" ? "" : p.name;
+var shopOf = (p) => p.merchant || nameOf(p);
+var excluded = (p, { exclude }) => !!exclude && (!!(p.category && exclude.categories?.includes(p.category)) || mentions(p.merchant, exclude.merchants) || mentions(nameOf(p), exclude.merchants));
 function fits(p, { merchants: shops, except, categories: kinds, online, currencies, minCents }) {
   if (shops && !mentions(shopOf(p), shops)) return false;
   if (except && mentions(shopOf(p), except)) return false;

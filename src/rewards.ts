@@ -204,12 +204,13 @@ const mentions = (value: string | null | undefined, shops: string[] = []) => {
   return shops.some((shop) => words(shop).trim() !== '' && said.includes(words(shop)))
 }
 
+/** A meal's name is the dish, so it is never read as a shop. Any other name may say where the money went. */
+const nameOf = (p: Purchase) => (p.category === 'food' ? '' : p.name)
+const shopOf = (p: Purchase) => p.merchant || nameOf(p)
+
 const excluded = (p: Purchase, { exclude }: RateVersion) =>
   !!exclude &&
-  (!!(p.category && exclude.categories?.includes(p.category)) || mentions(p.merchant, exclude.merchants) || mentions(p.name, exclude.merchants))
-
-/** With no shop noted, the name may be the shop. A meal's name is the dish, so it isn't read as one. */
-const shopOf = (p: Purchase) => p.merchant || (p.category === 'food' ? '' : p.name)
+  (!!(p.category && exclude.categories?.includes(p.category)) || mentions(p.merchant, exclude.merchants) || mentions(nameOf(p), exclude.merchants))
 
 function fits(p: Purchase, { merchants: shops, except, categories: kinds, online, currencies, minCents }: Match): boolean {
   if (shops && !mentions(shopOf(p), shops)) return false
