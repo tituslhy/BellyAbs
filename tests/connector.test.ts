@@ -103,7 +103,7 @@ test('without the right key there is no answer, and nothing is read or asked', a
 
 test('a key pasted with a line break still works', async () => {
   const { client } = await open(connector({ ...settings, BELLYABS_CONNECTOR_KEY: KEY + '\n' }))
-  assert.equal((await client.listTools()).tools.length, 27)
+  assert.equal((await client.listTools()).tools.length, 31)
 })
 
 test('the right key lists its tools', async () => {
@@ -120,7 +120,9 @@ test('the right key lists its tools', async () => {
     'find_expenses',
     'find_feelings',
     'find_meals',
+    'get_card_rates',
     'get_money',
+    'get_rewards',
     'get_totals',
     'list_cards',
     'list_favourites',
@@ -132,11 +134,13 @@ test('the right key lists its tools', async () => {
     'rename_card',
     'send_nudge',
     'set_bao_line',
+    'set_card_rates',
     'set_doctor_line',
     'update_expense',
     'update_feeling',
     'update_meal',
     'update_regular_bill',
+    'which_card',
   ])
   assert.match(tools.find((t) => t.name === 'set_bao_line')!.description!, /160 characters/)
 })
@@ -1138,4 +1142,59 @@ test('stopping a bill still says which months it had added', async () => {
   const { call } = await open()
   const added = await call('add_regular_bill', { request_id: 'request-0600', name: 'Rent', category: 'home', paid_sgd: 900, day: 1, first_month: '2028-07' })
   assert.equal((await call('delete_regular_bill', { id: added.body.bill.id })).body.deleted.added_through, '2028-07')
+})
+
+const townRules = {
+  asOf: '2028-07-01', kind: 'cashback', base: 1, minSpendCents: 10_000, caps: { Food: 500 },
+  rules: [{ name: 'Eating out', match: { categories: ['food'] }, earn: [{ rate: 1 }, { rate: 4, cap: 'Food', needsMin: true }] }],
+}
+
+test('card rates can be saved, read back and used to say which card next', async () => {
+  const { call } = await open()
+  await call('add_card', { name: 'Blue card' })
+  await call('add_card', { name: 'Sky card' })
+  assert.equal((await call('set_card_rates', { card: 'blue card', rates: townRules })).failed, false)
+  await call('log_meal', { ...soup, paid_sgd: 50, paid_by: 'Blue card' })
+  const month = (await call('get_rewards')).body
+  assert.equal(month.cards[0].earned, 'S$0.50 back')
+  assert.equal(month.cards[0].if_minimum_met, 'S$2.50 back')
+  assert.equal(month.cards[0].minimum.to_go_sgd, 50)
+  assert.deepEqual(month.cards_without_rates, ['Sky card'])
+  const next = (await call('which_card', { kind: 'dining' })).body
+  assert.equal(next.anywhere[0].gets, 'S$1 back')
+  assert.equal(next.anywhere[0].if_minimum_met.spend_still_needed_sgd, 50)
+  assert.deepEqual((await call('get_card_rates', { card: 'Blue card' })).body.versions[0].from, '2028-07')
+})
+
+test('a changed rate keeps earlier months, and a mile’s value is kept apart', async () => {
+  const { call } = await open()
+  await call('add_card', { name: 'Blue card' })
+  await call('set_card_rates', { card: 'Blue card', rates: { ...townRules, from: '2028-01' } })
+  await call('set_card_rates', { card: 'Blue card', mile_value_sgd: 0.02 })
+  const saved = await call('set_card_rates', { card: 'Blue card', rates: { ...townRules, base: 2 } })
+  assert.deepEqual(saved.body.versions_from, ['2028-01', '2028-07'])
+  assert.equal(saved.body.mile_value_sgd, 0.02)
+  assert.equal(person.card_rates[0].mile_value, 0.02)
+})
+
+test('rules that can’t be used save nothing, and say why', async () => {
+  const { call } = await open()
+  await call('add_card', { name: 'Blue card' })
+  const typo = await call('set_card_rates', { card: 'Blue card', rates: { ...townRules, minSpend: 5 } })
+  assert.equal(typo.failed, true)
+  assert.match(typo.text, /minSpend/)
+  assert.equal((await call('set_card_rates', { card: 'Blue card', mile_value_sgd: 0.02 })).failed, true)
+  assert.equal((await call('set_card_rates', { card: 'Red card', rates: townRules })).failed, true)
+  assert.equal(person.card_rates.length, 0)
+})
+
+test('without the rates update, money still works and rewards are unavailable', async () => {
+  server.keepsRates = false
+  const { call } = await open()
+  assert.equal((await call('get_money', { period: 'month' })).failed, false)
+  for (const [tool, args] of [['get_rewards', {}], ['which_card', { kind: 'dining' }]] as const) {
+    const reply = await call(tool, args)
+    assert.equal(reply.failed, true, tool)
+    assert.match(reply.text, /unavailable/, tool)
+  }
 })
