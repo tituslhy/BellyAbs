@@ -29,7 +29,7 @@ function Friends({ diary, today, now }: { diary: Diary; today: string; now: Date
   const bao = baoNow(diary, today, today, now)
   const friends = [
     { name: 'Bao', ...bao },
-    { name: 'Doctor Siu Mai', picture: doctorPicture, line: doctorMessage(diary, today) ?? 'I’m here if you need me.' },
+    { name: 'Dr. Siew Mai', picture: doctorPicture, line: doctorMessage(diary, today) ?? 'I’m here if you need me.' },
     { name: 'Har Kow, CPA', picture: KOW, line: 'I open soon. Keep your receipts. All of them.' },
   ]
   // The poorly picture already has the doctor in it, so it takes both places and she isn't drawn twice.
@@ -174,6 +174,7 @@ function Chart({ data, today }: { data: Week; today: string }) {
   const kcalPeak = peak(days.map((d) => d.kcal))
   const centsPeak = peak(days.map((d) => d.cents))
   const eaten = average === null ? '' : (Math.round(average / 10) * 10).toLocaleString('en-SG')
+  const column = (date: string) => (date === today ? ' today' : '')
   const total = spent.value === null ? '' : 'S$' + Math.round(spent.value / 100) + (spent.missing ? '*' : '')
   const bar = (text: string, value: number | null, top: number) => (
     <>
@@ -192,7 +193,7 @@ function Chart({ data, today }: { data: Week; today: string }) {
     <div className="hub-chart" role="img" aria-label={summary}>
       <span />
       {days.map((d) => (
-        <span key={d.date} className={d.date === today ? 'hub-day today' : 'hub-day'}>
+        <span key={d.date} className={'hub-day' + column(d.date)}>
           {dateLabel(d.date, { weekday: 'short' })}
           <b>{Number(d.date.slice(8))}</b>
         </span>
@@ -202,7 +203,7 @@ function Chart({ data, today }: { data: Week; today: string }) {
         <small>{eaten ? eaten + ' kcal a day' : 'No average yet'}</small>
       </span>
       {days.map((d) => (
-        <span key={d.date} className="hub-bar food">
+        <span key={d.date} className={'hub-bar food' + column(d.date)}>
           {bar(amount(d, d.kcal, d.kcalMissing, short), d.kcal, kcalPeak)}
         </span>
       ))}
@@ -211,16 +212,19 @@ function Chart({ data, today }: { data: Week; today: string }) {
         <small>{sickDays === null ? 'Not loaded' : plural(sickDays, 'sick day', 'sick days')}</small>
       </span>
       {sickDays === null ? (
-        <span className="hub-unread">Couldn’t load your feelings</span>
+        <>
+          <span className="hub-unread">Couldn’t load your feelings</span>
+          <span className="hub-unread today" />
+        </>
       ) : (
-        days.map((d) => <span key={d.date} className={d.bouts.length ? 'hub-dot hit' : 'hub-dot'} />)
+        days.map((d) => <span key={d.date} className={'hub-dot' + (d.bouts.length ? ' hit' : '') + column(d.date)} />)
       )}
       <span className="hub-key money">
         Food cost
         <small>{total ? total + ' total' : 'No prices yet'}</small>
       </span>
       {days.map((d) => (
-        <span key={d.date} className="hub-bar money">
+        <span key={d.date} className={'hub-bar money' + column(d.date)}>
           {bar(amount(d, d.cents, d.centsMissing, dollars), d.cents, centsPeak)}
         </span>
       ))}

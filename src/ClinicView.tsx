@@ -210,7 +210,7 @@ export function Clinic({ diary, children, ...props }: ClinicProps & { children: 
         {children}
         <div className="doctor">
           <div className="portrait">
-            <img src={doctorPicture} alt="Doctor Siu Mai" />
+            <img src={doctorPicture} alt="Dr. Siew Mai" />
             {level && <span className={'glow ' + level} />}
           </div>
           {line && <div className="bubble">{line}</div>}

@@ -1,37 +1,47 @@
 # Home page (v0.2.0)
 
-The approved design is `hub.html` beside this file: warm bamboo and cream, three dim sum friends in a steamer, three doors and one shared week. Follow its layout, colours, type and spacing. Its numbers are made up; the app shows real ones. `kow.svg` is a stand-in for Har Kow until a drawn picture is approved.
+The approved look is `astra.html` beside this file: Astra’s warm bamboo and cream page, with three dim sum friends in a steamer, three doors and one shared week. Take only the design from it. Its numbers and lines are made up; the app shows real ones. `hub.html` is the earlier mock-up it started from. Har Kow, CPA was drawn by Terra and is `public/har-kow.png`. `kow.svg` was his stand-in and isn’t used.
 
 ## Moving about
+
 - Home is where the app opens. Bottom bar: Home, Trends, Log (+), Journal, You. The brand button goes Home.
-- The old Today page is Bao's food page, reached from the Food card. Its look stays purple, and its calendar and everything else keep working.
-- Food card opens the food page. Body card opens Trends on the Clinic side. Money card opens a small "Opening soon" screen with the mock's three bullets. Do not build any finance tracking.
-- On Home, + asks "What happened?" with three choices: I ate something (the meal form), I feel something (the same add sheet, already on the feeling side), I spent something (says Har Kow isn't open yet). Elsewhere + behaves as it does now.
+- Food card opens Bao’s food page, the old Today page. Its look stays purple, and its calendar and everything else keep working.
+- Body card opens Dr. Siew Mai’s own page, the clinic. Her page is white like a clinic and isn’t part of Trends.
+- Trends is about food only.
+- Money card opens a small “Opening soon” sheet with three bullets. There is no finance tracking yet.
+- On Home, + asks “What happened?” with three choices: I ate something (the meal form), I feel something (the same add sheet, already on the feeling side) and I spent something (says Har Kow isn’t open yet). Elsewhere + behaves as it did before.
 
 ## Theme
-- Home is warm, not purple, including its header, bottom bar, the browser theme colour and the launch colours in the manifest. Other pages keep their colours.
-- Phone first. On a wide screen, keep Home a centred column about 480px wide.
-- Under the name, show the version number as the app does now (not "Home page mock-up").
+
+- Home is warm, not purple, including its header, bottom bar, the browser theme colour and the launch colours in the manifest. The clinic is white. Other pages keep their colours.
+- Phone first. On a wide screen, Home is a centred column about 480px wide.
+- Under the name, show the version number.
 
 ## The steamer
-- Bao wears the outfit for the hour (`baoPicture(now)`, never the poorly picture, which has the doctor in it). Doctor Siu Mai is `doctor-siu-mai.webp`. Tapping a friend makes them speak; Bao speaks first.
-- Bao says `baoMessage(...)` for today. The doctor says `doctorMessage(...)`, or "I'm here if you need me." when it returns nothing. Har Kow says "I open soon. Keep your receipts. All of them."
-- Use the app's spelling, Doctor Siu Mai.
+
+- Bao and Dr. Siew Mai look and speak exactly as they do on their own pages, so the two places always agree. Both pages share one choice (`baoNow`, `doctorMessage`). That covers Bao’s outfit for the hour, a line Claude left, quiet and the birthday.
+- When Bao is poorly, his picture already has the doctor in it. It takes both places, so she isn’t drawn twice, and tapping either side still hears that friend.
+- When the doctor has nothing to say, including when Bao is kept quiet, she says “I’m here if you need me.”
+- Har Kow says “I open soon. Keep your receipts. All of them.” His name badge stays above the steamer’s rim.
+- Tapping a friend makes them speak. Bao speaks first.
 
 ## Cards
-- Food: today's kcal, with the same rules as the food page (unknown is not zero). Below it, "Caffeine N mg, last at h:mm am" when there is some, otherwise how many entries are logged today.
-- Body: if something is going on (`ongoing`), the big number is its day number and the line names it. Otherwise the big number is the days since the last bout's last day, "days clear", with "Last <name> on <weekday>" (a date when older than six days). Check-ups are not bouts. No bouts yet: no number, "Nothing to report". Feelings that couldn't load must say so, never look clear.
-- Money: "Opening soon", "Will use the food spending Bao already has".
+
+- Food: today’s kcal, with the same rules as the food page (unknown is not zero). Below it, the caffeine and the last time when there is some, otherwise how many entries are logged today.
+- Body: if something is going on, the big number is its day number and the line names it. Otherwise it is the days clear since the last bout ended, with its name and day (a date when older than six days). Check-ups are not bouts. With no bouts there is no number, only “Nothing to report”. Feelings that couldn’t be loaded say so, and never look clear.
+- Money: “Opening soon”, “Will use the food spending Bao already has”.
 
 ## Your week, all together
+
 - The seven days ending today.
-- Food: kcal bars. A day with nothing logged has a stub and no number, never "0". A day with meals but no known kcal shows "?". The daily average uses earlier days that have a known figure, so today's half day doesn't drag it down.
-- Body: a big dot for each day a bout covers, and the count of sick days. The line under the heading sums it up from the data, for example "One headache, on Wednesday." or "No sick days this week."
+- Food: kcal bars. A day with nothing logged has a stub and no number, never “0”. A day with meals but no known kcal shows “?”, and a partly known day is marked with “*”. The daily average uses earlier days with a known figure, so today’s half day doesn’t drag it down.
+- Body: a big dot for each day a bout covers, and the count of sick days. The line under the heading sums it up from the data, for example “One headache, on Wednesday.” or “No sick days this week.” It doesn’t claim a well week while something is still marked as going on.
 - Money: food spending per day and its total. Medical bills are their own total and are never counted here.
-- If feelings couldn't load, the body row says so.
+- The expand button opens the same seven days as a table.
+- If feelings couldn’t be loaded, the body row says so.
 
 ## Also
-- Keep the calculations in a small pure module with unit tests, and update the smoke test for the new start page.
+
+- Keep the calculations in a small pure module with unit tests, and keep the smoke test starting from Home.
 - Reduced motion switches off the hops. Buttons have real names for screen readers.
 - Feelings never go in notifications.
-- Update `docs/PRODUCT.md` briefly, and raise the version to 0.2.0.

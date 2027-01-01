@@ -51,7 +51,7 @@ test('an entry that began in another year says which year', () => {
   assert.match(page, /Sore back<\/strong> · Mon 3 Jan · meh/)
 })
 
-test('Doctor Siu Mai’s daily line stays plain text and quiet hides the bubble', () => {
+test('Dr. Siew Mai’s daily line stays plain text and quiet hides the bubble', () => {
   const doctorLines = { [today]: '<b>Take it easy.</b>' }
   assert.match(render({ doctorLines }), /&lt;b&gt;Take it easy/)
   assert.doesNotMatch(render({ doctorLines, preferences: { ...diary.preferences, quiet: true } }), /bubble|Take it easy/)

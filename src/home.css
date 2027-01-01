@@ -362,7 +362,7 @@ dialog.warm :focus-visible {
 .hub-unread {
   border-top: 1px solid #efdcca;
 }
-.hub-chart > :is(:nth-child(8n)) {
+.hub-chart > .today {
   background: #fff1d6;
 }
 .hub-chart > .hub-day.today {
@@ -426,13 +426,16 @@ dialog.warm :focus-visible {
   box-shadow: 0 0 0 4px #ffe1e4;
 }
 .hub-unread {
-  grid-column: 2 / -1;
+  grid-column: 2 / -2;
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: 60px;
   font-size: 13px;
   color: var(--muted);
+}
+.hub-unread.today {
+  grid-column: -2;
 }
 .hub-note {
   display: block;

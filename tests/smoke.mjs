@@ -613,7 +613,7 @@ try {
   await shown('.hub-friend img[src="/har-kow.webp"]')
   assert.equal(await page.locator('.hub-cast img[src="/doctor-siu-mai.webp"]').count(), 0)
   await page.locator('.hub-speech').getByText(/Any news on the cough/).waitFor()
-  await button('Hear from Doctor Siu Mai').click()
+  await button('Hear from Dr. Siew Mai').click()
   await page.locator('.hub-speech').getByText('I’ve seen worse. I’ve been steamed.').waitFor()
   await button('Hear from Har Kow, CPA').click()
   await page.locator('.hub-speech').getByText(/Keep your receipts/).waitFor()

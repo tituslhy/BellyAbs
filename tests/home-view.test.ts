@@ -39,6 +39,8 @@ test('feelings that could not be loaded never look like being well', () => {
   assert.match(page, /Your feelings couldn’t be loaded/)
   assert.match(page, /Couldn’t load your feelings/)
   assert.doesNotMatch(page, /days clear|Nothing to report|No sick days|0 sick/)
+  // Today's column is marked in every row, with or without feelings.
+  for (const markup of [home(), home({ feelings: undefined })]) assert.equal(markup.match(/ today"/g)?.length, 4)
   assert.match(renderToStaticMarkup(createElement(WeekTotals, { diary: { ...diary, feelings: undefined }, today })), /<td>\?<\/td>/)
 })
 
@@ -59,7 +61,7 @@ test('Bao on Home is Bao on the food page, and the doctor is not drawn twice', (
   assert.equal(page.split('src="/bao-unwell.webp"').length, 2) // one picture, whatever React preloads
   assert.doesNotMatch(page, /doctor-siu-mai/)
   assert.match(page, /Hear from Bao/)
-  assert.match(page, /Hear from Doctor Siu Mai/)
+  assert.match(page, /Hear from Dr. Siew Mai/)
   // A birthday keeps Bao in the party mood.
   const birthday = { ...poorly, preferences: { ...diary.preferences, birthday: '01-01' } }
   assert.equal(baoNow(birthday, today, today, now).picture, '/bao.webp')
