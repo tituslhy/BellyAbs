@@ -114,7 +114,7 @@ function OngoingRow({ feeling, today, viewOnly, save, edit }: {
             />
           </label>
           <button type="button" disabled={busy} onClick={() => setAsking(false)}>Cancel</button>
-          <button className="better" disabled={busy || viewOnly}>Done</button>
+          <button type="submit" className="better" disabled={busy || viewOnly}>Done</button>
         </form>
       ) : (
         <div className="ongoing-actions">

@@ -186,9 +186,9 @@ body:has(.clinic) {
 }
 .day-symbol > .mark.checkup {
   position: absolute;
-  inset: 12%;
-  width: 76%;
-  height: 76%;
+  inset: 20%; /* small enough to leave the day's own shape showing */
+  width: 60%;
+  height: 60%;
   border-radius: 50%;
   background: white;
 }
