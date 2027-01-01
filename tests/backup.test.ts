@@ -48,7 +48,7 @@ test('a download keeps unknown values, a free drink and a leap birthday', async 
   await putFeeling(migraine)
   const html = renderToStaticMarkup(createElement(Settings, {
     diary: await readDiary(), viewOnly: false, restore: restoreDiary, save: putPreferences,
-    signOut: () => {}, remove: async () => {},
+    signOut: () => {}, remove: async () => {}, addCard: async () => {}, removeCard: async () => {},
   }))
   const download = html.match(/href="data:application\/json[^,]*,([^"]+)"/)
   assert.ok(download)
@@ -89,7 +89,7 @@ test('a file downloaded before feelings were tracked still restores, and says no
 
 test('a file says so when it leaves out feelings that couldn’t be read', () => {
   const page = (shown: Diary) => renderToStaticMarkup(createElement(Settings, {
-    diary: shown, viewOnly: false, restore: restoreDiary, save: putPreferences, signOut: () => {}, remove: async () => {},
+    diary: shown, viewOnly: false, restore: restoreDiary, save: putPreferences, signOut: () => {}, remove: async () => {}, addCard: async () => {}, removeCard: async () => {},
   }))
   const warning = /feelings couldn’t be loaded/
   assert.doesNotMatch(page(diary), warning)

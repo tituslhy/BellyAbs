@@ -7,6 +7,7 @@ import { shiftDate, summarise, type Diary, type Entry, type Feeling, type Prefer
 import { DayList } from './FeelingList'
 import { midSentence, toAskAbout, typeNames } from './feelings'
 import { ReminderSettings } from './ReminderSettings'
+import { Cards } from './MoneyForms'
 import { dateLabel, displayTime, metrics, money, totalText, type Metric } from './summary'
 
 export function Journal({ entries, feelings, today, editMeal, editFeeling }: {
@@ -178,17 +179,23 @@ type SettingsProps = {
   save: (prefs: Preferences) => Promise<void>
   remove: (id: string) => Promise<void>
   restore: (file: Diary) => Promise<Added>
+  addCard: (name: string) => Promise<void>
+  removeCard: (name: string) => Promise<void>
 }
 
-/** Mentions feelings only when there are some. */
-function counts(meals: number, favourites: number, feelings = 0) {
-  const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
-  const rest = `${count(favourites, 'favourite')}${feelings ? ` and ${count(feelings, 'feeling')}` : ''}`
-  return `${count(meals, 'meal')}${feelings ? ', ' : ' and '}${rest}`
+/** Mentions feelings and money only when there are some. */
+function counts(meals: number, favourites: number, feelings = 0, expenses = 0, bills = 0) {
+  const count = (n: number, noun: string) => (n ? [`${n} ${noun}${n === 1 ? '' : 's'}`] : [])
+  const always = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
+  const all = [
+    always(meals, 'meal'), always(favourites, 'favourite'),
+    ...count(feelings, 'feeling'), ...count(expenses, 'expense'), ...count(bills, 'regular bill'),
+  ]
+  return `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`
 }
 
 function DiaryFiles({ diary, viewOnly, restore }: Pick<SettingsProps, 'diary' | 'viewOnly' | 'restore'>) {
-  const { entries, favourites, preferences, feelings } = diary
+  const { entries, favourites, preferences, feelings, money } = diary
   const picker = useRef<HTMLInputElement>(null)
   const choose = useRef<HTMLButtonElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
@@ -235,7 +242,7 @@ function DiaryFiles({ diary, viewOnly, restore }: Pick<SettingsProps, 'diary' | 
       const added = await restore(pending)
       const skipped = added.skipped.length ? ` Couldn’t add ${added.skipped.join(', ')}.` : ''
       setPending(undefined)
-      setMessage(`Added ${counts(added.entries, added.favourites, added.feelings)}.${skipped}`)
+      setMessage(`Added ${counts(added.entries, added.favourites, added.feelings, added.expenses, added.bills)}.${skipped}`)
     } catch (reason) {
       setMessage('')
       setError(reason instanceof OfflineError
@@ -251,11 +258,12 @@ function DiaryFiles({ diary, viewOnly, restore }: Pick<SettingsProps, 'diary' | 
       <a
         className="inline"
         download="bellyabs-diary.json"
-        href={'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify({ entries, favourites, preferences, feelings }))}
+        href={'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify({ entries, favourites, preferences, feelings, money }))}
       >
         Download diary (JSON)
       </a>
       {!feelings && <p>Your feelings couldn’t be loaded, so this file leaves them out.</p>}
+      {!money && <p>Your money records couldn’t be loaded, so this file leaves them out.</p>}
       <input
         hidden
         ref={picker}
@@ -273,7 +281,7 @@ function DiaryFiles({ diary, viewOnly, restore }: Pick<SettingsProps, 'diary' | 
       </button>
       <div role="status" id="restore-status">
         {message || (pending && (
-          <>This file has {counts(pending.entries.length, pending.favourites.length, pending.feelings?.length)}. Missing ones will be added. Nothing is replaced.</>
+          <>This file has {counts(pending.entries.length, pending.favourites.length, pending.feelings?.length, pending.money?.expenses.length, pending.money?.bills.length)}. Missing ones will be added. Nothing is replaced.</>
         ))}
       </div>
       {error && <div role="alert">{error}</div>}
@@ -297,7 +305,7 @@ const saveNotes: Record<SaveState, string> = {
   failed: 'Couldn’t save your changes.',
 }
 
-export function Settings({ diary, viewOnly, signOut, save, remove, restore }: SettingsProps) {
+export function Settings({ diary, viewOnly, signOut, save, remove, restore, addCard, removeCard }: SettingsProps) {
   const [confirming, setConfirming] = useState(false)
   const { favourites, preferences } = diary
   // A restore can fill in preferences while this page is open. Keep any unsaved edits.
@@ -418,6 +426,7 @@ export function Settings({ diary, viewOnly, signOut, save, remove, restore }: Se
         )}
       </form>
       <ReminderSettings viewOnly={viewOnly} />
+      <Cards cards={diary.money?.cards} viewOnly={viewOnly} add={addCard} remove={removeCard} />
       <h3>
         <Heart size={18} /> Favourites
       </h3>

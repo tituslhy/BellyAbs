@@ -4,6 +4,7 @@ import { feelingTypes, type Feeling } from './diary'
 import { typeNames } from './feelings'
 import { TypeMark } from './FeelingList'
 import { FormFooter, saveProblem } from './FormFooter'
+import { PaidBy } from './PaidBy'
 import { dateLabel } from './summary'
 
 export type FeelingDraft = Omit<Feeling, 'type'> & { type?: Feeling['type'] }
@@ -11,6 +12,7 @@ type Props = {
   initial: FeelingDraft
   editing: boolean
   today: string
+  cards: string[]
   viewOnly: boolean
   onSignIn?: () => void
   onSave: (feeling: Feeling) => Promise<void>
@@ -28,7 +30,7 @@ function firstAnswer({ over, last_day }: FeelingDraft, editing: boolean, today: 
   return last_day === today ? 'there' : undefined
 }
 
-export function FeelingForm({ initial, editing, today, viewOnly, onSignIn, onSave, onDelete }: Props) {
+export function FeelingForm({ initial, editing, today, cards, viewOnly, onSignIn, onSave, onDelete }: Props) {
   const [draft, setDraft] = useState(() => ({
     ...initial,
     cents: initial.cents == null ? '' : (initial.cents / 100).toFixed(2),
@@ -256,6 +258,7 @@ export function FeelingForm({ initial, editing, today, viewOnly, onSignIn, onSav
               </span>
             </label>
             <p className="ef-hint">What you paid in all, after subsidies and claims. It stays out of your food spending.</p>
+            <PaidBy value={draft.method} cards={cards} onChange={(method) => setDraft({ ...draft, method })} />
             <label>
               Anything else
               <textarea

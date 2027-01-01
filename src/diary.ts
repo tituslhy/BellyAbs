@@ -1,3 +1,5 @@
+import type { Money } from './money'
+
 export type Entry = {
   id: string
   name: string
@@ -6,6 +8,7 @@ export type Entry = {
   time: string
   portion: number
   cents: number | null
+  method?: string | null // how it was paid. Unknown in meals saved before it was tracked.
   kcal: number | null
   protein: number | null
   carbs: number | null
@@ -36,6 +39,7 @@ export type Feeling = {
   doctor: string | null // the date of a visit
   mc_days: number | null // days of medical leave
   cents?: number | null // what the person paid for it in all. Never part of food spending, and not in what Claude logged before it was tracked.
+  method?: string | null // how the bill was paid
   note: string
 }
 
@@ -51,11 +55,16 @@ export type Diary = {
   // Left out when they couldn't be read. That must never look like having none.
   feelings?: Feeling[]
   doctorLines?: Record<string, string> // and for Doctor Siu Mai
+  money?: Money // what Har Kow keeps. Food and medical bills aren't in it.
 }
 
 /** Changes the feelings, unless they couldn't be read. One new one must not look like all there are. */
 export function withFeelings<T extends Diary>(diary: T, change: (list: Feeling[]) => Feeling[]): T {
   return diary.feelings ? { ...diary, feelings: change(diary.feelings) } : diary
+}
+
+export function withMoney<T extends Diary>(diary: T, change: (money: Money) => Partial<Money>): T {
+  return diary.money ? { ...diary, money: { ...diary.money, ...change(diary.money) } } : diary
 }
 
 export function localDate(now = new Date()): string {
@@ -70,7 +79,7 @@ export function shiftDate(day: string, days: number): string {
   return localDate(date)
 }
 
-function newRecord(day: string) {
+export function newRecord(day: string) {
   return {
     id: crypto.getRandomValues(new Uint32Array(4)).join('-'),
     date: day,
@@ -119,7 +128,9 @@ export function blankFeeling(day: string): Omit<Feeling, 'type'> {
 }
 
 export function repeatEntry(entry: Entry, day: string): Entry {
-  return { ...entry, ...newRecord(day) }
+  // A usual meal isn't always paid for the same way.
+  const { method: _, ...usual } = entry
+  return { ...usual, ...newRecord(day) }
 }
 
 const metrics = [

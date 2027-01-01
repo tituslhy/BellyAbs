@@ -3,15 +3,26 @@ import { DiaryCalendar } from './DiaryCalendar'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, House, MessageCircle, Plus, UserRound, X } from 'lucide-react'
 import { baoNow } from './friends'
-import { Home, LogChoices, MoneySoon, WeekTotals } from './HomeView'
+import { Home, LogChoices, WeekTotals } from './HomeView'
+import { MoneyPage, MonthPage } from './MoneyView'
+import { BillForm, ExpenseForm, type BillDraft, type ExpenseDraft } from './MoneyForms'
+import type { Spend } from './money'
 import { Clinic } from './ClinicView'
 import { doctorPicture } from './clinic'
-import { blankEntry, blankFeeling, localDate, repeatEntry, withFeelings, type Diary, type Entry, type Feeling } from './diary'
+import {
+  blankEntry, blankFeeling, localDate, newRecord, repeatEntry, withFeelings, withMoney, type Diary, type Entry, type Feeling,
+} from './diary'
 import {
   moveBrowserDiary,
   putEntry,
   putFeeling,
   putPreferences,
+  putExpense,
+  removeExpense,
+  putBill,
+  removeBill,
+  addCard,
+  removeCard,
   readDiary,
   removeEntry,
   removeFavourite,
@@ -29,13 +40,17 @@ import { covers, ongoing } from './feelings'
 import { Summary, QuickAdd, Details, dateLabel, quickMeals } from './summary'
 import { Journal, Trends, Settings, AskBao } from './Views'
 
-type Page = 'Home' | 'Today' | 'Clinic' | 'Journal' | 'Trends' | 'You' // Today is Bao’s page, Clinic the doctor’s
+type Page = 'Home' | 'Today' | 'Clinic' | 'Money' | 'Month' | 'Journal' | 'Trends' | 'You' // Today is Bao’s page, Clinic the doctor’s
 type Panel =
   | { title: 'Add entry'; entry: Entry; feeling?: FeelingDraft; felt?: boolean } // with both, the person picks one
   | { title: 'Edit entry'; entry: Entry }
   | { title: 'Edit entry'; feeling: Feeling }
-  | { title: 'Ask Bao' | 'Daily details' | 'What happened?' | 'Money' | 'Your week' }
-const warmSheets: Panel['title'][] = ['What happened?', 'Money', 'Your week']
+  | { title: 'Add expense' | 'Edit expense'; expense: ExpenseDraft }
+  | { title: 'Add regular bill' | 'Edit regular bill'; bill: BillDraft }
+  | { title: 'Ask Bao' | 'Daily details' | 'What happened?' | 'Your week' }
+const warmSheets: Panel['title'][] = [
+  'What happened?', 'Your week', 'Add expense', 'Edit expense', 'Add regular bill', 'Edit regular bill',
+]
 const tabs = [
   ['Home', House],
   ['Journal', BookOpen],
@@ -178,6 +193,7 @@ export function App() {
   const [now, setNow] = useState(() => new Date())
   const [selected, setSelected] = useState('')
   const [page, setPage] = useState<Page>('Home')
+  const [month, setMonth] = useState('') // the one on Har Kow's month page
   const [panel, setPanel] = useState<Panel>()
   const [error, setError] = useState('')
   const [offlineError, setOfflineError] = useState(false)
@@ -206,7 +222,7 @@ export function App() {
     setPage('Home')
     setAccess(reason === 'expired' ? 'signedOut' : reason)
     // Keep just the open draft until the person has seen the warning.
-    setPanel(current => reason === 'expired' && current && ('entry' in current || 'feeling' in current) ? current : undefined)
+    setPanel(current => reason === 'expired' && current && ['entry', 'feeling', 'expense', 'bill'].some(kind => kind in current) ? current : undefined)
   }, [])
 
   async function leave() {
@@ -328,7 +344,8 @@ export function App() {
     }
   }, [endSession, refresh])
   // The browser's own bar matches the page: warm on Home, white at the clinic, purple with Bao.
-  const warm = access === 'open' && page === 'Home'
+  const money = page === 'Money' || page === 'Month'
+  const warm = access === 'open' && (page === 'Home' || money)
   const barColour = warm ? '#ffebc6' : access === 'open' && page === 'Clinic' ? '#ffffff' : '#f3e5ff'
   useEffect(() => {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', barColour)
@@ -403,6 +420,22 @@ export function App() {
     done,
   )
   const close = () => setPanel(current => current === panel ? undefined : current)
+  const cards = diary?.money?.cards ?? []
+  const addExpense = () =>
+    setPanel({ title: 'Add expense', expense: { id: newRecord(today).id, name: '', date: today, cents: null, note: '' } })
+  /** A row on Har Kow's pages opens where it was logged. */
+  function openSpend({ source, id }: Spend) {
+    const meal = source === 'meal' && diary?.entries.find((e) => e.id === id)
+    const feeling = source === 'feeling' && diary?.feelings?.find((f) => f.id === id)
+    const expense = source === 'expense' && diary?.money?.expenses.find((e) => e.id === id)
+    if (meal) edit(meal)
+    if (feeling) editFeeling(feeling)
+    if (expense) setPanel({ title: 'Edit expense', expense })
+  }
+  const openMonth = (chosen: string) => {
+    setMonth(chosen)
+    go('Month')
+  }
   const entries = diary?.entries ?? []
   const favourites = diary?.favourites ?? []
   const items = entries.filter((e) => e.date === day)
@@ -435,9 +468,32 @@ export function App() {
       goHome={() => go('Home')}
       openFood={() => go('Today')}
       openBody={() => go('Clinic')}
-      openMoney={() => setPanel({ title: 'Money' })}
+      openMoney={() => go('Money')}
       openWeek={() => setPanel({ title: 'Your week' })}
     />
+  ) : money ? (
+    (() => {
+      const nav = <Navigation page="Home" go={go} viewOnly={viewOnly} add={() => setPanel({ title: 'What happened?' })} />
+      return page === 'Money' ? (
+        <MoneyPage
+          diary={diary}
+          today={today}
+          notices={notices}
+          nav={nav}
+          viewOnly={viewOnly}
+          add={addExpense}
+          open={openSpend}
+          addBill={() => setPanel({
+            title: 'Add regular bill',
+            bill: { id: newRecord(today).id, name: '', cents: null, day: null, from: null },
+          })}
+          openBill={(bill) => setPanel({ title: 'Edit regular bill', bill })}
+          openMonth={openMonth}
+        />
+      ) : (
+        <MonthPage diary={diary} month={month} today={today} notices={notices} nav={nav} back={() => go('Money')} openMonth={openMonth} />
+      )
+    })()
   ) : (
     <>
       <header className="top">
@@ -543,6 +599,14 @@ export function App() {
                 () => removeFavourite(id),
                 current => ({ ...current, favourites: current.favourites.filter(f => f.id !== id) }),
               )}
+              addCard={(name) => change(
+                () => addCard(name),
+                current => withMoney(current, ({ cards }) => ({ cards: [...cards.filter(c => c !== name), name].sort() })),
+              )}
+              removeCard={(name) => change(
+                () => removeCard(name),
+                current => withMoney(current, ({ cards }) => ({ cards: cards.filter(c => c !== name) })),
+              )}
             />
           )}
         </main>
@@ -555,6 +619,7 @@ export function App() {
       initial={panel.entry}
       editing={panel.title === 'Edit entry'}
       favourites={favourites}
+      cards={cards}
       viewOnly={viewOnly}
       onSignIn={!diary ? close : undefined}
       onSave={(entry, favourite) => change(
@@ -584,6 +649,7 @@ export function App() {
       initial={draft}
       editing={panel.title === 'Edit entry'}
       today={today}
+      cards={cards}
       viewOnly={viewOnly}
       onSignIn={!diary ? close : undefined}
       onSave={(feeling) => saveFeeling(feeling, () => {
@@ -599,6 +665,46 @@ export function App() {
     />
   )
 
+  const expenseForm = panel && 'expense' in panel && (
+    <ExpenseForm
+      initial={panel.expense}
+      editing={panel.title === 'Edit expense'}
+      cards={cards}
+      viewOnly={viewOnly}
+      onSignIn={!diary ? close : undefined}
+      onSave={(expense) => change(
+        () => holdOpen(() => putExpense(expense)),
+        current => withMoney(current, ({ expenses }) => ({ expenses: [...expenses.filter(e => e.id !== expense.id), expense] })),
+        close,
+      )}
+      onDelete={() => change(
+        () => holdOpen(() => removeExpense(panel.expense.id)),
+        current => withMoney(current, ({ expenses }) => ({ expenses: expenses.filter(e => e.id !== panel.expense.id) })),
+        close,
+      )}
+    />
+  )
+  const billForm = panel && 'bill' in panel && (
+    <BillForm
+      initial={panel.bill}
+      editing={panel.title === 'Edit regular bill'}
+      today={today}
+      cards={cards}
+      viewOnly={viewOnly}
+      onSignIn={!diary ? close : undefined}
+      onSave={(bill) => change(
+        () => holdOpen(() => putBill(bill)),
+        current => withMoney(current, ({ bills }) => ({ bills: [...bills.filter(b => b.id !== bill.id), bill] })),
+        close,
+      )}
+      onDelete={() => change(
+        () => holdOpen(() => removeBill(panel.bill.id)),
+        current => withMoney(current, ({ bills }) => ({ bills: bills.filter(b => b.id !== panel.bill.id) })),
+        close,
+      )}
+    />
+  )
+
   return (
     <>
       {content}
@@ -608,10 +714,14 @@ export function App() {
           {mealForm && feelingForm ? (
             <Either meal={mealForm} feeling={feelingForm} busy={saving} start={'felt' in panel ? panel.felt : undefined} />
           ) : mealForm || feelingForm}
+          {expenseForm}
+          {billForm}
           {panel.title === 'What happened?' && diary && (
-            <LogChoices now={now} doctor={doctorPicture(diary, today)} ate={() => add(today)} felt={() => add(today, true)} spent={() => setPanel({ title: 'Money' })} />
+            <LogChoices now={now} doctor={doctorPicture(diary, today)} ate={() => add(today)} felt={() => add(today, true)} spent={() => {
+              setPanel(undefined)
+              go('Money')
+            }} />
           )}
-          {panel.title === 'Money' && <MoneySoon />}
           {panel.title === 'Your week' && diary && <WeekTotals diary={diary} today={today} />}
           {panel.title === 'Daily details' && <Details items={items} />}
           {panel.title === 'Ask Bao' && <AskBao entries={entries} day={day} />}

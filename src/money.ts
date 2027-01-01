@@ -1,0 +1,208 @@
+// Har Kow's sums, shared by the app and the Claude connector so they can't disagree. Food and medical bills are
+// read from the diary as it is now, never copied, so a changed meal changes the money too.
+import { shiftDate, visitDay, type Entry, type Feeling } from './diary'
+
+/** In the order the person sees them. Food and medical bills come from the diary. The rest can be logged. */
+export const categories = {
+  food: 'Food & drinks',
+  home: 'Home & bills',
+  family: 'Family & kids',
+  transport: 'Transport',
+  groceries: 'Groceries',
+  shopping: 'Shopping',
+  medical: 'Medical bills',
+  fun: 'Fun',
+} as const
+export type CategoryId = keyof typeof categories
+export const expenseCategories = ['home', 'family', 'transport', 'groceries', 'shopping', 'fun'] as const
+export type ExpenseCategory = (typeof expenseCategories)[number]
+
+/** Something spent that isn't a meal or a medical bill. `method` is how it was paid, and unknown stays unknown. */
+export type Expense = {
+  id: string
+  name: string
+  category: ExpenseCategory
+  date: string
+  cents: number
+  method?: string | null
+  note: string
+}
+
+/** A bill that comes round each month, such as rent. Each month's payment is its own expense. */
+export type Bill = {
+  id: string
+  name: string
+  category: ExpenseCategory
+  cents: number
+  day: number // of the month. Past the end of a month means its last day.
+  from: string // the first month, YYYY-MM
+  method?: string | null
+  added_through?: string | null // the last month written into expenses
+}
+
+export type Money = { expenses: Expense[]; bills: Bill[]; cards: string[] }
+
+// How something was paid: PayNow, some credit card, or one of the person's own cards by its nickname.
+export const LONGEST_CARD = 40
+export function paidLabel(method: string): string {
+  if (method === 'paynow') return 'PayNow'
+  return method === 'card' ? 'Credit card' : method.replace(/^card:/, '')
+}
+/** A tidy nickname, or null if it can't be one. Four digits or more could be part of a card number. */
+export function cardName(text: string): string | null {
+  const name = text.trim().replace(/\s+/g, ' ')
+  if (!name || name.length > LONGEST_CARD || name.replace(/\D/g, '').length >= 4) return null
+  return /^(paynow|credit card)$/i.test(name) ? null : name
+}
+export function isMethod(value: unknown): value is string {
+  if (value === 'paynow' || value === 'card') return true
+  return typeof value === 'string' && value.startsWith('card:') && cardName(value.slice(5)) === value.slice(5)
+}
+
+const PRICE = new Intl.NumberFormat('en-SG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const WHOLE = new Intl.NumberFormat('en-SG', { maximumFractionDigits: 0 })
+/** S$1,721.80, or S$640 when there are no cents. */
+export const dollars = (cents: number) => 'S$' + (cents % 100 ? PRICE : WHOLE).format(cents / 100)
+
+export const monthOf = (day: string) => day.slice(0, 7)
+export function shiftMonth(month: string, months: number): string {
+  const [year, number] = month.split('-').map(Number)
+  const index = year * 12 + number - 1 + months
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`
+}
+export const monthStart = (month: string) => month + '-01'
+export const monthEnd = (month: string) => shiftDate(monthStart(shiftMonth(month, 1)), -1)
+/** Weeks run from Monday to Sunday. */
+export const monday = (day: string) => shiftDate(day, -((new Date(day + 'T12:00:00Z').getUTCDay() + 6) % 7))
+
+/** The first month a new bill should be added for: this one, unless its day has already passed. */
+export function firstMonth(day: number, today: string): string {
+  const month = monthOf(today)
+  const due = Math.min(day, Number(monthEnd(month).slice(8)))
+  return due >= Number(today.slice(8)) ? month : shiftMonth(month, 1)
+}
+
+export type Spend = {
+  id: string
+  source: 'meal' | 'feeling' | 'expense'
+  name: string
+  category: CategoryId
+  date: string
+  time: string
+  cents: number
+  method: string | null
+}
+export type Books = { entries: Entry[]; feelings?: Feeling[]; money?: Money }
+
+/** Where a row came from, for its tag. Rows added by hand have none. */
+export function origin({ source, id }: Spend): 'diary' | 'claude' | 'bill' | null {
+  if (source !== 'expense') return 'diary'
+  if (id.startsWith('bill-')) return 'bill'
+  return id.startsWith('claude-') ? 'claude' : null
+}
+
+/**
+ * Everything that cost something, newest first. A meal or bill with no price isn't here (see `unpriced`), and nor
+ * is a free one. A medical bill counts on the day of the visit, or the day it started if there was none.
+ */
+export function spends({ entries, feelings = [], money }: Books): Spend[] {
+  const all: Spend[] = []
+  const add = (spend: Omit<Spend, 'cents' | 'method'> & { cents?: number | null; method?: string | null }) => {
+    if (spend.cents) all.push({ ...spend, cents: spend.cents, method: spend.method ?? null })
+  }
+  for (const { id, name, date, time, cents, method } of entries)
+    add({ id, source: 'meal', name, category: 'food', date, time, cents, method })
+  for (const feeling of feelings) {
+    const visit = visitDay(feeling)
+    // The money pages don't say what was wrong.
+    add({
+      id: feeling.id, source: 'feeling', name: visit ? 'Clinic visit' : 'Medical bill', category: 'medical',
+      date: visit ?? feeling.date, time: '', cents: feeling.cents, method: feeling.method,
+    })
+  }
+  for (const { id, name, category, date, cents, method } of money?.expenses ?? [])
+    add({ id, source: 'expense', name, category, date, time: '', cents, method })
+  return all.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time) || a.id.localeCompare(b.id))
+}
+
+export type Tally = {
+  from: string
+  to: string
+  items: Spend[] // newest first
+  total: number
+  byCategory: Record<CategoryId, number>
+  byMethod: { method: string | null; cents: number }[] // largest first, and what isn't known last
+  unpriced: number // meals with no price, so the total is at least this
+}
+
+/** Both ends included. */
+export function tally(books: Books, from: string, to: string): Tally {
+  const inside = (day: string) => from <= day && day <= to
+  const items = spends(books).filter((s) => inside(s.date))
+  const byCategory = Object.fromEntries(Object.keys(categories).map((id) => [id, 0])) as Record<CategoryId, number>
+  const methods = new Map<string | null, number>()
+  for (const { category, method, cents } of items) {
+    byCategory[category] = (byCategory[category] ?? 0) + cents
+    methods.set(method, (methods.get(method) ?? 0) + cents)
+  }
+  return {
+    from,
+    to,
+    items,
+    total: items.reduce((sum, s) => sum + s.cents, 0),
+    byCategory,
+    byMethod: [...methods]
+      .map(([method, cents]) => ({ method, cents }))
+      .sort((a, b) => Number(a.method === null) - Number(b.method === null) || b.cents - a.cents),
+    unpriced: books.entries.filter((e) => inside(e.date) && e.cents == null).length,
+  }
+}
+
+/** The biggest categories first. Ones with nothing are left out. */
+export const ranked = ({ byCategory }: Tally): [CategoryId, number][] =>
+  (Object.entries(byCategory) as [CategoryId, number][]).filter(([, cents]) => cents > 0).sort((a, b) => b[1] - a[1])
+
+export function share(cents: number, total: number): string {
+  if (!total || !cents) return '0%'
+  const percent = Math.round((100 * cents) / total)
+  return percent ? percent + '%' : '<1%'
+}
+
+/** The three biggest of a week, and what is left over. */
+export function biggest(week: Tally) {
+  const top = [...week.items].sort((a, b) => b.cents - a.cents || b.date.localeCompare(a.date)).slice(0, 3)
+  return { top, rest: week.total - top.reduce((sum, s) => sum + s.cents, 0) }
+}
+
+/** This week's Monday to Sunday, and the one before it. */
+export function lastWeek(books: Books, today: string): Tally {
+  const start = shiftDate(monday(today), -7)
+  return tally(books, start, shiftDate(start, 6))
+}
+
+/** The months with something in them, oldest first, up to today's. */
+export function monthsWithSpending(books: Books, today: string): string[] {
+  return [...new Set(spends(books).filter((s) => s.date <= today).map((s) => monthOf(s.date)))].sort()
+}
+
+export type MonthPicture = Tally & {
+  month: string
+  finished: boolean
+  before: Tally | null // the month before, only when comparing with it is fair
+}
+
+/**
+ * Only expenses show whether the books were being kept. Meals alone go back further, and setting them against a
+ * month with rent in it would look like a jump that never happened. So both months need expenses being logged,
+ * from at least the first week of the earlier one.
+ */
+export function monthPicture(books: Books, month: string, today: string): MonthPicture {
+  const end = monthEnd(month)
+  const current = tally(books, monthStart(month), end < today ? end : today)
+  const finished = end < today
+  const previous = shiftMonth(month, -1)
+  const fair = finished && current.items.some((s) => s.source === 'expense') &&
+    (books.money?.expenses ?? []).some((e) => e.date <= previous + '-07')
+  const before = fair ? tally(books, monthStart(previous), monthEnd(previous)) : null
+  return { ...current, month, finished, before: before?.total ? before : null }
+}

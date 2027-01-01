@@ -3,6 +3,7 @@ import { ChevronDown, Coffee, Heart, Soup, Sparkles } from 'lucide-react'
 import type { Entry } from './diary'
 import { localMatch, parseDescription, searchMeal } from './estimate'
 import { FormFooter, saveProblem } from './FormFooter'
+import { PaidBy } from './PaidBy'
 import { quickMeals, Source } from './summary'
 import './entry.css'
 
@@ -10,6 +11,7 @@ type Props = {
   initial: Entry
   editing: boolean
   favourites: Entry[]
+  cards: string[]
   viewOnly: boolean
   onSignIn?: () => void
   onSave: (entry: Entry, favourite: boolean) => Promise<void>
@@ -57,7 +59,7 @@ function amount(value: string) {
   return value === '' ? null : Number(value)
 }
 
-export function EntryForm({ initial, editing, favourites, viewOnly, onSignIn, onSave, onDelete }: Props) {
+export function EntryForm({ initial, editing, favourites, cards, viewOnly, onSignIn, onSave, onDelete }: Props) {
   const [draft, setDraft] = useState(() => draftFor(initial))
   const [favourite, setFavourite] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -119,7 +121,7 @@ export function EntryForm({ initial, editing, favourites, viewOnly, onSignIn, on
     setNotice('')
     setRecipeName(recipe.name)
     setCheckRename(false)
-    setDraft({ ...draftFor(recipe), id: initial.id, date: draft.date, time: draft.time })
+    setDraft({ ...draftFor(recipe), method: draft.method, id: initial.id, date: draft.date, time: draft.time })
     setFavourite(false)
     setError('')
   }
@@ -283,6 +285,7 @@ export function EntryForm({ initial, editing, favourites, viewOnly, onSignIn, on
             </span>
           </label>
         </div>
+        <PaidBy value={draft.method} cards={cards} onChange={(method) => setDraft({ ...draft, method })} />
         <div className="ef-row">
           <label>
             Date

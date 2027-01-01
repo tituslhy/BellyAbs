@@ -1,7 +1,8 @@
 // The one place the app reads and saves the diary. It lives online, with a view-only copy on this device.
 import { OfflineError, SignInNeeded, type Added, type Cloud, type SignInResult } from './cloud'
 import { changeCopy, clearCopy, readCopy, writeCopy } from './device-copy'
-import { withFeelings, type Diary, type Entry, type Feeling, type Preferences } from './diary'
+import { withFeelings, withMoney, type Diary, type Entry, type Feeling, type Preferences } from './diary'
+import type { Bill, Expense } from './money'
 import { moveIn, noteRemoved } from './move-in'
 import { Reminders } from './reminders'
 
@@ -55,12 +56,12 @@ async function keepRemoved(id: string, owner: string): Promise<void> {
 
 /** What a read couldn't get stays in the copy as it was, so one bad read doesn't wipe it. */
 async function keepCopy(owner: string, diary: Diary): Promise<void> {
-  const last = diary.feelings && diary.doctorLines ? undefined : await readCopy()
-  const { feelings, doctorLines } = (last?.owner === owner && last.diary) || {}
+  const last = diary.feelings && diary.doctorLines && diary.money ? undefined : await readCopy()
+  const { feelings, doctorLines, money } = (last?.owner === owner && last.diary) || {}
   await writeCopy({
     owner,
     savedAt: new Date().toISOString(),
-    diary: { ...(feelings && { feelings }), ...(doctorLines && { doctorLines }), ...diary },
+    diary: { ...(feelings && { feelings }), ...(doctorLines && { doctorLines }), ...(money && { money }), ...diary },
   })
 }
 
@@ -150,6 +151,48 @@ export async function removeFeeling(id: string): Promise<void> {
   await save(
     (owner) => cloud.removeFeeling(id, owner),
     (diary) => withFeelings(diary, (list) => without(list, id)),
+  )
+}
+
+export async function putExpense(expense: Expense): Promise<void> {
+  await save(
+    (owner) => cloud.saveExpense(expense, owner),
+    (diary) => withMoney(diary, ({ expenses }) => ({ expenses: [...without(expenses, expense.id), expense] })),
+  )
+}
+
+export async function removeExpense(id: string): Promise<void> {
+  await save(
+    (owner) => cloud.removeExpense(id, owner),
+    (diary) => withMoney(diary, ({ expenses }) => ({ expenses: without(expenses, id) })),
+  )
+}
+
+export async function putBill(bill: Bill): Promise<void> {
+  await save(
+    (owner) => cloud.saveBill(bill, owner),
+    (diary) => withMoney(diary, ({ bills }) => ({ bills: [...without(bills, bill.id), bill] })),
+  )
+}
+
+export async function removeBill(id: string): Promise<void> {
+  await save(
+    (owner) => cloud.removeBill(id, owner),
+    (diary) => withMoney(diary, ({ bills }) => ({ bills: without(bills, id) })),
+  )
+}
+
+export async function addCard(name: string): Promise<void> {
+  await save(
+    (owner) => cloud.addCard(name, owner),
+    (diary) => withMoney(diary, ({ cards }) => ({ cards: [...cards.filter((c) => c !== name), name].sort() })),
+  )
+}
+
+export async function removeCard(name: string): Promise<void> {
+  await save(
+    (owner) => cloud.removeCard(name, owner),
+    (diary) => withMoney(diary, ({ cards }) => ({ cards: cards.filter((c) => c !== name) })),
   )
 }
 

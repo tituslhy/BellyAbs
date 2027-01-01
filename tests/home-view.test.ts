@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { blankEntry, type Diary, type Feeling } from '../src/diary'
 import { Clinic } from '../src/ClinicView'
 import { baoNow } from '../src/friends'
-import { Home, MoneySoon, WeekTotals } from '../src/HomeView'
+import { Home, WeekTotals } from '../src/HomeView'
 
 const today = '2027-01-01'
 const now = new Date('2027-01-01T04:00:00Z') // noon in Singapore
@@ -16,6 +16,7 @@ const headache: Feeling = {
 const diary: Diary = {
   entries: [{ ...blankEntry(today), name: 'Toast', time: '09:00', kcal: 400, cents: 280, caffeine: 100 }],
   favourites: [], preferences: { name: '', birthday: '', quiet: false }, feelings: [headache],
+  money: { expenses: [], bills: [], cards: [] },
 }
 const cough: Feeling = { ...headache, id: 'cough', name: 'Cough', type: 'cold', date: today, last_day: today, over: false }
 const nothing = () => {}
@@ -25,14 +26,14 @@ const home = (changes: Partial<Diary> = {}) => renderToStaticMarkup(createElemen
   openFood: nothing, openBody: nothing, openMoney: nothing, openWeek: nothing,
 }))
 
-test('Home shows today, the days clear and money that is not open yet', () => {
+test('Home shows today, the days clear and this month’s money', () => {
   const page = text(home())
   assert.match(page, /400 kcal today Caffeine 100 mg, last at 9:00 am/)
   assert.match(page, /2 days clear Last headache on Wednesday/)
-  assert.match(page, /Opening soon Will use the food spending Bao already has/)
+  assert.match(page, /S\$2\.80 this month Food S\$2\.80/)
   assert.match(page, /One headache, on Wednesday\./)
   assert.match(page, /S\$3 total/)
-  assert.doesNotMatch(page, /80|Couldn’t/)
+  assert.doesNotMatch(page, /\$80|Couldn’t/) // December's bill isn't in January
 })
 
 test('a partly known average is marked, and a few cents are not shown as free', () => {
@@ -88,10 +89,10 @@ test('Bao on Home is Bao on the food page, and the doctor is not drawn twice', (
   assert.doesNotMatch(baoNow({ ...diary, feelings: [cough] }, '2026-12-31', today, now).line, /cough|Rest up/i)
 })
 
-test('the money screen says what is coming and tracks nothing', () => {
-  const page = text(renderToStaticMarkup(createElement(MoneySoon)))
-  assert.match(page, /Opening soon/)
-  assert.match(page, /never counted twice/)
+test('money that couldn’t be read is never shown as nothing spent', () => {
+  const page = text(home({ money: undefined }))
+  assert.match(page, /Your money records couldn’t be loaded/)
+  assert.doesNotMatch(page, /this month|Nothing recorded this month/)
 })
 
 test('a bout that cleared the day it began has her celebrating on Home and at the clinic, beside a line left for her', () => {

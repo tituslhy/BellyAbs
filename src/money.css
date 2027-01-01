@@ -1,0 +1,402 @@
+/* Har Kow's pages (docs/design/harkow/). They sit on the warm home page (.hub) and add its green. */
+.hub.kow {
+  --tone: #12634a;
+  --tint: #def3e5;
+  --tile: #b3e6c9;
+  --rule: #f1e2cf;
+}
+body:has(.kow) {
+  background: linear-gradient(#ffebc6, #ffe1a9 265px, #fffaf0 415px) no-repeat #fffaf0;
+}
+.kow main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.kow h2 {
+  font-size: 22px;
+}
+.kow ul,
+.kow dl,
+.kow dd {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.kow button:disabled {
+  opacity: 0.45;
+}
+.kow .kow-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 16px 0 10px;
+  border-radius: 40px;
+  background: #fffaebcc;
+}
+.kow .kow-back svg {
+  color: var(--accent);
+}
+.kow header h1 {
+  font-size: 30px;
+  text-align: right;
+}
+
+.kow-says {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.kow-says img {
+  width: 34%;
+  max-width: 150px;
+  height: auto;
+  flex: none;
+}
+.kow-says > div {
+  position: relative;
+  min-width: 0;
+  flex: 1;
+  padding: 14px 16px;
+  border-radius: 24px;
+  background: #fffef9;
+  box-shadow: 0 4px 0 #ad622321;
+}
+.kow-says > div::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  background: inherit;
+  transform: translateY(-50%) rotate(45deg);
+}
+.kow-says strong {
+  color: var(--tone);
+  font: 600 16px var(--display);
+}
+.hub.kow .kow-says p {
+  color: var(--ink);
+  font: 600 18px/1.3 var(--display);
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+}
+
+.kow-tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+  background: var(--tint);
+  color: var(--tone);
+}
+
+.kow-total {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  column-gap: 14px;
+  padding: 18px;
+  border-radius: 28px;
+  background: var(--tint);
+}
+.kow-total .kow-tile {
+  grid-row: span 2;
+  width: 58px;
+  height: 58px;
+  background: var(--tile);
+}
+.kow-total h2 {
+  font-size: 19px;
+}
+.kow-total > strong {
+  grid-column: 2 / -1;
+  color: var(--tone);
+  font: 600 38px/1.1 var(--display);
+  overflow-wrap: anywhere;
+}
+.kow-total h2:not(:has(+ .kow-when)) {
+  grid-column: 2 / -1;
+}
+.kow-when {
+  color: var(--tone);
+  font-size: 13.5px;
+  font-weight: 850;
+}
+.hub.kow .kow-total p {
+  grid-column: 1 / -1;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #12634a2b;
+  text-align: center;
+  font-size: 14px;
+}
+.hub.kow .kow-total p.kow-gap {
+  margin-top: 6px;
+  padding-top: 0;
+  border: 0;
+  font-size: 13px;
+}
+.kow-total b {
+  color: var(--tone);
+}
+
+.kow-card {
+  min-width: 0;
+  padding: 18px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 26px;
+  background: #fffef9;
+}
+.hub.kow .kow-card p {
+  margin-top: 8px;
+  font-size: 14px;
+}
+.kow-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+.kow-heading > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 850;
+}
+.kow-heading.small > span:first-child {
+  color: var(--tone);
+}
+.kow-card li + li,
+.kow-card h2 + ul,
+.kow-card .kow-heading + ul,
+.kow-versus + ul {
+  border-top: 1px solid var(--rule);
+}
+.kow-card h2 + ul,
+.kow-card .kow-heading + ul,
+.kow-versus + ul {
+  margin-top: 12px;
+}
+.kow-card ul:empty {
+  display: none;
+}
+.kow .kow-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 0;
+  text-align: left;
+}
+.kow-what {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+}
+.kow-what strong {
+  font-size: 15.5px;
+  overflow-wrap: anywhere;
+}
+.kow-what small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.kow-amount {
+  display: grid;
+  justify-items: end;
+  gap: 3px;
+  flex: none;
+}
+.kow-amount > strong,
+.kow-figure {
+  color: var(--tone);
+  font: 600 17px var(--display);
+}
+.kow-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 850;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.kow-tag.diary {
+  padding: 2px 9px;
+  border-radius: 20px;
+  background: var(--tint);
+  color: var(--tone);
+}
+.kow-card dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 2px;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+}
+.kow-card dd {
+  color: var(--tone);
+  font: 600 17px var(--display);
+}
+.kow-card dl > .kow-sum {
+  border: 0;
+  padding: 13px 14px;
+  border-radius: 18px;
+  background: var(--tint);
+  color: var(--tone);
+}
+.kow-sum dd {
+  font-size: 22px;
+}
+.kow .kow-more {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  margin-top: 8px;
+  border-radius: 22px;
+  background: var(--tint);
+  color: var(--tone);
+}
+.hub.kow .kow-note {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 16px;
+  background: #fdf6e8;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.kow-note svg {
+  flex: none;
+  color: var(--tone);
+}
+.hub.kow .kow-add {
+  text-align: center;
+  font-size: 14.5px;
+}
+.kow-add button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--tone);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.kow .kow-month {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 16px;
+  border-radius: 26px;
+  background: var(--tint);
+  text-align: left;
+}
+.kow-month > span:not(.kow-tile) {
+  display: grid;
+  flex: 1;
+}
+.kow-month .kow-tile {
+  background: var(--tile);
+}
+.kow-month strong {
+  font: 600 20px var(--display);
+}
+.kow-month small {
+  color: var(--muted);
+}
+
+.kow-versus {
+  text-align: right;
+}
+.kow-category {
+  display: grid;
+  gap: 7px;
+  padding: 12px 0;
+}
+.kow-category > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.kow-category .kow-figure {
+  margin-left: auto;
+}
+.kow-bar {
+  flex: 1;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--tint);
+}
+.kow-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #1f8560;
+}
+.kow-category > div > b {
+  min-width: 38px;
+  text-align: right;
+  color: var(--tone);
+  font-size: 14px;
+}
+.kow-category .kow-change {
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 13px;
+}
+.kow-change b {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ink);
+}
+.kow-methods li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 0;
+}
+.kow-methods span {
+  overflow-wrap: anywhere;
+}
+.kow-methods b {
+  color: var(--muted);
+  font-size: 13px;
+}
+.kow-methods strong {
+  color: var(--tone);
+  font: 600 17px var(--display);
+}
+.kow-months {
+  display: flex;
+  justify-content: space-between;
+}
+.kow-months button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 14px;
+  border-radius: 30px;
+  background: var(--tint);
+  color: var(--tone);
+}
+
+.settings .cards form {
+  margin: 10px 0 0;
+}
