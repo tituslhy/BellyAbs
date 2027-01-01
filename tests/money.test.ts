@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { blankEntry, repeatEntry, type Diary, type Entry, type Feeling } from '../src/diary'
 import { kowLine, monthLine } from '../src/kow'
 import {
-  biggest, cardName, firstMonth, lastWeek, monday, monthEnd, monthPicture, monthsWithSpending, origin, paidLabel,
+  biggest, cardName, firstMonth, lastWeek, monday, monthEnd, monthPicture, monthsWithSpending, origin, paidLabel, isMethod,
   shiftMonth, spends, tally, type Card, type Expense, type Money,
 } from '../src/money'
 
@@ -67,12 +67,16 @@ test('a renamed or removed card still names what it paid for', () => {
   assert.equal(paidLabel('card:blue', [{ id: 'blue', name: 'Travel card', removed: true }]), 'Travel card')
   assert.equal(paidLabel('card:gone', []), 'Credit card')
   assert.equal(paidLabel('paynow'), 'PayNow')
+  assert.deepEqual([paidLabel('cash'), paidLabel('nets'), paidLabel('card')], ['Cash', 'NETS', 'Credit card'])
+  assert.deepEqual(['cash', 'nets'].map(isMethod), [true, true])
 })
 
 test('a card’s nickname can’t hold a card number or pose as a way of paying', () => {
   assert.equal(cardName('  Blue   card '), 'Blue card')
   assert.equal(cardName('365 Saver'), '365 Saver')
-  for (const bad of ['', '4111 1111 1111 1111', 'ends 1234', 'PayNow', 'Credit card', 'x'.repeat(41)]) assert.equal(cardName(bad), null, bad)
+  // Only the whole name is taken, so a card can still have these words in it.
+  assert.equal(cardName('Everyday cashback'), 'Everyday cashback')
+  for (const bad of ['', '4111 1111 1111 1111', 'ends 1234', 'PayNow', 'Credit card', 'Pay Now', 'cash', '  NETS ', 'x'.repeat(41)]) assert.equal(cardName(bad), null, bad)
 })
 
 test('a repeated meal doesn’t assume it was paid the same way', () => {

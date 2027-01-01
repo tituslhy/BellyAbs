@@ -1055,6 +1055,21 @@ test('an expense is saved once, can be corrected and deleted, and a likely doubl
   assert.equal(person.expenses.length, 0)
 })
 
+test('cash and NETS can pay for anything, and no card can take their names', async () => {
+  const { call } = await open()
+  const meal = await call('log_meal', { request_id: 'request-0250', name: 'Kopi', kind: 'drink', paid_sgd: 1.8, paid_by: 'cash' })
+  const visit = await call('log_feeling', { request_id: 'request-0251', name: 'Headache', type: 'head', paid_sgd: 30, paid_by: 'nets' })
+  const spend = await call('log_expense', { request_id: 'request-0252', name: 'Bus', category: 'transport', paid_sgd: 2, paid_by: 'NETS' })
+  const bill = await call('add_regular_bill', { request_id: 'request-0253', name: 'Gym', category: 'fun', paid_sgd: 50, day: 28, paid_by: 'Cash' })
+  assert.deepEqual(
+    [meal.body.meal.paid_by, visit.body.feeling.paid_by, spend.body.expense.paid_by, bill.body.bill.paid_by],
+    ['Cash', 'NETS', 'NETS', 'Cash'],
+  )
+  for (const name of ['Cash', ' nets ', 'Pay Now']) assert.equal((await call('add_card', { name })).failed, true, name)
+  await call('add_card', { name: 'Blue card' })
+  assert.equal((await call('rename_card', { name: 'Blue card', new_name: 'NETS' })).failed, true)
+})
+
 test('a regular bill adds itself once, and a deleted month stays deleted', async () => {
   const { call } = await open()
   const rent = { request_id: 'request-0300', name: 'Rent', category: 'home', paid_sgd: 900, day: 1, first_month: '2028-06' }

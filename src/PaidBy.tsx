@@ -7,7 +7,7 @@ export function PaidBy({ value, cards, onChange }: {
   onChange: (method: string | null) => void
 }) {
   const own = cards.filter((card) => !card.removed).sort((a, b) => a.name.localeCompare(b.name))
-  const choices = ['paynow', ...(own.length ? own.map((card) => 'card:' + card.id) : ['card'])]
+  const choices = ['paynow', 'cash', 'nets', ...(own.length ? own.map((card) => 'card:' + card.id) : ['card'])]
   // A card that was since removed stays on what it paid for.
   if (value && !choices.includes(value)) choices.push(value)
   return (

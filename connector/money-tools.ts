@@ -5,7 +5,7 @@ import type { Login } from './diary-login'
 import { shiftDate, type Entry, type Feeling, type Payment } from '../src/diary'
 import {
   biggest, cardName, categories, expenseCategories, firstMonth, LONGEST_CARD, LONGEST_MERCHANT, logged, monday, monthOf,
-  monthPicture, paidLabel, sameName, shiftMonth, tally, type Bill, type Books, type Card, type Expense, type Spend,
+  monthPicture, paidLabel, plainMethod, sameName, shiftMonth, tally, type Bill, type Books, type Card, type Expense, type Spend,
 } from '../src/money'
 import { date, fromText, idFor, Mistake, tidy, type Correct, type Answer, type Diary } from './tools'
 
@@ -53,15 +53,15 @@ const named = (cards: Card[]) => inUse(cards).map((card) => card.name).sort((a, 
 export async function methodFor(paidBy: string | null, diary: Diary): Promise<string | null> {
   if (paidBy === null || paidBy === 'null') return null
   const text = paidBy.trim().replace(/\s+/g, ' ')
-  if (/^pay ?now$/i.test(text)) return 'paynow'
-  if (/^(credit )?card$/i.test(text)) return 'card'
+  const plain = plainMethod(text)
+  if (plain) return plain
   const cards = await cardsOf(diary)
   const card = inUse(cards).find((c) => sameName(c.name, text))
   if (card) return 'card:' + card.id
   const theirs = named(cards).join(', ')
   const known = theirs ? `Their cards: ${theirs}.` : 'No cards are saved yet.'
   throw new Mistake(
-    `Nothing was saved. No card is called that. ${known} Use PayNow, Credit card or one of their cards, or add it with add_card first.`,
+    `Nothing was saved. No card is called that. ${known} Use PayNow, Cash, NETS, Credit card or one of their cards, or add it with add_card first.`,
   )
 }
 
@@ -72,7 +72,7 @@ export const paymentFields = {
     .min(1)
     .max(LONGEST_CARD)
     .nullable()
-    .describe('How it was paid: "PayNow", "Credit card", or a card nickname from list_cards. Pass it when they say. Never guess. Null if unknown.'),
+    .describe('How it was paid: "PayNow", "Cash", "NETS", "Credit card", or a card nickname from list_cards. Pass it when they say. Never guess. Null if unknown.'),
   merchant: z
     .string()
     .trim()
@@ -437,6 +437,7 @@ export function registerMoneyTools(server: McpServer, answer: Answer, correct: C
   const nickname = z.string().max(200).describe(`A nickname of up to ${LONGEST_CARD} characters. Never a card number or any part of one.`)
   const tidied = (text: string) => {
     const card = cardName(text)
+    if (plainMethod(text)) throw new Mistake('Nothing was saved. That is already a way to pay, so pass it as paid_by. A card needs a nickname of its own.')
     if (!card) throw new Mistake(`Nothing was saved. Use a short nickname of up to ${LONGEST_CARD} characters with no card number in it.`)
     return card
   }

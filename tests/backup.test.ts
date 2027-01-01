@@ -190,6 +190,12 @@ test('restore fills gaps once and keeps online meals, favourites and preferences
   assert.deepEqual(await readDiary(), { entries: [online, meal], favourites: [online, meal], preferences: profile, lines: {}, feelings: [dentist, migraine], doctorLines: {}, money: noMoney })
 })
 
+test('cash and NETS survive a download and restore', async () => {
+  const entries = [{ ...drink, method: 'cash' }, { ...meal, method: 'nets' }]
+  await restoreDiary({ ...diary, entries })
+  assert.deepEqual((await readDiary()).entries.map((entry) => entry.method).sort(), ['cash', 'nets'])
+})
+
 test('one refused meal is named and the rest are added', async () => {
   const refusedMeal = { ...meal, id: 'pie', name: 'Refused pie' }
   const file = { ...diary, entries: [drink, refusedMeal, meal] }

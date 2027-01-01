@@ -175,16 +175,27 @@ var categories = {
   fun: "Fun"
 };
 var expenseCategories = ["home", "family", "transport", "groceries", "shopping", "fun"];
+var PLAIN_METHODS = [
+  ["paynow", "PayNow", /^pay ?now$/i],
+  ["cash", "Cash", /^cash$/i],
+  ["nets", "NETS", /^nets$/i],
+  ["card", "Credit card", /^(credit )?card$/i]
+];
+function plainMethod(text) {
+  const said = text.trim().replace(/\s+/g, " ");
+  return PLAIN_METHODS.find(([, , words]) => words.test(said))?.[0] ?? null;
+}
 var LONGEST_CARD = 40;
 var LONGEST_MERCHANT = 100;
 function paidLabel(method, cards = []) {
-  if (method === "paynow") return "PayNow";
+  const plain = PLAIN_METHODS.find(([id2]) => id2 === method);
+  if (plain) return plain[1];
   return cards.find((card) => "card:" + card.id === method)?.name ?? "Credit card";
 }
 function cardName(text) {
   const name = text.trim().replace(/\s+/g, " ");
   if (!name || name.length > LONGEST_CARD || name.replace(/\D/g, "").length >= 4) return null;
-  return /^(pay ?now|(credit )?card)$/i.test(name) ? null : name;
+  return plainMethod(name) ? null : name;
 }
 var sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 var PRICE = new Intl.NumberFormat("en-SG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -291,19 +302,19 @@ var named = (cards) => inUse(cards).map((card) => card.name).sort((a, b) => a.lo
 async function methodFor(paidBy, diary) {
   if (paidBy === null || paidBy === "null") return null;
   const text = paidBy.trim().replace(/\s+/g, " ");
-  if (/^pay ?now$/i.test(text)) return "paynow";
-  if (/^(credit )?card$/i.test(text)) return "card";
+  const plain = plainMethod(text);
+  if (plain) return plain;
   const cards = await cardsOf(diary);
   const card = inUse(cards).find((c) => sameName(c.name, text));
   if (card) return "card:" + card.id;
   const theirs = named(cards).join(", ");
   const known = theirs ? `Their cards: ${theirs}.` : "No cards are saved yet.";
   throw new Mistake(
-    `Nothing was saved. No card is called that. ${known} Use PayNow, Credit card or one of their cards, or add it with add_card first.`
+    `Nothing was saved. No card is called that. ${known} Use PayNow, Cash, NETS, Credit card or one of their cards, or add it with add_card first.`
   );
 }
 var paymentFields = {
-  paid_by: z.string().trim().min(1).max(LONGEST_CARD).nullable().describe('How it was paid: "PayNow", "Credit card", or a card nickname from list_cards. Pass it when they say. Never guess. Null if unknown.'),
+  paid_by: z.string().trim().min(1).max(LONGEST_CARD).nullable().describe('How it was paid: "PayNow", "Cash", "NETS", "Credit card", or a card nickname from list_cards. Pass it when they say. Never guess. Null if unknown.'),
   merchant: z.string().trim().min(1).max(LONGEST_MERCHANT).nullable().describe("The shop or company paid. Pass it when they say it. Never guess. Null if unknown."),
   currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Use a three-letter code such as USD").transform((code) => code === "SGD" ? null : code).nullable().describe("Only if it was charged in another currency, such as USD. paid_sgd is still what they were charged in Singapore dollars."),
   online: z.boolean().nullable().describe("True if paid over the internet or in an app, false if in person. Only if they say or it is plain from what they said. Otherwise leave it out.")
@@ -621,6 +632,7 @@ function registerMoneyTools(server, answer, correct) {
   const nickname = z.string().max(200).describe(`A nickname of up to ${LONGEST_CARD} characters. Never a card number or any part of one.`);
   const tidied = (text) => {
     const card = cardName(text);
+    if (plainMethod(text)) throw new Mistake("Nothing was saved. That is already a way to pay, so pass it as paid_by. A card needs a nickname of its own.");
     if (!card) throw new Mistake(`Nothing was saved. Use a short nickname of up to ${LONGEST_CARD} characters with no card number in it.`);
     return card;
   };

@@ -46,22 +46,34 @@ export type Card = { id: string; name: string; removed?: boolean }
 
 export type Money = { expenses: Expense[]; bills: Bill[]; cards: Card[] }
 
-// How something was paid: PayNow, some credit card, or one of the person's own cards as `card:` and its ID.
+// How something was paid: PayNow, cash, NETS, some credit card, or one of the person's own cards as `card:` and its ID.
+const PLAIN_METHODS: [method: string, label: string, said: RegExp][] = [
+  ['paynow', 'PayNow', /^pay ?now$/i],
+  ['cash', 'Cash', /^cash$/i],
+  ['nets', 'NETS', /^nets$/i],
+  ['card', 'Credit card', /^(credit )?card$/i],
+]
+/** The way of paying that these words name, unless they name a card of the person's own. */
+export function plainMethod(text: string): string | null {
+  const said = text.trim().replace(/\s+/g, ' ')
+  return PLAIN_METHODS.find(([, , words]) => words.test(said))?.[0] ?? null
+}
 export const LONGEST_CARD = 40
 export const LONGEST_MERCHANT = 100
 export function paidLabel(method: string, cards: Card[] = []): string {
-  if (method === 'paynow') return 'PayNow'
+  const plain = PLAIN_METHODS.find(([id]) => id === method)
+  if (plain) return plain[1]
   return cards.find((card) => 'card:' + card.id === method)?.name ?? 'Credit card'
 }
 /** A tidy nickname, or null if it can't be one. Four digits or more could be part of a card number. */
 export function cardName(text: string): string | null {
   const name = text.trim().replace(/\s+/g, ' ')
   if (!name || name.length > LONGEST_CARD || name.replace(/\D/g, '').length >= 4) return null
-  return /^(pay ?now|(credit )?card)$/i.test(name) ? null : name
+  return plainMethod(name) ? null : name
 }
 export const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 export const isMethod = (value: unknown): value is string =>
-  typeof value === 'string' && /^(paynow|card|card:[\w-]{1,80})$/.test(value)
+  typeof value === 'string' && /^(paynow|cash|nets|card|card:[\w-]{1,80})$/.test(value)
 
 const PRICE = new Intl.NumberFormat('en-SG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const WHOLE = new Intl.NumberFormat('en-SG', { maximumFractionDigits: 0 })

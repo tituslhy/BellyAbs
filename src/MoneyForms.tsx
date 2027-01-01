@@ -3,7 +3,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Check, CreditCard, Pencil, Trash2 } from 'lucide-react'
 import { FormFooter, saveProblem } from './FormFooter'
 import {
-  cardName, categories, expenseCategories, firstMonth, LONGEST_CARD, monthOf, shiftMonth,
+  cardName, plainMethod, categories, expenseCategories, firstMonth, LONGEST_CARD, monthOf, shiftMonth,
   sameName, type Bill, type Card, type Expense, type ExpenseCategory,
 } from './money'
 import { newRecord } from './diary'
@@ -291,6 +291,7 @@ export function Cards({ cards, viewOnly, save }: {
   /** Adds or renames. Every card keeps its own name, and adding a removed one brings it back. */
   function keep(text: string, id: string | undefined, done: () => void) {
     const name = cardName(text)
+    if (plainMethod(text)) return setError('That is already a way to pay. Give the card a nickname of its own.')
     if (!name) return setError(`Use a short nickname of up to ${LONGEST_CARD} characters, and never a card number.`)
     const same = cards?.find((card) => card.id !== id && sameName(card.name, name))
     if (same && (id || !same.removed)) return setError('You already used that name for a card.')

@@ -2,7 +2,7 @@ import type { Money } from './money'
 
 /** How something was paid for. All optional, and unknown stays unknown. It is kept so rewards can be worked out later. */
 export type Payment = {
-  method?: string | null // PayNow or a card
+  method?: string | null // PayNow, cash, NETS or a card
   merchant?: string | null
   currency?: string | null // the original one, when it wasn't Singapore dollars. Amounts stay what was charged in S$.
   online?: boolean | null // paid over the internet

@@ -36,7 +36,7 @@ Tap **Body** on Home for Dr. Siew Mai’s page, which shows the current year. Ta
 
 Tap **Money** on Home, or **+** and then **I spent something**, for Har Kow’s page. Food and medical bills are already there, read from your meals and check-ins. Add anything else with **add one by hand**, or set up a regular bill such as rent, which then adds itself each month. Tap **See the whole month** for categories and how you paid.
 
-Meals, medical bills and other spending can record PayNow or a credit card. Save your cards’ nicknames under You, never their numbers.
+Meals, medical bills and other spending can record PayNow, cash, NETS or a credit card. Save your cards’ nicknames under You, never their numbers.
 
 Money needs `supabase/migrations/20270101180000_add_money.sql`. Until it is applied, the rest of the app works as before and the money pages say they are unavailable. If you use the Claude connector, deploy the new `supabase/functions/diary/index.js` as well.
 
