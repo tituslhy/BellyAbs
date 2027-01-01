@@ -59,9 +59,10 @@ function MileValue({ card, viewOnly, save }: { card: CardMonth; viewOnly: boolea
 }
 
 function Cap({ cap, kind }: { cap: CapUse; kind: Kind }) {
+  const of = kind === 'miles' ? `${cap.used.toLocaleString('en-SG')} of ${earned(cap.most, kind)}` : `${dollars(cap.used)} of ${dollars(cap.most)}`
   return (
     <p className="kow-rate-line">
-      {cap.name}: {earned(cap.used, kind)} of {earned(cap.most, kind)} bonus used
+      {cap.name} bonus: {of} used
       {cap.used >= cap.most ? ', so no more this month' : cap.waiting > 0 && ` · ${earned(cap.waiting, kind)} waiting on the minimum`}
     </p>
   )
