@@ -192,7 +192,7 @@ function Door({ tone, icon, title, metric, detail, open }: {
 
 type CoachProps = { diary: Diary; today: string; training: TrainingState }
 
-function Coach({ diary, today, training }: CoachProps) {
+function Coach({ diary, today, training }: Readonly<CoachProps>) {
   const days = typeof training === 'string' ? null : training.days
   const line = typeof training === 'string' ? trainingStatus[training] : coachLine(diary, today, days)
   return (
@@ -216,14 +216,21 @@ function Coach({ diary, today, training }: CoachProps) {
   )
 }
 
-function Workouts({ training }: { training: TrainingState }) {
+function Workouts({ training }: Readonly<{ training: TrainingState }>) {
   if (typeof training === 'string' || !training.workouts.length) return null
+  const seen: Record<string, number> = {}
+  // Workouts come without an ID, so two of a kind on one day are told apart by counting them.
+  const rows = training.workouts.map((w) => {
+    const kind = w.date + ' ' + w.type
+    seen[kind] = (seen[kind] ?? 0) + 1
+    return { ...w, id: kind + ' ' + seen[kind] }
+  })
   return (
     <section className="hub-workouts training" aria-labelledby="workouts-title">
       <h2 id="workouts-title">Dad Band <small>Last 30 days</small></h2>
       <ul>
-        {training.workouts.map(({ date, type, minutes_actual, knee }, i) => (
-          <li key={i}>
+        {rows.map(({ id, date, type, minutes_actual, knee }) => (
+          <li key={id}>
             <time dateTime={date}>{dateLabel(date, { day: 'numeric', month: 'short' })}</time>
             <strong>{workoutTypes[type]}</strong>
             <span>{minutes_actual ?? '?'} min</span>
@@ -242,8 +249,56 @@ const sessions = (training: Exclude<TrainingState, string>, date: string) =>
 const byDay = (training: TrainingState, today: string) =>
   typeof training === 'string' || training.today !== today ? null : training
 const otherDate = 'Dad Band is on another date'
+const trainingShort = { loading: 'Checking…', offline: 'Offline', setup: 'Dad Band isn’t connected', error: 'Couldn’t load workouts' }
 
-function Chart({ data, today, training }: { data: Week; today: string; training: TrainingState }) {
+/** The week’s workouts in a few words, for the chart’s spoken summary. */
+function weekTraining(training: TrainingState, today: string, days: Week['days']) {
+  if (typeof training === 'string') return trainingShort[training]
+  if (training.today !== today) return otherDate
+  return plural(days.reduce((sum, d) => sum + sessions(training, d.date), 0), 'workout', 'workouts')
+}
+
+function TrainingRow({ days, today, training }: Readonly<{ days: Week['days']; today: string; training: TrainingState }>) {
+  const dated = byDay(training, today)
+  const words = weekTraining(training, today, days)
+  const key = (
+    <span className="hub-key training">
+      Training
+      {dated && <small>{words}</small>}
+    </span>
+  )
+  if (!dated) {
+    return (
+      <>
+        {key}
+        <span className="hub-unread">{words}</span>
+        <span className="hub-unread today" />
+      </>
+    )
+  }
+  return (
+    <>
+      {key}
+      {days.map((d) => {
+        const count = sessions(dated, d.date)
+        return (
+          <span key={d.date} className={'hub-dot training' + (d.date === today ? ' today' : '')}>
+            {count ? <b>{count}</b> : null}
+          </span>
+        )
+      })}
+    </>
+  )
+}
+
+/** What the daily table can and can’t say about training. */
+function trainingNote(training: TrainingState, today: string) {
+  if (typeof training === 'string') return trainingStatus[training]
+  if (training.today !== today) return otherDate + ', so training isn’t counted by day.'
+  return 'Training counts workouts recorded in Dad Band.'
+}
+
+function Chart({ data, today, training }: Readonly<{ data: Week; today: string; training: TrainingState }>) {
   const { days, average, averageMissing, spent, sickDays, unsettled } = data
   const peak = (values: (number | null)[]) => Math.max(1, ...values.map((v) => v ?? 0))
   const kcalPeak = peak(days.map((d) => d.kcal))
@@ -260,11 +315,7 @@ function Chart({ data, today, training }: { data: Week; today: string; training:
   )
   // Something not marked as gone, with no day this week, isn't a week without sick days.
   const sick = sickDays === null ? 'Not loaded' : !sickDays && unsettled ? 'No news' : plural(sickDays, 'sick day', 'sick days')
-  const dated = byDay(training, today)
-  const counts = dated ? days.map(d => sessions(dated, d.date)) : []
-  const trained = typeof training === 'string'
-    ? { loading: 'Checking…', offline: 'Offline', setup: 'Dad Band isn’t connected', error: 'Couldn’t load workouts' }[training]
-    : dated ? plural(counts.reduce((sum, n) => sum + n, 0), 'workout', 'workouts') : otherDate
+  const trained = weekTraining(training, today, days)
   const summary = [
     'The last seven days.',
     eaten ? `${eaten} kcal a day before today${averageMissing ? ', with some values missing' : ''}.` : 'No daily average yet.',
@@ -312,22 +363,7 @@ function Chart({ data, today, training }: { data: Week; today: string; training:
           {bar(amount(d, d.cents, d.centsMissing, dollars), d.cents, centsPeak)}
         </span>
       ))}
-      <span className="hub-key training">
-        Training
-        {dated && <small>{trained}</small>}
-      </span>
-      {!dated ? (
-        <>
-          <span className="hub-unread">{trained}</span>
-          <span className="hub-unread today" />
-        </>
-      ) : (
-        days.map((d, i) => (
-          <span key={d.date} className={'hub-dot training' + column(d.date)}>
-            {counts[i] ? <b>{counts[i]}</b> : null}
-          </span>
-        ))
-      )}
+      <TrainingRow days={days} today={today} training={training} />
     </div>
   )
 }
@@ -405,7 +441,7 @@ export function Home({ diary, today, training, now, notices, nav, goHome, openFo
   )
 }
 
-export function WeekTotals({ diary, today, training }: CoachProps) {
+export function WeekTotals({ diary, today, training }: Readonly<CoachProps>) {
   const { days } = week(diary.entries, diary.feelings, today)
   const label = (day: string) => dateLabel(day, { day: 'numeric', month: 'short' })
   const dated = byDay(training, today)
@@ -436,7 +472,7 @@ export function WeekTotals({ diary, today, training }: CoachProps) {
           ))}
         </tbody>
       </table>
-      <p>{typeof training === 'string' ? trainingStatus[training] : dated ? 'Training counts workouts recorded in Dad Band.' : otherDate + ', so training isn’t counted by day.'}</p>
+      <p>{trainingNote(training, today)}</p>
       {!diary.feelings && <p>Your feelings couldn’t be loaded.</p>}
       <p>Today is still in progress. The daily average uses earlier days with known calories.</p>
       <p>– means nothing recorded, ? means not known and * means some are missing.</p>

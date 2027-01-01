@@ -24,7 +24,7 @@ Follow and record workouts in Dad Band. On Home, Coach Cheong Fun shows how long
 
 Training counts workouts on each of the seven days, including multiple sessions on one day. If Dad Band’s date today differs from the phone’s, say so and leave the daily counts out. Under the week, show the last 30 days newest first. Each workout gets one line with the date, type, actual minutes and how the knee felt. A walk with no knee rating says “Knee unknown”.
 
-Only the signed-in owner can see these details, and only online. Keep workouts out of the diary, device storage, caches and backups. While waiting, offline, disconnected or unable to reach Dad Band, explain what’s happening and leave the counts out. The rest of Home stays usable. See the [phone mock](design/coach/design.html).
+Only the signed-in owner can see these details, and only online. Keep workouts out of the diary, device storage, caches and backups. While waiting, offline, disconnected or unable to reach Dad Band, explain what’s happening and leave the counts out. The rest of Home stays usable. See the [phone mock](design/coach/home.png).
 
 ### Log a meal once
 

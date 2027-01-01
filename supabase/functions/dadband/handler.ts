@@ -36,7 +36,7 @@ async function read(url: URL, key: string, send: typeof fetch, signal: AbortSign
   async function call(name: 'get_workouts' | 'get_stats', args = {}): Promise<unknown> {
     const result = await client.callTool({ name, arguments: args })
     const [block] = result.content
-    if (result.isError || block?.type !== 'text') throw new Error()
+    if (result.isError || block?.type !== 'text') throw new Error('Dad Band refused the call')
     return JSON.parse(block.text)
   }
 
@@ -48,12 +48,12 @@ async function read(url: URL, key: string, send: typeof fetch, signal: AbortSign
     const { from, to, total, workouts, older_ones_not_shown } = page.parse(first)
     // Pin the range across pages. Don't present an incomplete read as a quiet week.
     let left = total - workouts.length
-    if (left !== older_ones_not_shown || (left && !workouts.length)) throw new Error()
+    if (left !== older_ones_not_shown || (left && !workouts.length)) throw new Error('Dad Band’s pages don’t add up')
     while (left) {
       const more = page.parse(await call('get_workouts', { from, to, skip: workouts.length }))
       if (more.from !== from || more.to !== to || more.total !== total || !more.workouts.length ||
         more.older_ones_not_shown !== left - more.workouts.length)
-        throw new Error()
+        throw new Error('Dad Band changed between pages')
       workouts.push(...more.workouts)
       left = more.older_ones_not_shown
     }

@@ -1,6 +1,6 @@
 # Coach Cheong Fun on Home
 
-[Open the phone mock](design.html) in a browser. The fonts, picture and fictional examples are inside the file. The expand button shows the daily table.
+![Phone mock with made-up workouts](home.png)
 
 ## What changed
 
@@ -27,7 +27,7 @@ The response is marked `private, no-store`. The existing service worker handles 
 ## Checks and gaps
 
 - TypeScript, the Deno entry point against installed packages, the Node suite, and a build with fictional public settings and a temporary `--out` directory passed. The tests use an in-memory MCP server and fake Supabase. They cover identity checks, missing setup, paging, field selection, error handling, day counts, knee labels, the week boundary, multiple workouts, Coach’s tone and the device copy.
-- The phone mock uses the rendered Home components. Checked that image and font resources are embedded. Measured the bundled fonts at 320, 360, 365, 375, 390, 430 and 480 px. The title, link and sample fields fit after adjusting narrow layouts.
+- The picture of the mock was taken before Har Kow’s money card joined Home.
 - The Chrome smoke test passed on a second run outside the build sandbox, including the Coach card, the training row, the list, offline, error states and the backup download. It still needs a look on a real phone.
 - `dad-band.vercel.app` is the verified domain of the Dad Band project on Vercel.
 - The mock and tests use made-up workouts. The integration has not been tried against either hosted project.
