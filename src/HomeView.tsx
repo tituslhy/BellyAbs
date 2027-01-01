@@ -1,6 +1,6 @@
 // The page the app opens on: four friends, four doors and one shared week.
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowUpRight, CalendarDays, ChevronRight, Dumbbell, Expand, Hand, HeartPulse, Soup, Wallet } from 'lucide-react'
+import { ArrowUpRight, CalendarDays, ChevronDown, ChevronRight, Dumbbell, Expand, Hand, HeartPulse, Soup, Wallet } from 'lucide-react'
 import { version } from '../package.json'
 import { baoPicture } from './bao'
 import { doctorMessage, doctorPicture } from './clinic'
@@ -9,7 +9,7 @@ import { baoNow } from './friends'
 import { kowLine } from './kow'
 import { dollars as sgd, monthOf, monthStart, tally } from './money'
 import { bodyNow, foodToday, sickLine, week, type Body } from './home'
-import { coachSays, trainingStatus, workoutTypes, type TrainingState } from './training'
+import { coachSays, setsText, trainingStatus, workoutTypes, type Move, type TrainingState } from './training'
 import { dateLabel, displayTime, money, totalText } from './summary'
 
 const KOW = '/har-kow.webp'
@@ -222,6 +222,58 @@ function TrainingDoor({ training }: Readonly<{ training: TrainingState }>) {
   )
 }
 
+/** The first couple of lifts, so a closed line already says what was done. */
+function highlights(moves: Move[]) {
+  const main = moves.filter((m) => setsText(m))
+  const more = main.length > 2 ? ` +${main.length - 2} more` : ''
+  return main.slice(0, 2).map((m) => m.name).join(', ') + more
+}
+
+function Moves({ moves }: Readonly<{ moves: Move[] }>) {
+  const rest = moves.filter((m) => !setsText(m)).map((m) => m.name)
+  return (
+    <dl>
+      {moves.filter((m) => setsText(m)).map((m) => (
+        <div key={m.name}>
+          <dt>{m.name}</dt>
+          <dd>{setsText(m)}</dd>
+        </div>
+      ))}
+      {rest.length > 0 && (
+        <div>
+          <dt>Also</dt>
+          <dd>{rest.join(', ')}</dd>
+        </div>
+      )}
+    </dl>
+  )
+}
+
+function WorkoutLine({ workout }: Readonly<{ workout: Exclude<TrainingState, string>['workouts'][number] }>) {
+  const { date, type, minutes_actual, knee, areas, moves } = workout
+  const done = highlights(moves)
+  const line = (
+    <>
+      <time dateTime={date}>{dateLabel(date, { day: 'numeric', month: 'short' })}</time>
+      <strong>{workoutTypes[type]}</strong>
+      <span>{minutes_actual === null ? '?' : Math.max(1, Math.round(minutes_actual))} min</span>
+      <span>Knee {knee ?? 'unknown'}</span>
+      {areas.length > 0 && <em>{areas.map((a) => a[0].toUpperCase() + a.slice(1)).join(' · ')}</em>}
+      {done && <em className="hub-moves">{done}</em>}
+    </>
+  )
+  if (!moves.length) return <div className="hub-workout">{line}</div>
+  return (
+    <details>
+      <summary className="hub-workout">
+        {line}
+        <ChevronDown size={16} aria-hidden="true" />
+      </summary>
+      <Moves moves={moves} />
+    </details>
+  )
+}
+
 function Workouts({ training }: Readonly<{ training: TrainingState }>) {
   if (typeof training === 'string' || !training.workouts.length) return null
   const seen: Record<string, number> = {}
@@ -229,18 +281,15 @@ function Workouts({ training }: Readonly<{ training: TrainingState }>) {
   const rows = training.workouts.map((w) => {
     const kind = w.date + ' ' + w.type
     seen[kind] = (seen[kind] ?? 0) + 1
-    return { ...w, id: kind + ' ' + seen[kind] }
+    return { workout: w, id: kind + ' ' + seen[kind] }
   })
   return (
     <section className="hub-workouts training" aria-labelledby="workouts-title">
       <h2 id="workouts-title">Dad Band <small>Last 30 days</small></h2>
       <ul>
-        {rows.map(({ id, date, type, minutes_actual, knee }) => (
+        {rows.map(({ id, workout }) => (
           <li key={id}>
-            <time dateTime={date}>{dateLabel(date, { day: 'numeric', month: 'short' })}</time>
-            <strong>{workoutTypes[type]}</strong>
-            <span>{minutes_actual ?? '?'} min</span>
-            <span>Knee {knee ?? 'unknown'}</span>
+            <WorkoutLine workout={workout} />
           </li>
         ))}
       </ul>

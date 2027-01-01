@@ -45,7 +45,11 @@ function fixture(changes: Partial<typeof settings> = {}) {
       if (mock.empty) return reply({ ...range, total: 0, older_ones_not_shown: 0, workouts: [] })
       return reply({
         ...range, total: 2, older_ones_not_shown: args.skip ? 0 : 1,
-        workouts: [args.skip ? second : { ...first, minutes_actual: mock.minutes, title: 'Private title', moves: ['private'], minutes_planned: 25 }],
+        workouts: [args.skip ? second : { ...first, minutes_actual: mock.minutes, title: 'Private title', minutes_planned: 25, areas: ['back'], moves: [
+          { name: 'Made-up row', felt: 'private', sets: [{ reps_per_side: 8, kg: 5, cut_short: true, note: 'private' }] },
+          { name: 'Made-up press', best_set_only: { reps: 10, kg_per_hand: 4 } },
+          { name: 'Made-up stretch' },
+        ] }],
       })
     })
     return mcp
@@ -94,7 +98,15 @@ test('real MCP transport reads only the two tools, follows pages and drops priva
   const response = await run()
   assert.equal(response.status, 200)
   assert.match(response.headers.get('cache-control')!, /no-store/)
-  assert.deepEqual(await response.json(), { days: 2, today: range.to, workouts: [first, { ...second, knee: null }] })
+  // Moves and sets come through; titles, plans, feelings and anything else on a set do not.
+  const moves = [
+    { name: 'Made-up row', sets: [{ reps_per_side: 8, kg: 5, cut_short: true }] },
+    { name: 'Made-up press', best_set_only: { reps: 10, kg_per_hand: 4 } },
+    { name: 'Made-up stretch' },
+  ]
+  assert.deepEqual(await response.json(), { days: 2, today: range.to, workouts: [
+    { ...first, areas: ['back'], moves }, { ...second, knee: null, areas: [], moves: [] },
+  ] })
   assert.deepEqual(calls, [['stats', {}], ['workouts', {}], ['workouts', { ...range, skip: 1 }]])
   for (const r of requests.slice(1)) {
     assert.equal(r.url, settings.DADBAND_URL)

@@ -15,6 +15,28 @@ export const workoutTypes = {
   gym: 'Gym', home: 'Home', girls: 'With kids', walk: 'Walk', bike: 'Bike', unknown: 'Unknown',
 }
 
+export type Move = Training['workouts'][number]['moves'][number]
+type Set = NonNullable<Move['sets']>[number]
+
+/** One set in a few characters: “8 × 13 kg”, “8 a side × 13 kg”, “25 s × 17.5 kg each hand”. */
+export function setText({ reps, reps_per_side, seconds, kg, kg_per_hand, cut_short }: Set) {
+  let count = '?'
+  if (seconds !== undefined) count = seconds + ' s'
+  else if (reps_per_side !== undefined) count = reps_per_side + ' a side'
+  else if (reps !== undefined) count = String(reps)
+  let weight = ''
+  if (kg_per_hand !== undefined) weight = ` × ${kg_per_hand} kg each hand`
+  else if (kg !== undefined) weight = ` × ${kg} kg`
+  else if (seconds === undefined && reps_per_side === undefined) count += ' reps'
+  return count + weight + (cut_short ? ' (cut short)' : '')
+}
+
+/** Every set Dad Band kept. Older workouts kept only the best one, and that has to be said. */
+export function setsText({ sets, best_set_only }: Move) {
+  if (sets?.length) return sets.map(setText).join(', ')
+  return best_set_only ? 'Best set: ' + setText(best_set_only) : ''
+}
+
 export function coachLine(diary: Diary, today: string, days: number | null) {
   if (diary.preferences.quiet || diary.preferences.birthday === today.slice(5)) return ''
   if (!diary.feelings) return ''

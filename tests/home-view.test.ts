@@ -107,17 +107,17 @@ test('a bout that cleared the day it began has her celebrating on Home and at th
 
 test('Coach uses the Dad Band count, and training counts every workout in these seven days only', () => {
   const data: TrainingState = { days: 3, today, workouts: [
-    { date: '2026-12-29', type: 'gym', minutes_actual: 8.5, knee: 'angry' },
-    { date: '2026-12-29', type: 'walk', minutes_actual: 9, knee: null },
-    { date: '2026-12-26', type: 'girls', minutes_actual: null, knee: 'good' },
-    { date: '2026-12-25', type: 'bike', minutes_actual: 12, knee: null },
+    { date: '2026-12-29', type: 'gym', minutes_actual: 8.5, knee: 'angry', areas: [], moves: [] },
+    { date: '2026-12-29', type: 'walk', minutes_actual: 9, knee: null, areas: [], moves: [] },
+    { date: '2026-12-26', type: 'girls', minutes_actual: null, knee: 'good', areas: [], moves: [] },
+    { date: '2026-12-25', type: 'bike', minutes_actual: 12, knee: null, areas: [], moves: [] },
   ] }
   const page = home({}, data)
   assert.match(page, /href="https:\/\/dad-band\.vercel\.app\/"/)
   assert.match(text(page), /Training 3 days ago Last workout, in Dad Band/)
   assert.match(page, /Hear from Coach Cheong Fun/)
   assert.match(text(page), /Training 3 workouts 1 2/)
-  assert.match(text(page), /29 Dec Gym 8.5 min Knee angry 29 Dec Walk 9 min Knee unknown/)
+  assert.match(text(page), /29 Dec Gym 9 min Knee angry 29 Dec Walk 9 min Knee unknown/)
   assert.match(text(page), /26 Dec With kids \? min Knee good 25 Dec Bike 12 min Knee unknown/)
   const table = renderToStaticMarkup(createElement(WeekTotals, { diary, today, training: data }))
   assert.match(table, /<td>2<\/td>/)
@@ -126,6 +126,22 @@ test('Coach uses the Dad Band count, and training counts every workout in these 
   for (const changes of [{ feelings: [cough] }, { feelings: undefined },
     { preferences: { ...diary.preferences, quiet: true } }, { preferences: { ...diary.preferences, birthday: '01-01' } }])
     assert.doesNotMatch(coachSays({ ...diary, ...changes }, today, data), /Sigh/)
+})
+
+test('a workout says what was done and opens to every set, with older ones marked as best sets', () => {
+  const data: TrainingState = { days: 0, today, workouts: [
+    { date: today, type: 'gym', minutes_actual: 15.1, knee: 'good', areas: ['legs', 'back'], moves: [
+      { name: 'Made-up row', sets: [{ reps_per_side: 8, kg: 5 }, { reps_per_side: 7, kg: 5, cut_short: true }] },
+      { name: 'Made-up carry', sets: [{ seconds: 20, kg_per_hand: 10 }] },
+      { name: 'Made-up press', best_set_only: { reps: 10 } },
+      { name: 'Made-up stretch' },
+    ] },
+  ] }
+  const page = text(home({}, data))
+  assert.match(page, /15 min Knee good Legs · Back Made-up row, Made-up carry \+1 more/)
+  assert.match(page, /Made-up row 8 a side × 5 kg, 7 a side × 5 kg \(cut short\)/)
+  assert.match(page, /Made-up carry 20 s × 10 kg each hand Made-up press Best set: 10 reps Also Made-up stretch/)
+  assert.doesNotMatch(page, /15\.1/)
 })
 
 test('Coach distinguishes today, no history, an older workout and an unavailable read', () => {
@@ -143,7 +159,7 @@ test('Coach distinguishes today, no history, an older workout and an unavailable
 
 test('a Dad Band date that differs from this phone is never counted as a week without workouts', () => {
   const ahead: TrainingState = { days: 0, today: '2027-01-02', workouts: [
-    { date: '2027-01-02', type: 'gym', minutes_actual: 9, knee: null },
+    { date: '2027-01-02', type: 'gym', minutes_actual: 9, knee: null, areas: [], moves: [] },
   ] }
   const page = text(home({}, ahead))
   assert.match(page, /Dad Band is on another date/)
