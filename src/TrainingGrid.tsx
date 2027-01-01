@@ -8,6 +8,7 @@ type Workout = Exclude<TrainingState, string>['workouts'][number]
 
 const capital = (word: string) => word[0].toUpperCase() + word.slice(1)
 const short = (day: string) => dateLabel(day, { day: 'numeric', month: 'short' })
+const counted = (n: number, thing: string) => `${n} ${thing}${n === 1 ? '' : 's'}`
 
 /** The first couple of lifts, so a closed line already says what was done. */
 function highlights(moves: Move[]) {
@@ -85,7 +86,7 @@ function since(days: number | null | undefined) {
   if (days === undefined) return '?'
   if (days === null) return 'not yet'
   if (days === 0) return 'last today'
-  return `last ${days} ${days === 1 ? 'day' : 'days'} ago`
+  return `last ${counted(days, 'day')} ago`
 }
 
 const HEAD = 42
@@ -114,7 +115,7 @@ export function TrainingGrid({ training }: Readonly<{ training: TrainingState }>
       <div className="hub-week-heading">
         <div>
           <h2 id="workouts-title">Dad Band</h2>
-          <p aria-live="polite">{page ? `${short(days[0])} – ${short(days[days.length - 1])}` : 'Last 2 weeks'}</p>
+          <p aria-live="polite">{page ? `${short(days[0])} – ${short(days.at(-1)!)}` : 'Last 2 weeks'}</p>
         </div>
         <span className="hub-pager">
           <button type="button" aria-label="Earlier 2 weeks" disabled={!older} onClick={() => turn(1)}>
@@ -128,6 +129,7 @@ export function TrainingGrid({ training }: Readonly<{ training: TrainingState }>
       <div className="hub-grid" style={{ gridTemplateRows: `${HEAD}px repeat(${lines.length}, ${NAME}px ${DOTS}px)` }}>
         {days.map((date, i) => {
           const count = on(date).length
+          const done = count ? counted(count, 'workout') : 'no workout'
           return (
             <button
               key={date}
@@ -135,7 +137,7 @@ export function TrainingGrid({ training }: Readonly<{ training: TrainingState }>
               className={'hub-grid-day' + column(date)}
               style={{ gridColumn: i + 1 }}
               aria-pressed={day === date}
-              aria-label={`${dateLabel(date)}: ${count ? `${count} ${count === 1 ? 'workout' : 'workouts'}` : 'no workout'}`}
+              aria-label={`${dateLabel(date)}: ${done}`}
               onClick={() => setDay(day === date ? '' : date)}
             >
               {dateLabel(date, { weekday: 'narrow' })}
@@ -148,7 +150,7 @@ export function TrainingGrid({ training }: Readonly<{ training: TrainingState }>
             <p className="hub-grid-name" style={{ gridRow: 2 + row * 2 }}>
               <span>
                 <strong>{line.name}</strong>
-                {line.count > 0 && ` ${line.count} ${line.count === 1 ? 'day' : 'days'} `}
+                {line.count > 0 && ` ${counted(line.count, 'day')} `}
               </span>
               <span>{since(line.since)}</span>
             </p>

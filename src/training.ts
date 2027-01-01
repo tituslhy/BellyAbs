@@ -116,7 +116,8 @@ export function coachSays(diary: Diary, day: string, training: TrainingState, tu
   if (!group) return idle
   const last = turns[group]
   // The same line all day, then the next one along, so none comes back before the others have had a go.
-  const at = last ? (last.at + (last.day === day ? 0 : 1)) % builtInLines[group].length : 0
+  let at = 0
+  if (last) at = (last.day === day ? last.at : last.at + 1) % builtInLines[group].length
   return { line: builtInLines[group][at], turn: { group, at } }
 }
 
@@ -167,7 +168,7 @@ export function grid(training: Exclude<TrainingState, string>, page: number) {
   const end = shiftDate(today, -SHOWN * page)
   const days = Array.from({ length: SHOWN }, (_, i) => shiftDate(end, i + 1 - SHOWN))
   const row = (match: (w: Workout) => boolean) => {
-    const dates = [...daysOf(history.filter(match))].filter((d) => d <= today).sort()
+    const dates = [...daysOf(history.filter(match))].filter((d) => d <= today).sort((a, b) => a.localeCompare(b))
     const shown = new Set(dates.filter((d) => d >= days[0] && d <= end))
     const last = dates.at(-1)
     // null is “not yet”. undefined is not knowing, when only the last 30 days came.

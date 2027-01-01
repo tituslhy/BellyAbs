@@ -190,7 +190,7 @@ export class FakeSupabase {
       const page = rows.slice(0, limit)
       // A line or a feeling comes back with the times only when they are asked for.
       const asked = url.searchParams.get('select')?.split(',') ?? []
-      if (/_lines$/.test(table)) {
+      if (table.endsWith('_lines')) {
         return json(page.map(({ id, details, updated_at }) =>
           ({ day: id, line: details.line, ...(asked.includes('updated_at') && { updated_at: updated_at ?? seededAt }) })))
       }

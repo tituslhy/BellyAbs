@@ -315,7 +315,8 @@ function Chart({ data, today, training }: Readonly<{ data: Week; today: string; 
     </>
   )
   // Something not marked as gone, with no day this week, isn't a week without aches.
-  const sick = aches === null ? 'Not loaded' : !aches && unsettled ? 'No news' : plural(aches, 'ache', 'aches')
+  let sick = 'Not loaded'
+  if (aches !== null) sick = !aches && unsettled ? 'No news' : plural(aches, 'ache', 'aches')
   const trained = weekTraining(training, today, days)
   const dated = byDay(training, today)
   const summary = [

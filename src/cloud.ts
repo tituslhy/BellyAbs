@@ -100,6 +100,15 @@ export function steadyFetch(send: typeof fetch, signInMs = 3500): typeof fetch {
   }
 }
 
+/** Which feelings are newer than each day's line for the Coach. */
+function newer(feelings: Feeling[], news: Map<string, number>, lines: Map<string, string>) {
+  const found = [...lines].flatMap(([day, left]) => {
+    const ids = feelings.filter((f) => news.get(f.id)! > Date.parse(left)).map((f) => f.id)
+    return ids.length ? [[day, ids] as const] : []
+  })
+  return found.length ? Object.fromEntries(found) : undefined
+}
+
 /** `storage` is where the client keeps the login, under SESSION_KEY. */
 export function createCloud(
   client: SupabaseClient,
@@ -164,15 +173,6 @@ export function createCloud(
     ) as unknown as { day: string; line: string; updated_at: string }[]
     for (const { day, updated_at } of rows) times?.set(day, updated_at)
     return Object.fromEntries(rows.map(({ day, line }) => [day, line]))
-  }
-
-  /** Which feelings are newer than each day's line for the Coach. Saying something has gone isn't news. */
-  function newer(feelings: Feeling[], news: Map<string, number>, lines: Map<string, string>) {
-    const found = [...lines].flatMap(([day, left]) => {
-      const ids = feelings.filter((f) => news.get(f.id)! > Date.parse(left)).map((f) => f.id)
-      return ids.length ? [[day, ids] as const] : []
-    })
-    return found.length ? Object.fromEntries(found) : undefined
   }
 
   /** The food diary opens even when this part of it can't be read. */
