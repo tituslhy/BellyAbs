@@ -250,13 +250,14 @@ function biggest(week) {
   const top = [...week.items].sort((a, b) => b.cents - a.cents || b.date.localeCompare(a.date)).slice(0, 3);
   return { top, rest: week.total - top.reduce((sum, s) => sum + s.cents, 0) };
 }
+var logged = (expenses, from, to) => expenses.some((e) => !e.id.startsWith("bill-") && from <= e.date && e.date <= to);
 function monthPicture(books, month, today) {
   const end = monthEnd(month);
   const current = tally(books, monthStart(month), end < today ? end : today);
   const finished = end < today;
   const previous = shiftMonth(month, -1);
   const kept = books.money?.expenses ?? [];
-  const fair = finished && current.items.some((s) => s.source === "expense") && kept.some((e) => e.date <= previous + "-07") && kept.some((e) => monthOf(e.date) === previous);
+  const fair = finished && logged(kept, monthStart(month), end) && logged(kept, monthStart(previous), previous + "-07");
   const before = fair ? tally(books, monthStart(previous), monthEnd(previous)) : null;
   return { ...current, month, finished, before: before?.total ? before : null };
 }
@@ -436,7 +437,7 @@ function registerMoneyTools(server, answer, correct) {
     "add_regular_bill",
     {
       title: "Set up a regular bill",
-      description: 'For rent, a phone plan and other things paid every month. Each month’s payment then adds itself on its day, so don’t log it with log_expense as well. For a shared bill, give only the person’s share. first_month is this month if the day hasn’t passed, otherwise next month, so nothing already paid is doubled. If they want an earlier month included, say so with first_month. The reply’s added says how many payments were written straight away. "possible_duplicate" means nothing was saved: either a bill of that name exists, or that month already has a payment of that name, so ask whether to start the month after.',
+      description: 'For rent, a phone plan and other things paid every month. Each month’s payment then adds itself on its day, so don’t log it with log_expense as well. For a shared bill, give only the person’s share. first_month is this month if the day hasn’t passed, otherwise next month, so nothing already paid is doubled. If they want an earlier month included, say so with first_month. The reply’s added says how many payments were written straight away. "possible_duplicate" means nothing was saved: either a bill of that name exists, or a month it would cover already has a payment of that name, so ask whether to start after it.',
       inputSchema: z.strictObject({
         request_id: requestId,
         name,
@@ -461,7 +462,8 @@ function registerMoneyTools(server, answer, correct) {
       const from = first_month ?? firstMonth(given.day, today.date);
       if (from < shiftMonth(monthOf(today.date), -24)) throw new Mistake("first_month can’t be more than two years back.");
       if (!allow_duplicate) {
-        const paid = (await diary.between("expenses", from + "-01", from + "-31")).find((e) => tidy(e.name) === tidy(given.name));
+        const upTo = from > monthOf(today.date) ? from : monthOf(today.date);
+        const paid = (await diary.between("expenses", from + "-01", upTo + "-31")).find((e) => tidy(e.name) === tidy(given.name));
         if (paid) return { status: "possible_duplicate", expense: toExpense(paid, await cardsFor(diary, [paid])) };
       }
       const bill = {
@@ -572,7 +574,7 @@ function registerMoneyTools(server, answer, correct) {
       } else {
         const sunday = shiftDate(start, 6);
         picture = tally(books, start, sunday < today ? sunday : today);
-        const fair = sunday < today && picture.items.some((s) => s.source === "expense") && expenses.some((e) => e.date <= since) && expenses.some((e) => e.date >= since && e.date <= shiftDate(since, 6));
+        const fair = sunday < today && logged(expenses, start, sunday) && logged(expenses, since, shiftDate(since, 6));
         const previous = fair ? tally(books, since, shiftDate(since, 6)) : null;
         before = previous?.total ? previous : null;
       }

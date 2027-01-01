@@ -4,7 +4,7 @@ import { z } from 'zod'
 import type { Login } from './diary-login'
 import { shiftDate, type Entry, type Feeling, type Payment } from '../src/diary'
 import {
-  biggest, cardName, categories, expenseCategories, firstMonth, LONGEST_CARD, LONGEST_MERCHANT, monday, monthOf,
+  biggest, cardName, categories, expenseCategories, firstMonth, LONGEST_CARD, LONGEST_MERCHANT, logged, monday, monthOf,
   monthPicture, paidLabel, sameName, shiftMonth, tally, type Bill, type Books, type Card, type Expense, type Spend,
 } from '../src/money'
 import { date, fromText, idFor, Mistake, tidy, type Correct, type Answer, type Diary } from './tools'
@@ -237,7 +237,7 @@ export function registerMoneyTools(server: McpServer, answer: Answer, correct: C
     {
       title: 'Set up a regular bill',
       description:
-        'For rent, a phone plan and other things paid every month. Each month’s payment then adds itself on its day, so don’t log it with log_expense as well. For a shared bill, give only the person’s share. first_month is this month if the day hasn’t passed, otherwise next month, so nothing already paid is doubled. If they want an earlier month included, say so with first_month. The reply’s added says how many payments were written straight away. "possible_duplicate" means nothing was saved: either a bill of that name exists, or that month already has a payment of that name, so ask whether to start the month after.',
+        'For rent, a phone plan and other things paid every month. Each month’s payment then adds itself on its day, so don’t log it with log_expense as well. For a shared bill, give only the person’s share. first_month is this month if the day hasn’t passed, otherwise next month, so nothing already paid is doubled. If they want an earlier month included, say so with first_month. The reply’s added says how many payments were written straight away. "possible_duplicate" means nothing was saved: either a bill of that name exists, or a month it would cover already has a payment of that name, so ask whether to start after it.',
       inputSchema: z.strictObject({
         request_id: requestId,
         name,
@@ -262,7 +262,9 @@ export function registerMoneyTools(server: McpServer, answer: Answer, correct: C
       const from = first_month ?? firstMonth(given.day, today.date)
       if (from < shiftMonth(monthOf(today.date), -24)) throw new Mistake('first_month can’t be more than two years back.')
       if (!allow_duplicate) {
-        const paid = (await diary.between('expenses', from + '-01', from + '-31')).find((e) => tidy(e.name) === tidy(given.name))
+        // Every month it would write, and the first one if that is still ahead.
+        const upTo = from > monthOf(today.date) ? from : monthOf(today.date)
+        const paid = (await diary.between('expenses', from + '-01', upTo + '-31')).find((e) => tidy(e.name) === tidy(given.name))
         if (paid) return { status: 'possible_duplicate', expense: toExpense(paid, await cardsFor(diary, [paid])) }
       }
       const bill: Bill = {
@@ -379,11 +381,7 @@ export function registerMoneyTools(server: McpServer, answer: Answer, correct: C
       } else {
         const sunday = shiftDate(start, 6)
         picture = tally(books, start, sunday < today ? sunday : today)
-        const fair =
-          sunday < today &&
-          picture.items.some((s) => s.source === 'expense') &&
-          expenses.some((e) => e.date <= since) &&
-          expenses.some((e) => e.date >= since && e.date <= shiftDate(since, 6))
+        const fair = sunday < today && logged(expenses, start, sunday) && logged(expenses, since, shiftDate(since, 6))
         const previous = fair ? tally(books, since, shiftDate(since, 6)) : null
         before = previous?.total ? previous : null
       }

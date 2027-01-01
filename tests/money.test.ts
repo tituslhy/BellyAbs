@@ -122,6 +122,10 @@ test('months are only compared when expenses were being logged in both', () => {
   assert.equal(picture([bill('june', '2028-06-07', 100), july]).before!.total, 600)
   assert.equal(picture([bill('june', '2028-06-07', 100)]).before, null) // no expenses in July
   assert.equal(picture([bill('january', '2028-01-05', 100), july]).before, null) // none in June, only an old stray one
+  assert.equal(picture([bill('january', '2028-01-05', 100), bill('late', '2028-06-28', 100), july]).before, null)
+  // A regular bill can write months from before anyone kept the books.
+  assert.equal(picture([bill('bill-rent-2028-06', '2028-06-01', 100_000), july]).before, null)
+  assert.equal(picture([bill('june', '2028-06-07', 100), bill('bill-rent-2028-07', '2028-07-01', 100_000)]).before, null)
   assert.equal(picture([bill('june', '2028-06-07', 100), july], '2028-07', '2028-07-31').before, null) // not over
 })
 

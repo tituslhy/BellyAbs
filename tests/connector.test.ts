@@ -1111,6 +1111,14 @@ test('a regular bill and the same thing logged by hand aren’t both counted wit
   assert.equal(person.expenses.length, 1)
 })
 
+test('a bill set up from months back is checked against every month it would write', async () => {
+  const { call } = await open()
+  await call('log_expense', { request_id: 'request-0700', name: 'Rent', category: 'home', paid_sgd: 900, date: '2028-06-03' })
+  const rent = { request_id: 'request-0701', name: 'Rent', category: 'home', paid_sgd: 900, day: 1, first_month: '2028-05' }
+  assert.equal((await call('add_regular_bill', rent)).body.status, 'possible_duplicate')
+  assert.equal(person.expenses.length, 1)
+})
+
 test('stopping a bill still says which months it had added', async () => {
   const { call } = await open()
   const added = await call('add_regular_bill', { request_id: 'request-0600', name: 'Rent', category: 'home', paid_sgd: 900, day: 1, first_month: '2028-07' })

@@ -310,3 +310,14 @@ test('restoring an old file doesn’t write a stopped bill’s months since then
   // At most this month's, if its day has come.
   assert.ok(money!.expenses.length <= 1, String(money!.expenses.length))
 })
+
+test('changing a bill leaves the months it already added as they were', async () => {
+  await cloud.saveBill(rent, 'person-a')
+  const before = (await cloud.read()).money!
+  await cloud.saveBill({ ...rent, cents: 100_000 }, 'person-a', true)
+  const after = (await cloud.read()).money!
+  assert.equal(after.bills[0].cents, 100_000)
+  assert.equal(after.bills[0].added_through, before.bills[0].added_through)
+  assert.ok(after.bills[0].added_through)
+  assert.deepEqual(after.expenses.map((e) => e.cents), before.expenses.map(() => 90_000))
+})

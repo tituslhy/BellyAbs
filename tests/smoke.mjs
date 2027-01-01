@@ -61,7 +61,7 @@ try {
     if (offline || target.origin !== endpoint) return route.abort()
     const headers = {
       'access-control-allow-origin': new URL(url).origin,
-      'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
+      'access-control-allow-methods': 'GET, POST, PATCH, DELETE, OPTIONS',
       'access-control-allow-headers': request.headers()['access-control-request-headers'] || '*',
     }
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers })
@@ -842,6 +842,11 @@ try {
   await button('Save entry').click()
   await page.getByRole('dialog').waitFor({ state: 'detached' })
   await page.locator('.kow-tag.bill').first().waitFor()
+  await page.locator('.kow-row').filter({ hasText: 'Day 1' }).click()
+  await input('Amount').fill('30')
+  await button('Save entry').click()
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  await page.locator('.kow-row').filter({ hasText: 'Day 1' }).getByText('S$30', { exact: true }).waitFor()
   await layouts('money')
   await page.locator('.kow-month').click()
   await visible('How you paid')
