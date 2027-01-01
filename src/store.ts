@@ -64,13 +64,14 @@ async function keepRemoved(id: string, owner: string): Promise<void> {
 
 /** What a read couldn't get stays in the copy as it was, so one bad read doesn't wipe it. */
 async function keepCopy(owner: string, diary: Diary): Promise<void> {
-  const last = diary.feelings && diary.doctorLines && diary.money ? undefined : await readCopy()
-  const { feelings, doctorLines, money } = (last?.owner === owner && last.diary) || {}
-  await writeCopy({
-    owner,
-    savedAt: new Date().toISOString(),
-    diary: { ...(feelings && { feelings }), ...(doctorLines && { doctorLines }), ...(money && { money }), ...diary },
-  })
+  const complete = diary.feelings && diary.doctorLines && diary.kowLines && diary.coachLines && diary.money
+  const last = complete ? undefined : await readCopy()
+  // A part the read left out has no key at all, so the spread keeps the copy's.
+  const { feelings, doctorLines, kowLines, coachLines, money } = (last?.owner === owner && last.diary) || {}
+  const kept = Object.fromEntries(
+    Object.entries({ feelings, doctorLines, kowLines, coachLines, money }).filter(([, part]) => part),
+  ) as Partial<Diary>
+  await writeCopy({ owner, savedAt: new Date().toISOString(), diary: { ...kept, ...diary } })
 }
 
 /** `copySavedAt` is there only when this is the device copy, which can be viewed but not changed. */

@@ -187,7 +187,7 @@ test('restore fills gaps once and keeps online meals, favourites and preferences
   const file = { ...diary, favourites: [drink, meal] }
   assert.deepEqual(await restoreDiary(file), { entries: 1, favourites: 1, feelings: 2, skipped: [] })
   assert.deepEqual(await restoreDiary(file), { entries: 0, favourites: 0, feelings: 0, skipped: [] })
-  assert.deepEqual(await readDiary(), { entries: [online, meal], favourites: [online, meal], preferences: profile, lines: {}, feelings: [dentist, migraine], doctorLines: {}, money: noMoney })
+  assert.deepEqual(await readDiary(), { entries: [online, meal], favourites: [online, meal], preferences: profile, lines: {}, feelings: [dentist, migraine], doctorLines: {}, kowLines: {}, coachLines: {}, money: noMoney })
 })
 
 test('cash and NETS survive a download and restore', async () => {
@@ -200,7 +200,7 @@ test('one refused meal is named and the rest are added', async () => {
   const refusedMeal = { ...meal, id: 'pie', name: 'Refused pie' }
   const file = { ...diary, entries: [drink, refusedMeal, meal] }
   assert.deepEqual(await restoreDiary(file), { entries: 2, favourites: 1, feelings: 2, skipped: ['Refused pie'] })
-  assert.deepEqual(await readDiary(), { ...diary, lines: {}, doctorLines: {}, money: noMoney })
+  assert.deepEqual(await readDiary(), { ...diary, lines: {}, doctorLines: {}, kowLines: {}, coachLines: {}, money: noMoney })
 })
 
 test('a missing or switched login blocks restore before sending anything', async () => {
@@ -218,7 +218,7 @@ test('a lost connection partway through can be retried safely', async () => {
   await assert.rejects(restoreDiary(diary), OfflineError)
   server.intercept = () => undefined
   assert.deepEqual(await restoreDiary(diary), { entries: 0, favourites: 1, feelings: 2, skipped: [] })
-  assert.deepEqual(await readDiary(), { ...diary, lines: {}, doctorLines: {}, money: noMoney })
+  assert.deepEqual(await readDiary(), { ...diary, lines: {}, doctorLines: {}, kowLines: {}, coachLines: {}, money: noMoney })
 })
 
 test('an older read cannot overwrite the copy refreshed after restore', async () => {
@@ -233,5 +233,5 @@ test('an older read cannot overwrite the copy refreshed after restore', async ()
   await readDiary()
   release()
   await slow
-  assert.deepEqual((await readCopy())?.diary, { ...diary, lines: {}, doctorLines: {}, money: noMoney })
+  assert.deepEqual((await readCopy())?.diary, { ...diary, lines: {}, doctorLines: {}, kowLines: {}, coachLines: {}, money: noMoney })
 })
