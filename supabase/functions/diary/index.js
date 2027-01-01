@@ -656,8 +656,8 @@ function registerTools(server, diary, now) {
     [
       "set_doctor_line",
       "doctor_lines",
-      "Leave a line for Doctor Siu Mai",
-      "a short line for Doctor Siu Mai, the gruff but kind dumpling who looks after the page about how the body feels,"
+      "Leave a line for Dr. Siew Mai",
+      "a short line for Dr. Siew Mai, the gruff but kind dumpling who looks after the page about how the body feels,"
     ]
   ];
   for (const [tool, table, title, what] of speakers)
