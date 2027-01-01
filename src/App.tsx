@@ -78,12 +78,17 @@ function Sheet({
   children: React.ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
   const dismiss = saving ? undefined : close
   useEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
     return () => dialog.close()
   }, [])
+  // A choice on one sheet can swap in the next, which takes away the button that had focus.
+  useEffect(() => {
+    if (!ref.current!.contains(document.activeElement)) heading.current!.focus()
+  }, [panel.title])
   return (
     <dialog
       ref={ref}
@@ -98,7 +103,7 @@ function Sheet({
     >
       <div>
         <header className="sheet-header">
-          <h2 id="sheet-title">{panel.title}</h2>
+          <h2 id="sheet-title" ref={heading} tabIndex={-1}>{panel.title}</h2>
           {close && <button aria-label="Close" disabled={saving} onClick={close}><X /></button>}
         </header>
         {children}

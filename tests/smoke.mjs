@@ -167,6 +167,7 @@ try {
   await button('Add entry').click()
   await button('I feel something').click()
   assert.equal(await button('Feeling something').getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'sheet-title')
   await button('Close').click()
   await button('Add entry').click()
   await button('I ate something').click()

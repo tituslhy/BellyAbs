@@ -529,9 +529,6 @@ dialog.warm .sheet-header button {
   width: 44px;
   height: 44px;
 }
-dialog::backdrop {
-  background: #250f3190;
-}
 dialog.warm::backdrop {
   background: #331b0f80;
 }

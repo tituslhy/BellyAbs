@@ -21,6 +21,10 @@ export function foodToday(entries: Entry[], today: string) {
   return { count: items.length, totals, lastCaffeine: last?.time }
 }
 
+/** The bout with the latest news. The body card and the week both go by it. */
+const latest = (feelings: Feeling[], today: string) =>
+  bouts(feelings, today).sort((a, b) => b.last_day.localeCompare(a.last_day))[0]
+
 export type Body =
   | { state: 'unreadable' }
   | { state: 'none' }
@@ -34,7 +38,7 @@ export function bodyNow(feelings: Feeling[] | undefined, today: string): Body {
   const going = ongoing(feelings, today).filter((f) => f.date <= today)
   if (going.length)
     return { state: 'going', day: dayNumber(going[0], today), name: going[0].name, others: going.length - 1 }
-  const last = bouts(feelings, today).sort((a, b) => b.last_day.localeCompare(a.last_day))[0]
+  const last = latest(feelings, today)
   if (!last) return { state: 'none' }
   const end = last.last_day > today ? today : last.last_day
   // Nobody said it had gone. It only stopped counting as going on, so don't claim any clear days.
@@ -48,6 +52,7 @@ export function bodyNow(feelings: Feeling[] | undefined, today: string): Body {
 /** The seven days ending today. Medical bills belong to feelings, so they never reach the money here. */
 export function week(entries: Entry[], feelings: Feeling[] | undefined, today: string) {
   const known = bouts(feelings ?? [], today)
+  const last = latest(feelings ?? [], today)
   const days = Array.from({ length: 7 }, (_, i) => {
     const date = shiftDate(today, i - 6)
     const items = entries.filter((e) => e.date === date)
@@ -70,15 +75,15 @@ export function week(entries: Entry[], feelings: Feeling[] | undefined, today: s
     averageMissing: days.slice(0, 6).some((d) => d.kcalMissing > 0),
     spent: summarise(entries.filter((e) => e.date >= days[0].date && e.date <= today)).cents,
     sickDays: feelings ? days.filter((d) => d.bouts.length).length : null,
-    going: ongoing(feelings, today).find((f) => f.date <= today),
+    // Going on, or never marked as gone. Either way, a week with no day marked isn't known to be well.
+    unsettled: ongoing(feelings, today).find((f) => f.date <= today) ?? (last && !last.over ? last : undefined),
   }
 }
 
 /** The line under the week's heading. */
-export function sickLine({ days, sickDays, going }: ReturnType<typeof week>, today: string) {
+export function sickLine({ days, sickDays, unsettled }: ReturnType<typeof week>, today: string) {
   if (sickDays === null) return 'Your feelings couldn’t be loaded.'
-  // Something can still count as going on with no day marked this week. Don't call that a well week.
-  if (!sickDays) return going ? `No news on the ${midSentence(going.name)} this week.` : 'No sick days this week.'
+  if (!sickDays) return unsettled ? `No news on the ${midSentence(unsettled.name)} this week.` : 'No sick days this week.'
   const sick = days.filter((d) => d.bouts.length)
   const names = new Set(sick.flatMap((d) => d.bouts.map((f) => f.id)))
   if (sickDays === 1 && names.size === 1) {

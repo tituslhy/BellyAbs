@@ -35,7 +35,7 @@ The approved look is `astra.html` beside this file: Astra’s warm bamboo and cr
 
 - The seven days ending today.
 - Food: kcal bars. A day with nothing logged has a stub and no number, never “0”. A day with meals but no known kcal shows “?”, and a partly known day is marked with “*”. The daily average uses earlier days with a known figure, so today’s half day doesn’t drag it down.
-- Body: a big dot for each day a bout covers, and the count of sick days. The line under the heading sums it up from the data, for example “One headache, on Wednesday.” or “No sick days this week.” It doesn’t claim a well week while something is still marked as going on.
+- Body: a big dot for each day a bout covers, and the count of sick days. The line under the heading sums it up from the data, for example “One headache, on Wednesday.” or “No sick days this week.” It doesn’t claim a well week while the latest bout hasn’t been marked as gone, however long ago that was.
 - Money: food spending per day and its total. Medical bills are their own total and are never counted here.
 - The expand button opens the same seven days as a table.
 - If feelings couldn’t be loaded, the body row says so.

@@ -170,7 +170,7 @@ function Door({ tone, icon, title, metric, detail, open }: {
 }
 
 function Chart({ data, today }: { data: Week; today: string }) {
-  const { days, average, averageMissing, spent, sickDays, going } = data
+  const { days, average, averageMissing, spent, sickDays, unsettled } = data
   const peak = (values: (number | null)[]) => Math.max(1, ...values.map((v) => v ?? 0))
   const kcalPeak = peak(days.map((d) => d.kcal))
   const centsPeak = peak(days.map((d) => d.cents))
@@ -184,12 +184,12 @@ function Chart({ data, today }: { data: Week; today: string }) {
       <i style={{ height: value === null ? 0 : Math.round((44 * value) / top) }} />
     </>
   )
-  // Something still going on with no day marked isn't a week without sick days.
-  const sick = sickDays === null ? 'Not loaded' : !sickDays && going ? 'No news' : plural(sickDays, 'sick day', 'sick days')
+  // Something not marked as gone, with no day this week, isn't a week without sick days.
+  const sick = sickDays === null ? 'Not loaded' : !sickDays && unsettled ? 'No news' : plural(sickDays, 'sick day', 'sick days')
   const summary = [
     'The last seven days.',
     eaten ? `${eaten} kcal a day before today${averageMissing ? ', with some values missing' : ''}.` : 'No daily average yet.',
-    sickDays === null || (!sickDays && going) ? sickLine(data, today) : sick + '.',
+    sickDays === null || (!sickDays && unsettled) ? sickLine(data, today) : sick + '.',
     total ? `${total} spent on food.` : 'No food prices this week.',
     'Open daily totals for details.',
   ].join(' ')
