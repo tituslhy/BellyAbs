@@ -454,7 +454,7 @@ dialog.warm :focus-visible {
   transform: translateX(-50%);
   width: min(100%, 480px);
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   align-items: end;
   gap: 0;
   padding: 7px 7px calc(10px + env(safe-area-inset-bottom));
@@ -500,14 +500,14 @@ dialog.warm :focus-visible {
   display: block;
 }
 .hub nav .add svg {
-  width: 54px;
-  height: 54px;
-  padding: 12px;
-  margin-top: -22px;
+  width: 38px;
+  height: 38px;
+  padding: 7px;
+  margin: -10px 0 -5px;
   border-radius: 50%;
   color: #fff;
   background: linear-gradient(#ec5a24, #c93810);
-  box-shadow: inset 0 2px 2px #ffb581, 0 3px 0 #a83008, 0 0 0 5px #fffdf8;
+  box-shadow: inset 0 2px 2px #ffb581, 0 2px 0 #a83008;
 }
 .hub nav .add:disabled {
   background: none;
@@ -515,7 +515,7 @@ dialog.warm :focus-visible {
 }
 .hub nav .add:disabled svg {
   background: #b9a491;
-  box-shadow: 0 0 0 5px #fffdf8;
+  box-shadow: none;
 }
 
 /* The sheets that belong to the home page. */

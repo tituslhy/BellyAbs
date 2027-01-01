@@ -1,6 +1,6 @@
 # BellyAbs
 
-A mobile-first diary for food and how your body feels. Log meals, caffeine and food spending with Bao, a xiao long bao who loves a good meal. The app opens on Home. Review your day on Bao’s page, search the Journal or tap a bar in Trends to revisit a day.
+A mobile-first diary for food and how your body feels. Log meals, caffeine and food spending with Bao, a xiao long bao who loves a good meal. The app opens on Home. Review your day on Bao’s page, search the Journal or, on the Trends side of Bao’s page, tap a bar to revisit a day.
 
 ## Set up
 
@@ -22,7 +22,7 @@ If this computer already runs an older BellyAbs, finish steps 1 to 4 first. `npm
 
 `npm run dev` builds once and serves the app on this computer only. Run `npm run build` after edits. Press **Update now** in the app to move to a downloaded update, or close all BellyAbs tabs and reopen one. Only the build reads `.env.local`. The preview server doesn't.
 
-Tap **Food** on Home for Bao’s page. Try a Quick add tile, enter the full price, choose a portion and save. Tap a meal to edit or delete it. You can also enter your own foods with the plus button. Save frequent orders as favourites. Tap Bao for quick questions about your logs. Set a birthday under You to get a birthday greeting.
+Tap **Food** on Home for Bao’s page, which switches between **Today** and **Trends**. Try a Quick add tile, enter the full price, choose a portion and save. Tap a meal to edit or delete it. You can also enter your own foods with the plus button. Save frequent orders as favourites. Tap Bao for quick questions about your logs. Set a birthday under You to get a birthday greeting.
 
 ## Food and feelings
 

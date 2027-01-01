@@ -4,10 +4,10 @@ The approved look is `astra-home.png` beside this file (with `astra-add.png` and
 
 ## Moving about
 
-- Home is where the app opens. Bottom bar: Home, Trends, Log (+), Journal, You. The brand button goes Home.
+- Home is where the app opens. Bottom bar: Home, Log (+), Journal, You, in four equal columns, with the + inside the bar. The brand button goes Home. The Astra pictures show the earlier five-item bar.
 - Food card opens Bao’s food page, the old Today page. Its look stays purple, and its calendar and everything else keep working.
-- Body card opens Dr. Siew Mai’s own page, the clinic. Her page is white like a clinic and isn’t part of Trends.
-- Trends is about food only.
+- Body card opens Dr. Siew Mai’s own page, the clinic. Her page is white like a clinic.
+- Trends is the other side of Bao’s page, with a Today | Trends switch at the top. It is about food only. Tapping a day there shows it on the Today side.
 - Money card opens a small “Opening soon” sheet with three bullets. There is no finance tracking yet.
 - On Home, + asks “What happened?” with three choices: I ate something (the meal form), I feel something (the same add sheet, already on the feeling side) and I spent something (says Har Kow isn’t open yet). Elsewhere + behaves as it did before.
 

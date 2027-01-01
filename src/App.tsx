@@ -1,7 +1,7 @@
 import { version } from '../package.json'
 import { DiaryCalendar } from './DiaryCalendar'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BookOpen, ChartNoAxesColumn, House, MessageCircle, Plus, UserRound, X } from 'lucide-react'
+import { BookOpen, House, MessageCircle, Plus, UserRound, X } from 'lucide-react'
 import { baoNow } from './friends'
 import { Home, LogChoices, MoneySoon, WeekTotals } from './HomeView'
 import { Clinic } from './ClinicView'
@@ -37,7 +37,6 @@ type Panel =
 const warmSheets: Panel['title'][] = ['What happened?', 'Money', 'Your week']
 const tabs = [
   ['Home', House],
-  ['Trends', ChartNoAxesColumn],
   ['Journal', BookOpen],
   ['You', UserRound],
 ] as const
@@ -56,12 +55,12 @@ function Navigation({ page, go, add, viewOnly }: {
   ))
   return (
     <nav aria-label="Main">
-      {links.slice(0, 2)}
+      {links.slice(0, 1)}
       <button className="primary add" aria-label="Add entry" disabled={viewOnly} onClick={add}>
         <Plus size={26} strokeWidth={3} />
         <span>Log</span>
       </button>
-      {links.slice(2)}
+      {links.slice(1)}
     </nav>
   )
 }
@@ -459,6 +458,14 @@ export function App() {
         </div>
       </header>
       <div className="container">{notices}</div>
+      {/* Outside both pages, so switching keeps the keyboard's place on it. */}
+      {(page === 'Today' || page === 'Trends') && (
+        <div className="either bao-switch" role="group" aria-label="Bao’s page">
+          {(['Today', 'Trends'] as const).map((side) => (
+            <button key={side} aria-pressed={page === side} onClick={() => go(side)}>{side}</button>
+          ))}
+        </div>
+      )}
       {page === 'Today' ? (
         <main className="container home">
           <div className="hero">

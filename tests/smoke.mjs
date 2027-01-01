@@ -116,6 +116,31 @@ try {
   }
   const food = () => door('food')
   const clinic = () => door('body')
+  // Trends is the other side of Bao's page.
+  const trends = async () => {
+    await door('food')
+    await button('Trends').click()
+  }
+  // Four equal columns, with the whole + inside the bar.
+  const bar = async () => {
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      const { names, widths, inside } = await page.locator('nav').evaluate((nav) => {
+        const box = nav.getBoundingClientRect()
+        const plus = nav.querySelector('.add svg').getBoundingClientRect()
+        const buttons = [...nav.querySelectorAll('button')]
+        return {
+          names: buttons.map((b) => b.textContent.trim()),
+          widths: buttons.map((b) => b.getBoundingClientRect().width),
+          inside: plus.top >= box.top && plus.bottom <= box.bottom,
+        }
+      })
+      assert.deepEqual(names, ['Home', 'Log', 'Journal', 'You'])
+      assert.ok(Math.max(...widths) - Math.min(...widths) < 1)
+      assert.equal(inside, true)
+    }
+    await page.setViewportSize({ width: 390, height: 844 })
+  }
   const themeColour = () => page.locator('meta[name="theme-color"]').getAttribute('content')
   await page.clock.setFixedTime(now)
   await page.goto(url)
@@ -155,6 +180,7 @@ try {
   await visible('Nothing to report')
   await visible('No sick days this week.')
   await layouts('home-empty')
+  await bar()
   await button('Add entry').click()
   await page.getByRole('dialog', { name: 'What happened?' }).waitFor()
   await layouts('home-add')
@@ -309,7 +335,8 @@ try {
   await page.getByText('A gift', { exact: true }).waitFor({ state: 'detached' })
   await button('Journal').click()
   await visible('Test iced latte')
-  await button('Trends').click()
+  await button('Home').click()
+  await trends()
   await visible('S$8.50')
   await button('You').click()
   const today = await page.evaluate(() => new Date().toLocaleDateString('sv-SE'))
@@ -424,7 +451,8 @@ try {
   await page.keyboard.press('Escape')
   await button('Journal').click()
   await visible('Test iced latte')
-  await button('Trends').click()
+  await button('Home').click()
+  await trends()
   await visible('S$8.50')
   await button('You').click()
   await disabled(input('Birthday month'), input('Birthday day'), input('Keep Bao quiet'),
@@ -513,10 +541,29 @@ try {
   await button('Ask Bao').click()
   await page.getByRole('dialog').waitFor()
   await page.keyboard.press('Escape')
+  // The switch between Bao's two sides stays put and keeps the keyboard's place.
+  const switchTop = async () => (await page.locator('.bao-switch').boundingBox()).y
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    const top = await switchTop()
+    await button('Trends').click()
+    assert.equal(await switchTop(), top)
+    assert.equal(await button('Trends').getAttribute('aria-pressed'), 'true')
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Trends')
+    await button('Today').click()
+    assert.equal(await switchTop(), top)
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await bar()
   await button('Trends').click()
   await shown('.trends img[src="/bao-dashboard.webp"]')
   await layouts('trends')
   await snap('week')
+  await page.locator('.chart button').first().click()
+  await page.getByRole('button', { name: /^Select day, .*28 December/ }).waitFor() // the phone has no day heading
+  assert.equal(await button('Today').getAttribute('aria-pressed'), 'true')
+  await layouts('past-day')
+  await button('Trends').click()
   await page.setViewportSize({ width: 320, height: 700 })
   await button('Add entry').click()
   await input('Name').fill('Pear tea')
@@ -654,7 +701,8 @@ try {
   await input('Search diary').fill('morning walk')
   await visible('Headache')
   assert.equal(await page.locator('.meals button').count(), 1)
-  await button('Trends').click()
+  await button('Home').click()
+  await trends()
   await visible('S$2.40')
   assert.doesNotMatch(await page.locator('.trends').innerText(), /32\.80|35\.20/)
   await clinic()
