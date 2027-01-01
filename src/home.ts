@@ -64,6 +64,7 @@ export function week(entries: Entry[], feelings: Feeling[] | undefined, today: s
   return {
     days,
     average: eaten.length ? eaten.reduce((a, b) => a + b, 0) / eaten.length : null,
+    averageMissing: days.slice(0, 6).some((d) => d.kcalMissing > 0),
     spent: summarise(entries.filter((e) => e.date >= days[0].date && e.date <= today)).cents,
     sickDays: feelings ? days.filter((d) => d.bouts.length).length : null,
     going: ongoing(feelings, today).find((f) => f.date <= today),

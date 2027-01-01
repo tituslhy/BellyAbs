@@ -20,7 +20,7 @@ function amount(day: Day, value: number | null, missing: number, text: (value: n
   return value === null ? '?' : text(value) + (missing ? '*' : '')
 }
 const short = (value: number) => (value >= 1000 ? (value / 1000).toFixed(1) + 'k' : String(Math.round(value)))
-const dollars = (cents: number) => '$' + short(cents / 100)
+const dollars = (cents: number) => (cents > 0 && cents < 50 ? '<$1' : '$' + short(cents / 100))
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 function Friends({ diary, today, now }: { diary: Diary; today: string; now: Date }) {
@@ -169,13 +169,14 @@ function Door({ tone, icon, title, metric, detail, open }: {
 }
 
 function Chart({ data, today }: { data: Week; today: string }) {
-  const { days, average, spent, sickDays } = data
+  const { days, average, averageMissing, spent, sickDays } = data
   const peak = (values: (number | null)[]) => Math.max(1, ...values.map((v) => v ?? 0))
   const kcalPeak = peak(days.map((d) => d.kcal))
   const centsPeak = peak(days.map((d) => d.cents))
   const eaten = average === null ? '' : (Math.round(average / 10) * 10).toLocaleString('en-SG')
+  const mark = averageMissing ? '*' : ''
   const column = (date: string) => (date === today ? ' today' : '')
-  const total = spent.value === null ? '' : 'S$' + Math.round(spent.value / 100) + (spent.missing ? '*' : '')
+  const total = spent.value === null ? '' : 'S' + dollars(spent.value) + (spent.missing ? '*' : '')
   const bar = (text: string, value: number | null, top: number) => (
     <>
       {text}
@@ -184,7 +185,7 @@ function Chart({ data, today }: { data: Week; today: string }) {
   )
   const summary = [
     'The last seven days.',
-    eaten ? `${eaten} kcal a day before today.` : 'No daily average yet.',
+    eaten ? `${eaten} kcal a day before today${averageMissing ? ', with some values missing' : ''}.` : 'No daily average yet.',
     sickDays === null ? 'Your feelings couldn’t be loaded.' : plural(sickDays, 'sick day', 'sick days') + '.',
     total ? `${total} spent on food.` : 'No food prices this week.',
     'Open daily totals for details.',
@@ -200,7 +201,7 @@ function Chart({ data, today }: { data: Week; today: string }) {
       ))}
       <span className="hub-key food">
         Food
-        <small>{eaten ? eaten + ' kcal a day' : 'No average yet'}</small>
+        <small>{eaten ? eaten + ' kcal a day' + mark : 'No average yet'}</small>
       </span>
       {days.map((d) => (
         <span key={d.date} className={'hub-bar food' + column(d.date)}>

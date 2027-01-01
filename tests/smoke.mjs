@@ -630,8 +630,10 @@ try {
   const savedCough = () => rin.feelings.find(row => row.id === cough.id).details
   assert.deepEqual(savedCough().extra, cough.extra)
   assert.equal(savedCough().last_day, '2026-12-29')
+  // A feeling started on Home saves from there and lands on Bao’s page.
+  await button('Home').click()
   await button('Add entry').click()
-  await button('Feeling something').click()
+  await button('I feel something').click()
   await input('What’s bothering you?').fill('Headache')
   await button('Head').click()
   await button('Mild').click()
@@ -643,6 +645,7 @@ try {
   await input('Anything else').fill('After a morning walk')
   await layouts('feeling-form')
   await button('Save entry').click()
+  await page.locator('.bao').waitFor()
   await visible('Headache')
   await visible('S$32.80')
   await visible('S$2.40')

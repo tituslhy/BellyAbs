@@ -34,6 +34,13 @@ test('Home shows today, the days clear and money that is not open yet', () => {
   assert.doesNotMatch(page, /80|Couldn’t/)
 })
 
+test('a partly known average is marked, and a few cents are not shown as free', () => {
+  const yesterday = { ...blankEntry('2026-12-31'), name: 'Kopi', kcal: 100, cents: 40 }
+  const page = text(home({ entries: [yesterday, { ...blankEntry('2026-12-31'), name: 'Mystery' }] }))
+  assert.match(page, /100 kcal a day\*/)
+  assert.match(page, /S&lt;\$1\* total/)
+})
+
 test('feelings that could not be loaded never look like being well', () => {
   const page = text(home({ feelings: undefined }))
   assert.match(page, /Your feelings couldn’t be loaded/)

@@ -31,7 +31,7 @@ dialog.warm {
 }
 body:has(.hub),
 body:has(.hub-opening) {
-  background: linear-gradient(#ffebc6, #ffe1a9 265px, var(--paper, #fffaf0) 415px) no-repeat #fffaf0;
+  background: linear-gradient(#ffebc6, #ffe1a9 265px, #fffaf0 415px) no-repeat #fffaf0;
 }
 .hub-opening {
   color: #482717;
@@ -477,6 +477,10 @@ dialog.warm :focus-visible {
   border-radius: 15px;
   color: #775744;
   background: none;
+}
+.hub nav button:not(.primary, [aria-current]):hover {
+  background: none;
+  color: #775744;
 }
 .hub nav button[aria-current] {
   background: none;
