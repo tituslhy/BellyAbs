@@ -16,7 +16,7 @@ Spending on food matters as much as the food itself. Food spending covers meals 
 
 ### Open on Home
 
-The app opens on a warm home page with three friends in a steamer: Bao for food, Dr. Siew Mai for the body and Har Kow, CPA for money. Three cards lead to Bao’s page, the doctor’s page and, for now, an “Opening soon” note for money. Below them, one week shows food, sick days and food spending together. Bao and the doctor look and speak as they do on their own pages. Har Kow tracks nothing yet. See [the design brief](design/home/brief.md).
+The app opens on a warm home page with three friends in a steamer: Bao for food, Dr. Siew Mai for the body and Har Kow, CPA for money. Three cards lead to Bao’s page, the doctor’s page and, for now, an “Opening soon” note for money. Below them, one week shows food, sick days and food spending together. Bao’s page has two sides, Today and Trends. The bottom bar holds Home, Log, Journal and You. Bao and the doctor look and speak as they do on their own pages. Har Kow tracks nothing yet. See [the design brief](design/home/brief.md).
 
 ### Log a meal once
 
