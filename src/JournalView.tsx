@@ -3,10 +3,10 @@ import { Bike, ChevronDown, ChevronRight, Dumbbell, Footprints, Search } from 'l
 import { icons } from './category-icons'
 import type { Entry, Feeling } from './diary'
 import { DayList } from './FeelingList'
-import { Moves } from './HomeView'
 import { journalDays, journalFilters, type JournalFilter, type Workout } from './journal'
 import { categories, origin, paidLabel, type Card, type Expense } from './money'
 import { dateLabel, money } from './summary'
+import { Moves } from './TrainingGrid'
 import { trainingStatus, workoutTypes, type TrainingState } from './training'
 
 function WorkoutRow({ workout }: Readonly<{ workout: Workout }>) {
@@ -80,7 +80,8 @@ export function Journal({ entries, feelings, expenses, cards = [], training, tod
 }>) {
   const [filter, setFilter] = useState<JournalFilter>(start)
   const [search, setSearch] = useState('')
-  const workouts = typeof training === 'string' ? undefined : training.workouts
+  // Dad Band's last 30 days, and everything before them when the newer function sent it.
+  const workouts = typeof training === 'string' ? undefined : [...training.workouts, ...(training.earlier ?? [])]
   const books = { entries, feelings, expenses, workouts }
   const days = journalDays(books, filter, search)
   const empty = !journalDays(books, filter, '').length
@@ -102,7 +103,9 @@ export function Journal({ entries, feelings, expenses, cards = [], training, tod
       {shows('body') && !feelings && <p>Your feelings couldn’t be loaded.</p>}
       {shows('money') && !expenses && <p>Your spending couldn’t be loaded.</p>}
       {shows('training') && typeof training === 'string' && <p>{trainingStatus[training]}</p>}
-      {shows('training') && workouts && <p className="journal-note">Workouts come from Dad Band, for the last 30 days.</p>}
+      {shows('training') && typeof training !== 'string' && !training.earlier && (
+        <p className="journal-note">Only the last 30 days of workouts loaded.</p>
+      )}
       <label className="search">
         <Search size={19} />
         <input

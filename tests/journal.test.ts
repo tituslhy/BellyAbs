@@ -56,6 +56,14 @@ test('workouts are one line each, and open to their moves', () => {
   assert.equal(page.match(/<details/g)?.length, 1)
 })
 
+test('older workouts are listed too, and a short history says it is short', () => {
+  const earlier = [{ date: '2028-03-02', type: 'home' as const, minutes_actual: 9, knee: null, areas: ['core'], moves: [] }]
+  const whole = text(render({ training: { ...training, earlier } }))
+  assert.match(whole, /2 Mar 2028 Home 9 min/)
+  assert.doesNotMatch(whole, /Only the last 30 days/)
+  assert.match(text(render()), /Only the last 30 days of workouts loaded\./)
+})
+
 test('spending is listed once, and only what isn’t already a meal or a medical bill', () => {
   const page = text(render())
   assert.match(page, /New shoes Shopping · PayNow S\$89\.00/)

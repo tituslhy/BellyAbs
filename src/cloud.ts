@@ -100,6 +100,15 @@ export function steadyFetch(send: typeof fetch, signInMs = 3500): typeof fetch {
   }
 }
 
+/** Which feelings are newer than each day's line for the Coach. */
+function newer(feelings: Feeling[], news: Map<string, number>, lines: Map<string, string>) {
+  const found = [...lines].flatMap(([day, left]) => {
+    const ids = feelings.filter((f) => news.get(f.id)! > Date.parse(left)).map((f) => f.id)
+    return ids.length ? [[day, ids] as const] : []
+  })
+  return found.length ? Object.fromEntries(found) : undefined
+}
+
 /** `storage` is where the client keeps the login, under SESSION_KEY. */
 export function createCloud(
   client: SupabaseClient,
@@ -133,25 +142,36 @@ export function createCloud(
   }
 
   // The connector's login may also see the diary it helps with, so every query names the person signed in.
-  async function all<T extends keyof Records>(table: T, person: string): Promise<Records[T][]> {
+  /** `news` collects when each row last told us something, for the feelings. */
+  async function all<T extends keyof Records>(table: T, person: string, news?: Map<string, number>): Promise<Records[T][]> {
     const found: Records[T][] = []
     // By ID, so a row deleted between pages can't hide another one.
     for (let last: string | undefined; ; ) {
-      let query = client.from(table).select('id,details').eq('user_id', person).order('id').limit(PAGE)
+      let query = client.from(table).select(news ? 'id,details,created_at,updated_at' : 'id,details')
+        .eq('user_id', person).order('id').limit(PAGE)
       if (last !== undefined) query = query.gt('id', last)
-      const rows = unwrapReply(await query.abortSignal(signal())) as { id: string; details: Records[T] }[]
+      type Row = { id: string; details: Records[T] & { over?: boolean }; created_at: string; updated_at: string }
+      const rows = unwrapReply(await query.abortSignal(signal())) as unknown as Row[]
       found.push(...rows.map((row) => row.details))
+      // Marking something as gone changes the row without anything new being wrong.
+      for (const { id, details, created_at, updated_at } of rows)
+        news?.set(id, Math.max(Date.parse(created_at), details.over ? 0 : Date.parse(updated_at)))
       if (rows.length < PAGE) return found
       last = rows[rows.length - 1].id
     }
   }
 
-  /** What Claude left for one of the friends to say, by day. */
-  async function spoken(table: 'bao_lines' | 'doctor_lines' | 'kow_lines' | 'coach_lines', person: string): Promise<Record<string, string>> {
+  /** What Claude left for one of the friends to say, by day. Give `times` to learn when each was left. */
+  async function spoken(
+    table: 'bao_lines' | 'doctor_lines' | 'kow_lines' | 'coach_lines',
+    person: string,
+    times?: Map<string, string>,
+  ): Promise<Record<string, string>> {
     const rows = unwrapReply(
-      await client.from(table).select('day,line').eq('user_id', person)
+      await client.from(table).select(times ? 'day,line,updated_at' : 'day,line').eq('user_id', person)
         .order('day', { ascending: false }).limit(LINES).abortSignal(signal()),
-    ) as { day: string; line: string }[]
+    ) as unknown as { day: string; line: string; updated_at: string }[]
+    for (const { day, updated_at } of rows) times?.set(day, updated_at)
     return Object.fromEntries(rows.map(({ day, line }) => [day, line]))
   }
 
@@ -278,6 +298,8 @@ export function createCloud(
     },
     async read() {
       const person = await owner()
+      const news = new Map<string, number>()
+      const coachTimes = new Map<string, string>()
       const [entries, favourites, preferences, lines, feelings, doctorLines, kowLines, coachLines, books] = await Promise.all([
         all('entries', person),
         all('favourites', person),
@@ -289,12 +311,13 @@ export function createCloud(
           .abortSignal(signal())
           .then((reply) => unwrapReply(reply) as { details: Preferences }[]),
         spoken('bao_lines', person),
-        optional(all('feelings', person)),
+        optional(all('feelings', person, news)),
         optional(spoken('doctor_lines', person)),
         optional(spoken('kow_lines', person)),
-        optional(spoken('coach_lines', person)),
+        optional(spoken('coach_lines', person, coachTimes)),
         optional(money(person)),
       ])
+      const newerThanCoach = feelings && coachLines && newer(feelings, news, coachTimes)
       return {
         entries,
         favourites,
@@ -304,6 +327,7 @@ export function createCloud(
         ...(doctorLines && { doctorLines }),
         ...(kowLines && { kowLines }),
         ...(coachLines && { coachLines }),
+        ...(newerThanCoach && { newerThanCoach }),
         ...(books && { money: books }),
       }
     },
