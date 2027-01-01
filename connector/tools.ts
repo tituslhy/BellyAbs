@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
-import { type Entry, type Feeling, feelingTypes, shiftDate, summarise } from '../src/diary'
+import { type Entry, type Feeling, feelingTypes, shiftDate, summarise, visitDay } from '../src/diary'
 import { DiaryError, type Login } from './diary-login'
 
 const PAGE = 500
@@ -62,6 +62,7 @@ const feelingFields = {
   medicine: z.string().trim().max(300).describe('What they took, in their words'),
   doctor: date.nullable().describe('The date they saw a doctor about it. Null if they didn’t.'),
   mc_days: z.preprocess(fromText, z.number().int().min(0).max(365).nullable()).describe('Days of medical leave. Null if none or unknown.'),
+  paid_sgd: amount('What the person paid for it in all, in Singapore dollars, after subsidies and claims. Only if they say. For a second bill, send the new total. Never part of food spending. 0 is a free visit.'),
   note: z.string().trim().max(1500),
 }
 
@@ -123,11 +124,15 @@ function toMeal({ cents, ...entry }: Entry) {
   }
 }
 
+/** A feeling as Claude sees it. Those from before bills were tracked have none. */
+const toFeeling = ({ cents, ...feeling }: Feeling) => ({ ...feeling, paid_sgd: cents == null ? null : cents / 100 })
+
 /** Changes from Claude's fields to the app's. Only the fields given are included. */
-function toEntry({ paid_sgd, ...rest }: Partial<Fields & { date: string; time: string }>): Partial<Entry> {
+function toStored<T extends { paid_sgd?: number | null }>({ paid_sgd, ...rest }: T) {
   const given = Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== undefined))
   return paid_sgd === undefined ? given : { ...given, cents: paid_sgd === null ? null : Math.round(paid_sgd * 100) }
 }
+const toEntry = (given: Partial<Fields & { date: string; time: string }>): Partial<Entry> => toStored(given)
 
 /** Refuses dates that can't be right, and keeps a check-up to its day. */
 function sound(feeling: Feeling, today: string): Feeling {
@@ -249,11 +254,11 @@ async function openDiary(diary: Login) {
     // The meal itself is done by now, so a problem with either of these must not look like a failure.
     dayTotals: (day: string) => between('entries', day, day).then(totals, () => null),
     /** What is bothering the person now, so that Claude sees it beside the meal. The meal doesn't wait long for it. */
-    feelingNow(today: string): Promise<Feeling[] | null> {
+    feelingNow(today: string): Promise<ReturnType<typeof toFeeling>[] | null> {
       let timer: ReturnType<typeof setTimeout>
       const late = new Promise<null>((done) => (timer = setTimeout(done, PATIENCE, null)))
       const read = between('feelings', newsSince(today), today).then(
-        (all) => all.filter((f) => !f.over),
+        (all) => all.filter((f) => !f.over).map(toFeeling),
         (error) => {
           console.error(`feeling_now: ${codeOf(error)}`)
           return null
@@ -499,12 +504,14 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
           medicine: given.medicine ?? '',
           doctor: given.doctor ?? null,
           mc_days: given.mc_days ?? null,
+          cents: null,
           note: given.note ?? '',
+          ...toStored({ paid_sgd: given.paid_sgd }),
         },
         today.date,
       )
       const earlier = await find('feelings', bout)
-      if (earlier) return { status: 'already_saved', feeling: earlier.details }
+      if (earlier) return { status: 'already_saved', feeling: toFeeling(earlier.details) }
       // Guessing that it is still there would fill the days since with something nobody said.
       if (feeling.type !== 'checkup' && first < today.date && given.over === undefined && given.last_day !== today.date)
         throw new Mistake('Is it still there? Nothing was saved. Send it again with over false if it is, or over true if it has gone, and last_day if they said when it ended. If you can’t tell, ask the person.')
@@ -519,13 +526,13 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
               : (!f.over && f.last_day >= recent) || (f.date <= feeling.last_day && f.last_day >= feeling.date)),
         )
         const twin = twins.find((f) => tidy(f.name) === tidy(feeling.name)) ?? twins[0]
-        if (twin) return { status: 'possible_duplicate', feeling: twin }
+        if (twin) return { status: 'possible_duplicate', feeling: toFeeling(twin) }
       }
       const added = await add('feelings', feeling)
-      if (added) return { status: 'saved', feeling: added }
+      if (added) return { status: 'saved', feeling: toFeeling(added) }
       const other = await find('feelings', bout)
       if (!other) throw new DiaryError('error')
-      return { status: 'already_saved', feeling: other.details }
+      return { status: 'already_saved', feeling: toFeeling(other.details) }
     }),
   )
 
@@ -534,7 +541,7 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
     {
       title: 'Update how the body feels',
       description:
-        'Changes only the fields you give. Still there today: set last_day to today. Gone: set over to true, and last_day only if they say when it last bothered them. Worse than before: raise the level. Null makes level, doctor or mc_days unknown again.',
+        'Changes only the fields you give. Still there today: set last_day to today. Gone: set over to true, and last_day only if they say when it last bothered them. Worse than before: raise the level. A bill: set paid_sgd to what they have paid for it in all. Null makes level, doctor, mc_days or paid_sgd unknown again.',
       inputSchema: z.strictObject({
         id: z.string().min(1).max(200).describe('The bout’s ID, from another tool’s reply'),
         ...z.object({ ...feelingFields, date, time: time.nullable() }).partial().shape,
@@ -542,7 +549,7 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     answer('update_feeling', async ({ id: bout, ...given }, diary) => {
-      const changes = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined)) as Partial<Feeling>
+      const changes: Partial<Feeling> = toStored(given)
       if (!Object.keys(changes).length) throw new Mistake('Give at least one field to change.')
       const change = (before: Feeling) => {
         const after = { ...before, ...changes }
@@ -550,7 +557,7 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
         if (!changes.last_day && after.last_day < after.date) after.last_day = after.date
         return sound(after, diary.today.date)
       }
-      return { feeling: await correct(diary, 'feelings', bout, change, noFeeling) }
+      return { feeling: toFeeling(await correct(diary, 'feelings', bout, change, noFeeling)) }
     }),
   )
 
@@ -558,7 +565,7 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
     'find_feelings',
     {
       title: 'Find how the body felt',
-      description: `Lists headaches, colds, check-ups and so on that were there on any of the dates, newest first. Covers the last year unless you give dates. Returns at most ${MOST_FEELINGS}, and more is true if there are others. counts covers all of them, by type. To see what came before one, use find_meals for that day and the day before. A few meals before a stomachache are suspects, not proof, and a day with nothing logged isn’t proof that the person was well.`,
+      description: `Lists headaches, colds, check-ups and so on that were there, or had a doctor’s visit, on any of the dates, newest first. Covers the last year unless you give dates. Returns at most ${MOST_FEELINGS}, and more is true if there are others. counts covers all of them, by type. medical_bills adds up what was paid in those dates, by the day of the visit, or the day it started if there was none, and says how many have a bill. It is null if none has one. Keep it apart from food spending. To see what came before one, use find_meals for that day and the day before. A few meals before a stomachache are suspects, not proof, and a day with nothing logged isn’t proof that the person was well.`,
       inputSchema: z.strictObject({
         from: date.optional(),
         to: date.optional(),
@@ -572,12 +579,24 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
       const first = from ?? shiftDate(last, -365)
       if (first > last) throw new Mistake('from must not be after to.')
       const start = (f: Feeling) => f.date + (f.time ?? '')
-      const feelings = (await between('feelings', first, last))
+      const inside = (day: string) => first <= day && day <= last
+      // Everything, because a visit can fall outside the days it bothered them.
+      const feelings = (await between('feelings', '0001-01-01', '9999-12-31'))
+        .filter((f) => (f.date <= last && f.last_day >= first) || inside(visitDay(f) ?? ''))
         .filter((f) => (!type || f.type === type) && (!name || tidy(f.name).includes(tidy(name))))
         .sort((a, b) => (start(a) < start(b) ? 1 : -1))
       const counts: Partial<Record<Feeling['type'], number>> = {}
       for (const f of feelings) counts[f.type] = (counts[f.type] ?? 0) + 1
-      return { from: first, to: last, feelings: feelings.slice(0, MOST_FEELINGS), more: feelings.length > MOST_FEELINGS, counts }
+      const bills = feelings.filter((f) => f.cents != null && inside(visitDay(f) ?? f.date))
+      const paid_sgd = bills.reduce((sum, f) => sum + (f.cents ?? 0), 0) / 100
+      return {
+        from: first,
+        to: last,
+        feelings: feelings.slice(0, MOST_FEELINGS).map(toFeeling),
+        more: feelings.length > MOST_FEELINGS,
+        counts,
+        medical_bills: bills.length ? { paid_sgd, entries: bills.length } : null,
+      }
     }),
   )
 
@@ -593,7 +612,7 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
     answer('delete_feeling', async ({ id: bout }, { remove }) => {
       const gone = await remove('feelings', bout)
       if (!gone) throw noFeeling()
-      return { deleted: gone }
+      return { deleted: toFeeling(gone) }
     }),
   )
 
