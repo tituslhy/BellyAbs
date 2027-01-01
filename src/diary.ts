@@ -97,6 +97,24 @@ export function blankEntry(day: string): Entry {
   }
 }
 
+/** A new feeling. Its type isn't known yet, and its time is left open, because it usually began before it was logged. */
+export function blankFeeling(day: string): Omit<Feeling, 'type'> {
+  return {
+    id: newRecord(day).id,
+    name: '',
+    level: null,
+    date: day,
+    time: null,
+    last_day: day,
+    over: false,
+    medicine: '',
+    doctor: null,
+    mc_days: null,
+    cents: null,
+    note: '',
+  }
+}
+
 export function repeatEntry(entry: Entry, day: string): Entry {
   return { ...entry, ...newRecord(day) }
 }

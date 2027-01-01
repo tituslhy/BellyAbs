@@ -3,45 +3,62 @@ import { ChevronLeft, ChevronRight, Heart, Search, Trash2 } from 'lucide-react'
 import { parseBackup } from './backup'
 import { OfflineError, type Added } from './cloud'
 import { autosave, type SaveState } from './autosave'
-import { shiftDate, summarise, type Diary, type Entry, type Preferences } from './diary'
+import { shiftDate, summarise, type Diary, type Entry, type Feeling, type Preferences } from './diary'
+import { DayList } from './FeelingList'
+import { typeNames } from './feelings'
 import { ReminderSettings } from './ReminderSettings'
-import { dateLabel, displayTime, MealList, metrics, money, totalText, type Metric } from './summary'
+import { dateLabel, displayTime, metrics, money, totalText, type Metric } from './summary'
 
-export function Journal({ entries, edit }: { entries: Entry[]; edit: (entry: Entry) => void }) {
+export function Journal({ entries, feelings, today, editMeal, editFeeling }: {
+  entries: Entry[]
+  feelings: Feeling[]
+  today: string
+  editMeal: (entry: Entry) => void
+  editFeeling: (feeling: Feeling) => void
+}) {
   const [search, setSearch] = useState('')
-  const matches = entries.filter((e) =>
-    (e.name + ' ' + e.note).toLowerCase().includes(search.trim().toLowerCase()),
-  )
-  const days = [...new Set(matches.map((e) => e.date))]
+  const found = (...text: string[]) => text.join(' ').toLowerCase().includes(search.trim().toLowerCase())
+  const matches = entries.filter((e) => found(e.name, e.note))
+  // Each bout is listed once, on the day it began.
+  const felt = feelings.filter((f) => found(f.name, f.note, f.medicine, typeNames[f.type]))
+  const days = [...new Set([...matches, ...felt].map((e) => e.date))].sort().reverse()
+  const empty = !entries.length && !feelings.length
   const bao = <img src="/bao-company.webp" alt="" />
   return (
     <section className="panel journal">
       <div className="section-heading">
         <h1>Journal</h1>
-        {entries.length > 0 && bao}
+        {!empty && bao}
       </div>
       <label className="search">
         <Search size={19} />
         <input
           type="search"
-          placeholder="Find a meal or drink"
+          placeholder="Find a meal, drink or feeling"
           aria-label="Search diary"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
       </label>
-      {!entries.length ? (
+      {empty ? (
         <div className="journal-empty">
           {bao}
           <p>Your meals will appear here as you log them.</p>
         </div>
       ) : (
-        !matches.length && <p>No matches. Try another name.</p>
+        !days.length && <p>No matches. Try another name.</p>
       )}
       {days.map((d) => (
         <section className="group" key={d}>
           <h3>{dateLabel(d, { day: 'numeric', month: 'short', year: 'numeric', weekday: 'short' })}</h3>
-          <MealList items={matches.filter((e) => e.date === d)} edit={edit} />
+          <DayList
+            meals={matches.filter((e) => e.date === d)}
+            feelings={felt.filter((f) => f.date === d)}
+            day={d}
+            today={today}
+            editMeal={editMeal}
+            editFeeling={editFeeling}
+          />
         </section>
       ))}
     </section>

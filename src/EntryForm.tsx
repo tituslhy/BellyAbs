@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Check, ChevronDown, Coffee, Heart, Soup, Sparkles, Trash2 } from 'lucide-react'
-import { OfflineError } from './cloud'
+import { ChevronDown, Coffee, Heart, Soup, Sparkles } from 'lucide-react'
 import type { Entry } from './diary'
 import { localMatch, parseDescription, searchMeal } from './estimate'
+import { FormFooter, saveProblem } from './FormFooter'
 import { quickMeals, Source } from './summary'
 import './entry.css'
 
@@ -155,12 +155,7 @@ export function EntryForm({ initial, editing, favourites, viewOnly, onSignIn, on
         )
       }
     } catch (reason) {
-      if (reason instanceof OfflineError) {
-        const retry = action === 'save' ? 'It’s safe to save again.' : 'It’s safe to try deleting again.'
-        setError(`Can’t reach your online diary. Your changes are still here. ${retry}`)
-      } else {
-        setError(`Couldn’t ${action} this entry online. Your changes are still here. Please try again.`)
-      }
+      setError(saveProblem(reason, action))
     } finally {
       setBusy(false)
     }
@@ -383,62 +378,27 @@ export function EntryForm({ initial, editing, favourites, viewOnly, onSignIn, on
         </label>
       </fieldset>
 
-      <div className="ef-footer" key={checkRename ? 'rename' : confirming ? 'delete' : 'save'}>
-        {error && !onSignIn && <p role="alert">{error}</p>}
-        {onSignIn ? (
-          <>
-            <p role="alert">Your login has ended. Copy any details you need. Signing in will clear this draft.</p>
-            <button type="button" className="ef-save" onClick={onSignIn}>Sign in</button>
-          </>
-        ) : checkRename ? (
+      <FormFooter
+        error={error}
+        editing={editing}
+        disabled={disabled}
+        busy={busy}
+        confirming={confirming}
+        confirm={setConfirming}
+        remove={() => void persist('delete')}
+        onSignIn={onSignIn}
+        question={checkRename && (
           <>
             <p role="status">Keep the nutrition values from {recipeName}?</p>
             <button type="button" disabled={disabled} onClick={clearNutrition}>
               Clear values
             </button>
-            <button
-              type="button"
-              disabled={disabled}
-              className="ef-save"
-              onClick={() => void persist('save')}
-            >
+            <button type="button" disabled={disabled} className="ef-save" onClick={() => void persist('save')}>
               Keep and save
             </button>
           </>
-        ) : confirming ? (
-          <>
-            <p role="status">Delete this entry from your diary?</p>
-            <button type="button" disabled={disabled} onClick={() => setConfirming(false)}>
-              Cancel
-            </button>
-            <button
-              type="button"
-              className="ef-danger"
-              disabled={disabled}
-              onClick={() => void persist('delete')}
-            >
-              Confirm delete
-            </button>
-          </>
-        ) : (
-          <>
-            {editing && (
-              <button
-                type="button"
-                aria-label="Delete entry"
-                disabled={disabled}
-                className="ef-trash"
-                onClick={() => setConfirming(true)}
-              >
-                <Trash2 size={20} aria-hidden="true" />
-              </button>
-            )}
-            <button className="ef-save" type="submit" disabled={disabled}>
-              <Check size={21} aria-hidden="true" /> {busy ? 'Saving…' : 'Save entry'}
-            </button>
-          </>
         )}
-      </div>
+      />
     </form>
   )
 }

@@ -123,25 +123,21 @@ export function QuickAdd({ items, open, disabled }: {
   )
 }
 
-export function MealList({ items, edit }: { items: Entry[]; edit: (item: Entry) => void }) {
+export function MealRow({ entry, edit }: { entry: Entry; edit: (item: Entry) => void }) {
   return (
-    <div className="meals">
-      {items.map((entry) => (
-        <button key={entry.id} onClick={() => edit(entry)}>
-          <FoodArt index={picture(entry)} />
-          <span className="meal-text">
-            <strong>{entry.name}</strong>
-            <span>
-              {displayTime(entry.time)}
-              {entry.portion !== 1 && ' · ' + Math.round(entry.portion * 100) + '%'}
-              {entry.kcal !== null && ' · ' + totalText(summarise([entry]), 'kcal')}
-            </span>
-          </span>
-          <b>{entry.cents === null ? '—' : money(entry.cents)}</b>
-          <ChevronRight size={17} />
-        </button>
-      ))}
-    </div>
+    <button onClick={() => edit(entry)}>
+      <FoodArt index={picture(entry)} />
+      <span className="meal-text">
+        <strong>{entry.name}</strong>
+        <span>
+          {displayTime(entry.time)}
+          {entry.portion !== 1 && ' · ' + Math.round(entry.portion * 100) + '%'}
+          {entry.kcal !== null && ' · ' + totalText(summarise([entry]), 'kcal')}
+        </span>
+      </span>
+      <b>{entry.cents === null ? '—' : money(entry.cents)}</b>
+      <ChevronRight size={17} />
+    </button>
   )
 }
 
