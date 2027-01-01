@@ -197,16 +197,17 @@ export type MonthPicture = Tally & {
 
 /**
  * Only expenses show whether the books were being kept. Meals alone go back further, and setting them against a
- * month with rent in it would look like a jump that never happened. So both months need expenses being logged,
- * from at least the first week of the earlier one.
+ * month with rent in it would look like a jump that never happened. So both months need expenses in them, and
+ * logging must have begun by the first week of the earlier one.
  */
 export function monthPicture(books: Books, month: string, today: string): MonthPicture {
   const end = monthEnd(month)
   const current = tally(books, monthStart(month), end < today ? end : today)
   const finished = end < today
   const previous = shiftMonth(month, -1)
+  const kept = books.money?.expenses ?? []
   const fair = finished && current.items.some((s) => s.source === 'expense') &&
-    (books.money?.expenses ?? []).some((e) => e.date <= previous + '-07')
+    kept.some((e) => e.date <= previous + '-07') && kept.some((e) => monthOf(e.date) === previous)
   const before = fair ? tally(books, monthStart(previous), monthEnd(previous)) : null
   return { ...current, month, finished, before: before?.total ? before : null }
 }

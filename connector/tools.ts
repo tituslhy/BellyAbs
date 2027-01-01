@@ -192,7 +192,7 @@ function explain(error: unknown, tool: string, started: Moment): string {
       retry(tool, started),
     refused: 'The diary refused this. Nothing was changed. Check the values.',
     missing:
-      'The database isn’t set up for this yet, so nothing was read or saved. Money needs its database update applied. Tell the person it is unavailable, and never report it as zero or empty.',
+      'The database isn’t set up for this yet, so nothing was read or saved. It needs a database update applied. Tell the person it is unavailable, and never report it as zero or empty.',
     error: 'Something went wrong. Check the diary before trying again.',
   }[problem]
 }
@@ -554,7 +554,7 @@ export function registerTools(server: McpServer, diary: Login, now: () => Date):
           mc_days: given.mc_days ?? null,
           cents: null,
           note: given.note ?? '',
-          ...toStored({ paid_sgd: given.paid_sgd }),
+          ...toStored({ paid_sgd: given.paid_sgd, merchant: given.merchant, currency: given.currency, online: given.online }),
         },
         today.date,
       )

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { steadyFetch, createCloud, OfflineError, SignInNeeded, type Cloud } from '../src/cloud'
+import { steadyFetch, createCloud, BillGone, OfflineError, SignInNeeded, type Cloud } from '../src/cloud'
 import { blankEntry, type Entry, type Feeling } from '../src/diary'
 import { FakeSupabase, memoryStorage } from './fake-supabase'
 
@@ -295,4 +295,18 @@ test('restoring money fills the gaps, and doesn’t bring back a deleted month o
   assert.deepEqual([added.expenses, added.bills], [backup.expenses.length, 1])
   const after = (await cloud.read()).money!
   assert.deepEqual(after.expenses.map((e) => e.id).sort(), backup.expenses.map((e) => e.id).sort())
+})
+
+test('a change to a bill that was stopped meanwhile doesn’t bring it back', async () => {
+  await cloud.saveBill(rent, 'person-a')
+  await cloud.removeBill('rent', 'person-a')
+  await assert.rejects(cloud.saveBill({ ...rent, cents: 100_000 }, 'person-a', true), BillGone)
+  assert.equal(mine().regular_bills.length, 0)
+})
+
+test('restoring an old file doesn’t write a stopped bill’s months since then as paid', async () => {
+  await cloud.addMissing({ ...nothing, money: { expenses: [], cards: [], bills: [{ ...rent, added_through: '2020-02' }] } }, 'person-a')
+  const { money } = await cloud.read()
+  // At most this month's, if its day has come.
+  assert.ok(money!.expenses.length <= 1, String(money!.expenses.length))
 })

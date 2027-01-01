@@ -1,7 +1,7 @@
 // The only file that talks to Supabase. Every call works on the signed-in person's own diary.
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Diary, Entry, Feeling, Preferences } from './diary'
-import type { Bill, Card, Expense, Money } from './money'
+import { localDate, type Diary, type Entry, type Feeling, type Preferences } from './diary'
+import { monthOf, shiftMonth, type Bill, type Card, type Expense, type Money } from './money'
 import type { MealTimes, PushDevice } from './reminders'
 
 export class OfflineError extends Error {
@@ -40,7 +40,7 @@ export type Cloud = {
   savePreferences(prefs: Preferences, owner?: string): Promise<void>
   saveExpense(expense: Expense, owner?: string): Promise<void>
   removeExpense(id: string, owner?: string): Promise<void>
-  saveBill(bill: Bill, owner?: string): Promise<void>
+  saveBill(bill: Bill, owner?: string, editing?: boolean): Promise<void>
   removeBill(id: string, owner?: string): Promise<void>
   saveCard(card: Card, owner?: string): Promise<void> // adding, renaming and removing are all this
   addMissing(diary: Diary, owner: string): Promise<Added>
@@ -63,6 +63,7 @@ type Table = keyof Records | 'preferences' | 'regular_bills'
 
 /** The database looked at the data and said no, as opposed to a lost connection or an ended login. */
 class Refused extends Error {}
+export class BillGone extends Error {}
 
 function unwrapReply<T>({ data, error, status }: Reply<T>): T {
   if (!error) return data
@@ -288,12 +289,18 @@ export function createCloud(
       unwrapReply(await client.from('expenses').upsert(row, { onConflict: 'user_id,id' }).abortSignal(signal()))
     },
     removeExpense: (id, person) => remove('expenses', id, person),
-    async saveBill({ added_through: _, ...bill }, person) {
+    async saveBill({ added_through: _, ...bill }, person, editing) {
       const user_id = await check(person)
       // Months already due are written first, so a new amount can't change them.
       await addDueBills(user_id)
       const row = { user_id, id: bill.id, details: bill, updated_at: new Date().toISOString() }
-      unwrapReply(await client.from('regular_bills').upsert(row, { onConflict: 'user_id,id' }).abortSignal(signal()))
+      if (!editing) {
+        unwrapReply(await client.from('regular_bills').upsert(row, { onConflict: 'user_id,id' }).abortSignal(signal()))
+        return
+      }
+      // Only a change. One that was stopped meanwhile must stay stopped, or its deleted months would come back.
+      const changed = client.from('regular_bills').update(row).eq('user_id', user_id).eq('id', bill.id).select('id')
+      if (!unwrapReply(await changed.abortSignal(signal()))?.length) throw new BillGone()
     },
     async removeBill(id, person) {
       await addDueBills(await check(person))
@@ -320,9 +327,14 @@ export function createCloud(
       if (books && books.expenses.length + books.bills.length + books.cards.length) {
         try {
           spent = await add('expenses', books.expenses.map((details) => ({ user_id, id: details.id, details })))
+          // A bill comes back from this month on. It may have been stopped since the file was made, and the months
+          // in between must not be written as paid.
+          const last = shiftMonth(monthOf(localDate()), -1)
           billed = await add(
             'regular_bills',
-            books.bills.map(({ added_through = null, ...details }) => ({ user_id, id: details.id, details, added_through })),
+            books.bills.map(({ added_through, ...details }) => ({
+              user_id, id: details.id, details, added_through: added_through && added_through > last ? added_through : last,
+            })),
           )
           carded = await add('cards', books.cards.map((details) => ({ user_id, id: details.id, details })))
         } catch (error) {

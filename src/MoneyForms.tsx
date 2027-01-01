@@ -86,13 +86,18 @@ function Categories({ value, choose }: { value?: ExpenseCategory; choose: (categ
   )
 }
 
-export function ExpenseForm({ initial, editing, cards, viewOnly, onSignIn, onSave, onDelete }: Common & {
+export function ExpenseForm({ initial, editing, cards, bills, viewOnly, onSignIn, onSave, onDelete }: Common & {
   initial: ExpenseDraft
+  bills: Bill[]
   onSave: (expense: Expense) => Promise<void>
 }) {
   const [draft, setDraft] = useState(initial)
   const [amount, setAmount] = useState(() => amountText(initial.cents))
   const { confirming, setConfirming, busy, error, setError, disabled, persist } = useSaving(viewOnly, onSignIn)
+  const month = monthOf(draft.date)
+  const coming = !editing && bills.find(
+    (b) => sameName(b.name, draft.name) && month >= b.from && (!b.added_through || b.added_through < month),
+  )
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -134,6 +139,11 @@ export function ExpenseForm({ initial, editing, cards, viewOnly, onSignIn, onSav
           </label>
         </div>
         <Categories value={draft.category} choose={(category) => { setError(''); setDraft({ ...draft, category }) }} />
+        {coming && (
+          <p className="ef-hint" role="status">
+            “{coming.name}” is a regular bill that adds itself on day {coming.day}. Saving this too would count it twice.
+          </p>
+        )}
         <p className="ef-hint">Meals go in the food diary and medical bills in “Feeling something”. Both show up here by themselves.</p>
         <PaidBy value={draft.method} cards={cards} onChange={(method) => setDraft({ ...draft, method })} />
         <label>
@@ -155,8 +165,9 @@ export function ExpenseForm({ initial, editing, cards, viewOnly, onSignIn, onSav
   )
 }
 
-export function BillForm({ initial, editing, today, cards, viewOnly, onSignIn, onSave, onDelete }: Common & {
+export function BillForm({ initial, editing, today, cards, expenses, viewOnly, onSignIn, onSave, onDelete }: Common & {
   initial: BillDraft
+  expenses: Expense[]
   today: string
   onSave: (bill: Bill) => Promise<void>
 }) {
@@ -167,6 +178,7 @@ export function BillForm({ initial, editing, today, cards, viewOnly, onSignIn, o
   // Until the person picks, it starts with the next time the day comes round, so nothing already paid is doubled.
   const from = draft.from ?? firstMonth(Number(day) || 31, today)
   const thisMonth = monthOf(today)
+  const paid = !editing && expenses.some((e) => monthOf(e.date) === from && sameName(e.name, draft.name))
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -218,6 +230,11 @@ export function BillForm({ initial, editing, today, cards, viewOnly, onSignIn, o
               ))}
             </select>
           </label>
+        )}
+        {paid && (
+          <p className="ef-hint" role="status">
+            {monthName(from)} already has “{draft.name.trim()}”. Start the month after, or it counts twice.
+          </p>
         )}
         <Categories value={draft.category} choose={(category) => { setError(''); setDraft({ ...draft, category }) }} />
         <PaidBy value={draft.method} cards={cards} onChange={(method) => setDraft({ ...draft, method })} />

@@ -665,6 +665,7 @@ export function App() {
       initial={panel.expense}
       editing={panel.title === 'Edit expense'}
       cards={cards}
+      bills={diary?.money?.bills ?? []}
       viewOnly={viewOnly}
       onSignIn={!diary ? close : undefined}
       onSave={(expense) => change(
@@ -685,10 +686,11 @@ export function App() {
       editing={panel.title === 'Edit regular bill'}
       today={today}
       cards={cards}
+      expenses={diary?.money?.expenses ?? []}
       viewOnly={viewOnly}
       onSignIn={!diary ? close : undefined}
       onSave={(bill) => change(
-        () => holdOpen(() => putBill(bill)),
+        () => holdOpen(() => putBill(bill, panel.title === 'Edit regular bill')),
         current => withMoney(current, ({ bills }) => ({ bills: [...bills.filter(b => b.id !== bill.id), bill] })),
         close,
       )}

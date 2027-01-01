@@ -193,7 +193,10 @@ export function MoneyPage({ diary, today, notices, nav, viewOnly, add, open, add
                 {top.length > 0 && <span>Top {top.length}</span>}
               </div>
               {top.length === 0 ? (
-                <p>Nothing recorded for last week.</p>
+                <>
+                  <p>Nothing with a price for last week.</p>
+                  <Gaps unpriced={week.unpriced} medical={!diary.feelings} />
+                </>
               ) : (
                 <>
                   <ul>
@@ -307,7 +310,7 @@ export function MonthPage({ diary, month, today, notices, nav, back, openMonth }
           <h1>{monthName(month, { month: 'long', year: 'numeric' })}</h1>
         </header>
         {notices}
-        <Says line={monthLine(picture, diary.preferences, today)} />
+        <Says line={monthLine(picture, diary, today)} />
         {!diary.money ? (
           <Unavailable />
         ) : (
@@ -334,6 +337,11 @@ export function MonthPage({ diary, month, today, notices, nav, back, openMonth }
                 )}
               </p>
               <Gaps unpriced={picture.unpriced} medical={!diary.feelings} />
+              {before && before.unpriced > 0 && (
+                <p className="kow-gap">
+                  {beforeName} has {before.unpriced === 1 ? 'a meal' : before.unpriced + ' meals'} with no price too, so it was at least that.
+                </p>
+              )}
             </section>
 
             {rows.length > 0 && (

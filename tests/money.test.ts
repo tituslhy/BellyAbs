@@ -121,6 +121,7 @@ test('months are only compared when expenses were being logged in both', () => {
   assert.equal(picture([bill('late', '2028-06-20', 100), july]).before, null) // began too late in June
   assert.equal(picture([bill('june', '2028-06-07', 100), july]).before!.total, 600)
   assert.equal(picture([bill('june', '2028-06-07', 100)]).before, null) // no expenses in July
+  assert.equal(picture([bill('january', '2028-01-05', 100), july]).before, null) // none in June, only an old stray one
   assert.equal(picture([bill('june', '2028-06-07', 100), july], '2028-07', '2028-07-31').before, null) // not over
 })
 
@@ -144,7 +145,8 @@ test('Har Kow keeps quiet when asked, wishes a happy birthday, and claims only w
   assert.match(kowLine({ ...books, entries: [...books.entries, meal('rice', '2028-07-05', null)] }, '2028-07-11'), /at least S\$8/)
   assert.match(kowLine({ ...books, feelings: undefined }, '2028-07-11'), /at least/)
   assert.match(kowLine({ ...books, money: undefined }, '2028-07-11'), /can’t open the books/)
+  assert.match(monthLine(monthPicture(books, '2028-06', '2028-07-11'), { ...books, money: undefined }, '2028-07-11'), /can’t open the books/)
   assert.match(kowLine(diary(), '2028-07-11'), /Nothing in the books/)
-  assert.match(monthLine(monthPicture(books, '2028-07', '2028-07-11'), books.preferences, '2028-07-11'), /month isn’t over/)
-  assert.match(monthLine(monthPicture(diary(), '2028-06', '2028-07-11'), books.preferences, '2028-07-11'), /Nothing in the books for June/)
+  assert.match(monthLine(monthPicture(books, '2028-07', '2028-07-11'), books, '2028-07-11'), /month isn’t over/)
+  assert.match(monthLine(monthPicture(diary(), '2028-06', '2028-07-11'), books, '2028-07-11'), /Nothing in the books for June/)
 })

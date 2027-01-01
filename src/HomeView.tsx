@@ -151,11 +151,14 @@ function bodyCard(body: Body): { metric?: ReactNode; detail: string } {
 /** This month, as Har Kow's page adds it up. Records that couldn't be read are never shown as nothing. */
 function moneyCard(diary: Diary, today: string): { metric?: ReactNode; detail: string } {
   if (!diary.money) return { detail: 'Your money records couldn’t be loaded' }
-  const { total, byCategory: { food, medical } } = tally(diary, monthStart(monthOf(today)), today)
-  if (!total) return { detail: 'Nothing recorded this month yet' }
+  const { total, unpriced, byCategory: { food, medical } } = tally(diary, monthStart(monthOf(today)), today)
+  // A meal with no price, or bills that couldn't be read, make the total a minimum.
+  const least = unpriced > 0 || !diary.feelings
+  if (!total) return { detail: least ? 'Nothing with a price this month yet' : 'Nothing recorded this month yet' }
   return {
     metric: (
       <>
+        {least && <small>at least </small>}
         {sgd(total)} <small>this month</small>
       </>
     ),

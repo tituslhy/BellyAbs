@@ -168,9 +168,9 @@ export async function removeExpense(id: string): Promise<void> {
   )
 }
 
-export async function putBill(bill: Bill): Promise<void> {
+export async function putBill(bill: Bill, editing = false): Promise<void> {
   await save(
-    (owner) => cloud.saveBill(bill, owner),
+    (owner) => cloud.saveBill(bill, owner, editing),
     (diary) => withMoney(diary, ({ bills }) => ({ bills: [...without(bills, bill.id), bill] })),
   )
 }

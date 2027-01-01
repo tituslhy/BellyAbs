@@ -5,6 +5,8 @@ import { biggest, categories, dollars, lastWeek, monday, monthOf, monthStart, ra
 export const monthName = (month: string, options: Intl.DateTimeFormatOptions = { month: 'long' }) =>
   new Date(month + '-01T12:00:00Z').toLocaleDateString('en-GB', { ...options, timeZone: 'UTC' })
 
+const SHUT = 'I can’t open the books just now.'
+
 /** Quiet and birthdays come before any sums. */
 function hush({ quiet, birthday }: Preferences, today: string): string | undefined {
   if (quiet) return 'I’m here if you need me.'
@@ -14,7 +16,7 @@ function hush({ quiet, birthday }: Preferences, today: string): string | undefin
 export function kowLine(diary: Diary, today: string): string {
   const hushed = hush(diary.preferences, today)
   if (hushed) return hushed
-  if (!diary.money) return 'I can’t open the books just now.'
+  if (!diary.money) return SHUT
   const week = lastWeek(diary, today)
   const [first] = biggest(week).top
   if (first) {
@@ -29,9 +31,10 @@ export function kowLine(diary: Diary, today: string): string {
   return 'Nothing in the books lately. Tell Claude, or add one by hand.'
 }
 
-export function monthLine(picture: MonthPicture, preferences: Preferences, today: string): string {
+export function monthLine(picture: MonthPicture, { preferences, money }: Diary, today: string): string {
   const hushed = hush(preferences, today)
   if (hushed) return hushed
+  if (!money) return SHUT
   const [top] = ranked(picture)
   if (!top) return `Nothing in the books for ${monthName(picture.month)}. Not even a receipt.`
   const [category, cents] = top

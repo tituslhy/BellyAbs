@@ -1084,3 +1084,35 @@ test('without the money update, meals still work and money is unavailable, never
     assert.match(reply.text, /unavailable/, tool)
   }
 })
+
+test('a medical bill keeps the merchant, currency and whether it was paid online', async () => {
+  const { call } = await open()
+  const reply = await call('log_feeling', {
+    ...headache, paid_sgd: 60, paid_by: 'PayNow', merchant: 'Example Dental', currency: 'MYR', online: true,
+  })
+  assert.equal(reply.failed, false)
+  const { merchant, currency, online, cents } = person.feelings[0].details
+  assert.deepEqual([merchant, currency, online, cents], ['Example Dental', 'MYR', true, 6000])
+})
+
+test('a regular bill and the same thing logged by hand aren’t both counted without asking', async () => {
+  const { call } = await open()
+  const rent = { name: 'Rent', category: 'home', paid_sgd: 900 }
+  // Set up for later this month, then logged by hand before its day.
+  await call('add_regular_bill', { request_id: 'request-0500', ...rent, day: 25 })
+  const twice = await call('log_expense', { request_id: 'request-0501', ...rent, date: '2028-07-03' })
+  assert.deepEqual([twice.body.status, twice.body.regular_bill.name], ['possible_duplicate', 'Rent'])
+  assert.equal(person.expenses.length, 0)
+  // Logged by hand first, then set up as a bill for the same month.
+  await call('log_expense', { request_id: 'request-0502', name: 'Phone', category: 'home', paid_sgd: 30 })
+  const phone = { request_id: 'request-0503', name: 'Phone', category: 'home', paid_sgd: 30, day: 14 }
+  assert.equal((await call('add_regular_bill', phone)).body.status, 'possible_duplicate')
+  assert.equal((await call('add_regular_bill', { ...phone, first_month: '2028-08' })).body.status, 'saved')
+  assert.equal(person.expenses.length, 1)
+})
+
+test('stopping a bill still says which months it had added', async () => {
+  const { call } = await open()
+  const added = await call('add_regular_bill', { request_id: 'request-0600', name: 'Rent', category: 'home', paid_sgd: 900, day: 1, first_month: '2028-07' })
+  assert.equal((await call('delete_regular_bill', { id: added.body.bill.id })).body.deleted.added_through, '2028-07')
+})

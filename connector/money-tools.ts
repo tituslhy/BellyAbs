@@ -122,7 +122,7 @@ export function registerMoneyTools(server: McpServer, answer: Answer, correct: C
     {
       title: 'Log something spent',
       description:
-        'Saves spending that isn’t a meal or a medical bill: those are already counted from log_meal and log_feeling, so never log them here too. For a shared bill, log only the person’s share. The reply’s status is "saved", "already_saved" (this request_id was used before) or "possible_duplicate" (nothing was saved, because the same amount and name is there that day, or a regular bill of that name already added this month’s). Ask before sending it again with a new request_id and allow_duplicate.',
+        'Saves spending that isn’t a meal or a medical bill: those are already counted from log_meal and log_feeling, so never log them here too. For a shared bill, log only the person’s share. The reply’s status is "saved", "already_saved" (this request_id was used before) or "possible_duplicate" (nothing was saved, because the same amount and name is there that day, or a regular bill of that name has added this month’s or is still going to). Ask before sending it again with a new request_id and allow_duplicate.',
       inputSchema: z.strictObject({
         request_id: requestId,
         name: name.describe('In a few words, such as "Power and water bill"'),
@@ -160,6 +160,11 @@ export function registerMoneyTools(server: McpServer, answer: Answer, correct: C
           (e) => tidy(e.name) === tidy(expense.name) && (e.id.startsWith('bill-') || (e.date === expense.date && e.cents === expense.cents)),
         )
         if (twin) return shown('possible_duplicate', twin)
+        const coming = (await billsOf(diary)).find(
+          (b) => tidy(b.name) === tidy(expense.name) && month >= b.from && (!b.added_through || b.added_through < month),
+        )
+        if (coming)
+          return { status: 'possible_duplicate', regular_bill: toBill(coming, await cardsFor(diary, [coming])) }
       }
       const added = await add('expenses', expense)
       if (added) return shown('saved', added)
@@ -232,7 +237,7 @@ export function registerMoneyTools(server: McpServer, answer: Answer, correct: C
     {
       title: 'Set up a regular bill',
       description:
-        'For rent, a phone plan and other things paid every month. Each month’s payment then adds itself on its day, so don’t log it with log_expense as well. For a shared bill, give only the person’s share. first_month is this month if the day hasn’t passed, otherwise next month, so nothing already paid is doubled. If they want an earlier month included, say so with first_month. The reply’s added says how many payments were written straight away.',
+        'For rent, a phone plan and other things paid every month. Each month’s payment then adds itself on its day, so don’t log it with log_expense as well. For a shared bill, give only the person’s share. first_month is this month if the day hasn’t passed, otherwise next month, so nothing already paid is doubled. If they want an earlier month included, say so with first_month. The reply’s added says how many payments were written straight away. "possible_duplicate" means nothing was saved: either a bill of that name exists, or that month already has a payment of that name, so ask whether to start the month after.',
       inputSchema: z.strictObject({
         request_id: requestId,
         name,
@@ -256,6 +261,10 @@ export function registerMoneyTools(server: McpServer, answer: Answer, correct: C
       if (twin && !allow_duplicate) return { status: 'possible_duplicate', bill: await shown(twin) }
       const from = first_month ?? firstMonth(given.day, today.date)
       if (from < shiftMonth(monthOf(today.date), -24)) throw new Mistake('first_month can’t be more than two years back.')
+      if (!allow_duplicate) {
+        const paid = (await diary.between('expenses', from + '-01', from + '-31')).find((e) => tidy(e.name) === tidy(given.name))
+        if (paid) return { status: 'possible_duplicate', expense: toExpense(paid, await cardsFor(diary, [paid])) }
+      }
       const bill: Bill = {
         id,
         name: given.name,
@@ -327,9 +336,11 @@ export function registerMoneyTools(server: McpServer, answer: Answer, correct: C
     },
     answer('delete_regular_bill', async ({ id }, diary) => {
       await addDue(diary)
+      const before = (await billsOf(diary)).find((bill) => bill.id === id)
       const gone = await diary.remove('regular_bills', id)
       if (!gone) throw noBill()
-      return { deleted: toBill(gone, await cardsFor(diary, [gone])) }
+      const stopped = { ...gone, added_through: before?.added_through }
+      return { deleted: toBill(stopped, await cardsFor(diary, [stopped])) }
     }),
   )
 
@@ -368,7 +379,11 @@ export function registerMoneyTools(server: McpServer, answer: Answer, correct: C
       } else {
         const sunday = shiftDate(start, 6)
         picture = tally(books, start, sunday < today ? sunday : today)
-        const fair = sunday < today && picture.items.some((s) => s.source === 'expense') && expenses.some((e) => e.date <= since)
+        const fair =
+          sunday < today &&
+          picture.items.some((s) => s.source === 'expense') &&
+          expenses.some((e) => e.date <= since) &&
+          expenses.some((e) => e.date >= since && e.date <= shiftDate(since, 6))
         const previous = fair ? tally(books, since, shiftDate(since, 6)) : null
         before = previous?.total ? previous : null
       }
@@ -396,7 +411,7 @@ export function registerMoneyTools(server: McpServer, answer: Answer, correct: C
         rest_sgd: sgd(rest),
         meals_without_price: picture.unpriced,
         medical_bills_included: !!feelings,
-        compared_with: before && { from: before.from, to: before.to, total_sgd: sgd(before.total), by_category: inCategories(before.byCategory) },
+        compared_with: before && { from: before.from, to: before.to, total_sgd: sgd(before.total), by_category: inCategories(before.byCategory), meals_without_price: before.unpriced },
         cards: named(cards),
       }
     }),
