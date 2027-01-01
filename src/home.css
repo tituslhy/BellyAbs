@@ -163,11 +163,13 @@ dialog.warm :focus-visible {
 }
 .hub-friend img {
   display: block;
-  width: 99%;
+  /* Four in one steamer: they squeeze up and overlap a little rather than shrink. */
+  width: 114%;
+  max-width: none;
   aspect-ratio: 1;
   object-fit: contain;
   object-position: bottom;
-  margin: auto;
+  margin: auto -7%;
   filter: drop-shadow(0 4px 4px #79380025);
   transform-origin: 50% 100%;
   transition: scale 0.22s, translate 0.22s;
@@ -196,6 +198,15 @@ dialog.warm :focus-visible {
 }
 .hub-friend.kow[aria-pressed='true'] img {
   translate: 0 -15%;
+}
+.hub-friend.coach img {
+  /* He sits a little smaller in his picture than the others, and is lifted so the whistle clears the rim. */
+  scale: 1.06;
+  translate: 0 -5%;
+}
+.hub-friend.coach[aria-pressed='true'] img {
+  scale: 1.1;
+  translate: 0 -8%;
 }
 /* Poorly Bao and the doctor share one picture, with a place to tap for each. */
 .hub-pair {
@@ -437,40 +448,15 @@ dialog.warm :focus-visible {
   margin-top: 8px;
 }
 
-/* Coach wears Dad Band’s teal. The whole door goes there, leaving the list read-only. */
+/* Training wears Dad Band’s teal. The whole door goes there, leaving the list read-only. */
 .hub .training {
   --tone: #06656b;
   --tint: #def3f4;
+  --tile: #c3e8ea;
 }
 .hub-door.training {
-  grid-template-columns: 22% 1fr;
-  padding-left: 8px;
-  gap: 8px;
   text-decoration: none;
   color: var(--ink);
-}
-.hub-door.training img {
-  width: 100%;
-  filter: drop-shadow(0 3px 2px #76451d20);
-}
-.training .hub-door-title {
-  font-size: clamp(17px, 4.6vw, 20px);
-}
-.hub-open {
-  display: inline-flex;
-  align-items: center;
-  font: 900 12px Nunito, sans-serif;
-  color: var(--tone);
-}
-.hub-last {
-  display: block;
-  margin-top: 2px;
-  font-size: 14px;
-  font-weight: 800;
-}
-.hub-last strong {
-  font: 600 21px var(--display);
-  color: var(--tone);
 }
 .hub-dot.training:has(b)::after {
   display: none;
@@ -501,15 +487,18 @@ dialog.warm :focus-visible {
   list-style: none;
 }
 .hub-workouts li {
+  border-top: 1px solid #efdcca;
+}
+.hub-workout {
+  position: relative;
   display: grid;
   grid-template-columns: 19% 23% 23% 35%;
   align-items: baseline;
-  border-top: 1px solid #efdcca;
   padding: 11px 2px;
   font-size: clamp(12px, 3.55vw, 15px);
   font-weight: 800;
 }
-.hub-workouts li:last-child {
+.hub-workouts li:last-child .hub-workout {
   padding-bottom: 2px;
 }
 .hub-workouts strong {
@@ -517,11 +506,57 @@ dialog.warm :focus-visible {
   font-weight: 900;
 }
 .hub-workouts time,
-.hub-workouts li span:last-child {
+.hub-workout span:last-of-type {
   color: var(--muted);
 }
-.hub-workouts li span {
+.hub-workout span {
   text-align: right;
+}
+.hub-workout em {
+  grid-column: 2 / -1;
+  margin-top: 3px;
+  font-style: normal;
+  font-size: 0.86em;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.hub-workout .hub-moves {
+  padding-right: 22px;
+  color: var(--ink);
+}
+.hub-workouts summary {
+  list-style: none;
+  cursor: pointer;
+}
+.hub-workouts summary::-webkit-details-marker {
+  display: none;
+}
+.hub-workouts summary svg {
+  position: absolute;
+  right: 0;
+  bottom: 9px;
+  color: var(--tone);
+}
+.hub-workouts details[open] summary svg {
+  rotate: 180deg;
+}
+.hub-workouts dl {
+  margin: 8px 0 10px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--tint);
+  font-size: 13.5px;
+}
+.hub-workouts dl div + div {
+  margin-top: 8px;
+}
+.hub-workouts dt {
+  font-weight: 900;
+}
+.hub-workouts dd {
+  margin: 1px 0 0;
+  font-weight: 750;
+  color: #664938;
 }
 
 /* The bottom bar, at every width. */
@@ -670,12 +705,6 @@ dialog.warm::backdrop {
   .hub-door-title {
     font-size: 18px;
   }
-  .hub-door.training {
-    grid-template-columns: 18% 1fr;
-  }
-  .training .hub-door-title {
-    font-size: 16px;
-  }
   .hub-totals {
     padding-inline: 12px;
   }
@@ -711,5 +740,8 @@ dialog.warm::backdrop {
   }
   .hub-friend.kow[aria-pressed='true'] img {
     translate: 0 -12%;
+  }
+  .hub-friend.coach[aria-pressed='true'] img {
+    translate: 0 -5%;
   }
 }
