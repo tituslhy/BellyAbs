@@ -1005,7 +1005,7 @@ try {
   const asked = page.getByRole('dialog', { name: 'Ask Har Kow' })
   const answers = async (question, ...expected) => {
     await asked.getByRole('button', { name: question }).click()
-    for (const text of expected) await asked.getByRole('status').filter({ hasText: text }).waitFor()
+    for (const text of expected) await asked.locator('.kow-answer').filter({ hasText: text }).waitFor()
   }
   await answers('How much on food this month?', 'food')
   await answers('How much on each card this month?', 'Blue card', 'Sky card')

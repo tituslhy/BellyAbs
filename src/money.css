@@ -93,7 +93,7 @@ body:has(.kow) {
   gap: 6px;
   margin-top: 8px;
   color: var(--tone);
-  font: 850 14px Nunito;
+  font: 850 14px Nunito, sans-serif;
 }
 
 .kow-tile {
@@ -584,7 +584,15 @@ body:has(.kow) {
 }
 
 /* His answers, in the sheet. */
-.ask-kow [role='status'] h3 {
+.kow-answer:not(:empty) {
+  margin-top: 20px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--soft);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.kow-answer h3 {
   display: flex;
   justify-content: space-between;
   gap: 10px;
@@ -607,7 +615,7 @@ body:has(.kow) {
   width: 100%;
   text-align: right;
 }
-.ask-kow [role='status'] > small {
+.kow-answer > small {
   display: block;
   margin-top: 10px;
 }

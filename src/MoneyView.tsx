@@ -128,7 +128,7 @@ export function AskKow({ diary, today, withBills }: Readonly<{ diary: Diary; tod
           <ChevronRight size={17} />
         </button>
       ))}
-      <div role="status">
+      <div className="kow-answer" aria-live="polite">
         {answer && (
           <>
             <p>{answer.lead}</p>
@@ -141,8 +141,8 @@ export function AskKow({ diary, today, withBills }: Readonly<{ diary: Diary; tod
                   </h3>
                 )}
                 <ul>
-                  {rows.map((row, i) => (
-                    <li key={i}>
+                  {rows.map((row) => (
+                    <li key={row.name + row.amount}>
                       <span>{row.name}</span>
                       <b>{row.amount}</b>
                       {row.more && <small>{row.more}</small>}
