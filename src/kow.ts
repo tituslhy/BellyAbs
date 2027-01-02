@@ -1,6 +1,9 @@
 // What Har Kow, CPA says. Cheeky, never scolding, and nothing the books can't back up.
 import type { Diary, Preferences } from './diary'
-import { biggest, categories, dollars, lastWeek, monday, monthOf, monthStart, ranked, share, tally, type MonthPicture } from './money'
+import {
+  biggest, billsIn, categories, dollars, isBill, lastWeek, monday, monthOf, monthStart, ranked, share, tally,
+  withoutBills, type MonthPicture,
+} from './money'
 import type { CardMonth } from './rewards'
 
 const MONTH_ONLY: Intl.DateTimeFormatOptions = { month: 'long' }
@@ -15,13 +18,15 @@ function hush({ quiet, birthday }: Preferences, today: string): string | undefin
   if (birthday === today.slice(5)) return 'Happy birthday! No sums from me today.'
 }
 
-export function kowLine(diary: Diary, today: string): string {
+/** Regular bills are left out of what he adds up unless `bills` says otherwise. */
+export function kowLine(diary: Diary, today: string, bills = false): string {
   const hushed = hush(diary.preferences, today)
   if (hushed) return hushed
   const left = diary.kowLines?.[today]
   if (left) return left
   if (!diary.money) return SHUT
-  const week = lastWeek(diary, today)
+  const counted = bills ? diary : withoutBills(diary)
+  const week = lastWeek(counted, today)
   const [first] = biggest(week).top
   if (first) {
     // A meal with no price, or bills that couldn't be read, make the total a minimum.
@@ -30,8 +35,10 @@ export function kowLine(diary: Diary, today: string): string {
     const opening = monday(today) === today ? 'Monday again. ' : ''
     return `${opening}Last week ${least}${dollars(week.total)} walked out. ${led} led the way.`
   }
-  const { total } = tally(diary, monthStart(monthOf(today)), today)
+  const start = monthStart(monthOf(today))
+  const { total } = tally(counted, start, today)
   if (total) return `${dollars(total)} noted so far this month. I counted twice.`
+  if (billsIn(diary, start, today)) return 'Only regular bills so far this month. I’ve set them aside.'
   return 'Nothing in the books lately. Tell Claude, or add one by hand.'
 }
 
@@ -40,7 +47,13 @@ export function monthLine(picture: MonthPicture, { preferences, money }: Diary, 
   if (hushed) return hushed
   if (!money) return SHUT
   const [top] = ranked(picture)
-  if (!top) return `Nothing in the books for ${monthName(picture.month)}. Not even a receipt.`
+  if (!top) {
+    const name = monthName(picture.month)
+    // The picture may have had the bills taken out. The books here still have them.
+    return money.expenses.some((e) => isBill(e) && monthOf(e.date) === picture.month)
+      ? `Only regular bills in ${name}. I’ve set them aside.`
+      : `Nothing in the books for ${name}. Not even a receipt.`
+  }
   const [category, cents] = top
   const part = share(cents, picture.total)
   const what = category === 'food' ? 'food' : categories[category]

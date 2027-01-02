@@ -935,6 +935,21 @@ try {
   await page.getByRole('dialog').waitFor({ state: 'detached' })
   await page.locator('.kow-row').filter({ hasText: 'Day 1' }).getByText('S$30', { exact: true }).waitFor()
   await layouts('money')
+  // The bill’s S$25 payment is left out of the month until asked for, and Home says the same.
+  const monthTotal = async () => Number((await page.locator('.kow-total > strong').innerText()).replace(/[^\d.]/g, ''))
+  const billSwitch = page.getByRole('switch', { name: 'Include regular bills' })
+  const everyday = await monthTotal()
+  await billSwitch.click()
+  assert.ok(Math.abs((await monthTotal()) - everyday - 25) < 0.001)
+  await layouts('money-bills')
+  await button('Home').click()
+  assert.doesNotMatch(await page.locator('.hub-door.money').innerText(), /Without regular bills/)
+  await page.locator('.hub-door.money').click()
+  await billSwitch.click()
+  assert.equal(await monthTotal(), everyday)
+  await button('Home').click()
+  assert.match(await page.locator('.hub-door.money').innerText(), /Without regular bills/)
+  await page.locator('.hub-door.money').click()
 
   // What the cards give back, worked out from made-up rules, and which to use next.
   await button('Home').click()

@@ -196,6 +196,7 @@ export function App() {
   const [selected, setSelected] = useState('')
   const [page, setPage] = useState<Page>('Home')
   const [month, setMonth] = useState('') // the one on Har Kow's month page
+  const [withBills, setWithBills] = useState(false) // Har Kow leaves regular bills out each time the app is opened
   const [panel, setPanel] = useState<Panel>()
   const [error, setError] = useState('')
   const [offlineError, setOfflineError] = useState(false)
@@ -466,11 +467,25 @@ export function App() {
   const moneyPage = (diary: Diary) => {
     const nav = <Navigation page="Home" go={go} viewOnly={viewOnly} add={() => setPanel({ title: 'What happened?' })} />
     if (page === 'Month')
-      return <MonthPage diary={diary} month={month} today={today} notices={notices} nav={nav} back={() => go('Money')} openMonth={openMonth} />
+      return (
+        <MonthPage
+          diary={diary}
+          month={month}
+          today={today}
+          withBills={withBills}
+          setWithBills={setWithBills}
+          notices={notices}
+          nav={nav}
+          back={() => go('Money')}
+          openMonth={openMonth}
+        />
+      )
     return (
       <MoneyPage
         diary={diary}
         today={today}
+        withBills={withBills}
+        setWithBills={setWithBills}
         notices={notices}
         nav={nav}
         viewOnly={viewOnly}
@@ -497,6 +512,7 @@ export function App() {
       diary={diary}
       today={today}
       now={now}
+      withBills={withBills}
       notices={notices}
       nav={<Navigation page={page} go={go} viewOnly={viewOnly} add={() => setPanel({ title: 'What happened?' })} />}
       goHome={() => go('Home')}
