@@ -553,6 +553,21 @@ select,
 .trends select {
   max-width: 46%;
 }
+/* Lifting, he brings the whole gym with him, so the picture is a framed scene. */
+.bao.lifting {
+  padding-top: 14px;
+}
+.bao.lifting img {
+  width: 55%;
+  max-width: 300px;
+  border-radius: 28px;
+}
+.bao.lifting:hover img {
+  transform: none;
+}
+.bao.lifting i {
+  display: none;
+}
 /* Today and Trends, the two sides of Bao’s page. */
 .either.bao-switch {
   width: min(100% - 32px, 300px);
@@ -802,6 +817,24 @@ dialog::backdrop {
   .bubble small {
     font-size: 13px;
     margin-top: 7px;
+  }
+  /* On a phone the scene takes the full width, with what he says under it. */
+  .bao.lifting {
+    flex-direction: column;
+    gap: 16px;
+  }
+  .bao.lifting img {
+    width: 100%;
+    max-width: 420px;
+  }
+  .bao.lifting .bubble {
+    max-width: 100%;
+  }
+  .bao.lifting .bubble::before {
+    top: -28px;
+    bottom: auto;
+    left: 28px;
+    transform: none;
   }
   .day-title {
     display: none;

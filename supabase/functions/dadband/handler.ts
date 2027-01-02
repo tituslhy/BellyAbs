@@ -23,6 +23,8 @@ const page = z.object({
   older_ones_not_shown: z.int().nonnegative(),
   workouts: z.array(z.object({
     date: z.iso.date(),
+    // When it was, in Singapore. A time we can't read is left out, and the workout still counts.
+    time: z.iso.time().optional().catch(undefined),
     type: z.enum(['gym', 'home', 'girls', 'walk', 'bike', 'unknown']),
     // Dad Band sends 0 for a length it doesn't know.
     minutes_actual: z.number().nonnegative().nullable().default(null).transform((n) => n || null),

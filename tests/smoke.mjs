@@ -245,6 +245,19 @@ try {
   Object.assign(training, { days: 3, today: '2026-12-31' })
   await focus()
   await visible('3 days ago')
+  // Just after a workout Bao is at the barbell on his own page.
+  const untouched = training.workouts
+  const lifted = { date: '2026-12-31', time: '11:00', type: 'gym', minutes_actual: 20, knee: 'good', areas: ['back'], moves: [] }
+  Object.assign(training, { days: 0, workouts: [lifted, ...untouched] })
+  await focus()
+  await food()
+  await shown('.bao.lifting img[src="/bao-deadlift.webp"]')
+  await layouts('bao-lifting')
+  Object.assign(training, { days: 3, workouts: untouched })
+  await focus()
+  await page.locator('.bao:not(.lifting)').waitFor()
+  await button('Home').click()
+  await visible('3 days ago')
   await bar()
   await button('Add entry').click()
   await page.getByRole('dialog', { name: 'What happened?' }).waitFor()

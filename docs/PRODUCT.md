@@ -28,6 +28,8 @@ Training counts workouts on each of the seven days, including multiple sessions 
 
 Under the week, a grid shows the last 2 weeks and can go further back. Rows are Dad Band’s focus groups (legs, arms, chest, shoulders, back, core), with walks and bike rides together in a row of their own. A filled dot means that group was trained that day, counting every area Dad Band lists for a workout. The groups trained on the most days in view come first. Each row shows that count and how long since it was last trained, or “not yet”. Tapping a day shows its workouts with the date, type, whole minutes, how the knee felt and every move with its sets. A walk with no knee rating says “Knee unknown”. Older workouts kept only the best set of a move, and are labelled that way. No scores, streaks, targets or red warnings. Empty days are just empty.
 
+**On Bao’s page he lifts too.** From a workout’s time until 3 hours after it ends, deadlifting Bao, with two baby buns on the bar and Coach watching, takes the place of his usual picture on Today. Feeling unwell doesn’t stop it, so Home can show him poorly while his page shows him at the barbell. Home never shows this picture. His pyjamas still win from 10 pm, and a workout with no time, or workouts that can’t be read, leave him as usual.
+
 Only the signed-in owner can see these details, and only online. Keep workouts out of the diary, device storage, caches and backups. While waiting, offline, disconnected or unable to reach Dad Band, explain what’s happening and leave the counts out. The rest of Home stays usable. See the [phone mock](design/coach/home.png).
 
 ### Log a meal once
