@@ -124,7 +124,7 @@ For example, with a birthday of **14 July**, a drink logged that day still contr
 
 ## Boundaries
 
-Keep the diary online behind the person's login, including spending. Without an internet connection, the person can view the diary, and logging waits until they are back online. Make it clear what leaves the device for AI processing and share only the context needed for the request. Include physical check-ins, medical bills, expenses, regular bills and card nicknames and card rates in the private diary download and restore, and in the offline view. Leave them out of online meal estimates and notifications. Meal costs come from entries. The app should work independently of bank connections and Apple Health.
+Keep the diary online behind the person's login, including spending. Without an internet connection, the person can view the diary, and logging waits until they are back online. The sign-in page shows the four friends in a studio portrait, hung slightly crooked like every one from the 90s. Make it clear what leaves the device for AI processing and share only the context needed for the request. Include physical check-ins, medical bills, expenses, regular bills and card nicknames and card rates in the private diary download and restore, and in the offline view. Leave them out of online meal estimates and notifications. Meal costs come from entries. The app should work independently of bank connections and Apple Health.
 
 Mood, sleep, stress and energy check-ins, weight logging and body fat measurements are outside the first release. Fat loss is a personal goal. Meal records alone cannot establish a change in body fat.
 

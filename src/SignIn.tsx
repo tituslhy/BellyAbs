@@ -34,7 +34,7 @@ export function SignIn({ onSuccess }: { onSuccess: () => void }) {
   return (
     <main className="welcome">
       <section className="panel">
-        <img src="/bao.webp" alt="Bao" />
+        <img src="/dumplings-family.webp" alt="Studio portrait of Bao, Dr. Siew Mai, Har Kow and Coach Cheong Fun" />
         <h1 className="brand">BellyAbs</h1>
         <small className="version">v{version}</small>
         <p>Welcome back! Sign in to your food diary.</p>
