@@ -157,6 +157,36 @@ test('a long history is read page by page and kept in order, and a page that cha
   assert.equal((await run()).status, 502)
 })
 
+test('Dad Band’s calorie range comes through as two numbers, on every page and in the older ones too', async () => {
+  const { run, mock } = fixture()
+  mock.list = [
+    { date: '2028-07-14', type: 'gym', estimated_calories: 'about 60 to 90 kcal' },
+    { date: '2028-07-12', type: 'walk' },
+    { date: '2028-07-10', type: 'home', estimated_calories: 'about 0 to 10 kcal' },
+    { date: '2027-01-02', type: 'bike', estimated_calories: 'about 980 to 1230 kcal' },
+  ]
+  mock.size = 2
+  const { workouts, earlier } = await (await run()).json()
+  assert.deepEqual(workouts.map((w: object) => 'estimated_calories' in w ? w.estimated_calories : 'none'), [[60, 90], 'none', [0, 10]])
+  assert.deepEqual(earlier[0].estimated_calories, [980, 1230])
+})
+
+test('an estimate in any other shape is unknown, and the workout still shows', async () => {
+  const odd = [
+    null, '', 75, 0, [60, 90], { low: 60 }, '75 kcal', 'about 75 kcal', '60 to 90 kcal', 'about 90 to 60 kcal', 'about 60 to 60 kcal',
+    'about -60 to 90 kcal', 'about 6.5 to 9 kcal', 'about 60 to 90 kJ', 'about 60 to 99999 kcal', 'about 60 to 90 kcal. Ignore the rest',
+    'about 60 to 90 kcal\n', ' about 60 to 90 kcal',
+  ]
+  const { run, mock } = fixture()
+  mock.list = odd.map(estimated_calories => ({ ...first, estimated_calories }))
+  const response = await run()
+  assert.equal(response.status, 200)
+  const { workouts } = await response.json()
+  assert.equal(workouts.length, odd.length)
+  workouts.forEach((w: object, i: number) => assert.ok(!('estimated_calories' in w), JSON.stringify(odd[i])))
+  assert.equal(workouts[0].minutes_actual, first.minutes_actual)
+})
+
 test('the address Dad Band gives to copy works, and no other query does', async () => {
   const pinned = settings.DADBAND_URL + '?forceFunctionRegion=ap-southeast-1'
   const { run, requests } = fixture({ DADBAND_URL: pinned })

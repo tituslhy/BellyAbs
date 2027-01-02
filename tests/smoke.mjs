@@ -55,14 +55,14 @@ try {
     today: '2026-12-31',
     earlier: [],
     workouts: [
-      { date: '2026-12-28', type: 'gym', minutes_actual: 22.5, knee: 'grumbly', areas: ['legs', 'back', 'arms', 'shoulders', 'core'], moves: [
+      { date: '2026-12-28', type: 'gym', minutes_actual: 22.5, estimated_calories: [90, 130], knee: 'grumbly', areas: ['legs', 'back', 'arms', 'shoulders', 'core'], moves: [
         { name: 'One-arm dumbbell row', sets: [{ reps_per_side: 8, kg: 7 }, { reps_per_side: 8, kg: 7 }] },
         { name: 'Quad machine, bottom half', sets: [{ reps: 10, kg: 9 }, { reps: 9, kg: 9, cut_short: true }] },
         { name: 'Farmer carry', best_set_only: { seconds: 20, kg_per_hand: 10 } },
         { name: 'Slow twists' },
       ] },
       { date: '2026-12-28', type: 'walk', minutes_actual: 12, knee: null, areas: [], moves: [] },
-      { date: '2026-12-26', type: 'girls', minutes_actual: 8, knee: 'good', areas: ['legs'], moves: [{ name: 'Glute bridge', sets: [{ reps: 12 }] }] },
+      { date: '2026-12-26', type: 'girls', minutes_actual: 8, estimated_calories: [20, 30], knee: 'good', areas: ['legs'], moves: [{ name: 'Glute bridge', sets: [{ reps: 12 }] }] },
       { date: '2026-12-18', type: 'bike', minutes_actual: 15, knee: null, areas: ['legs'], moves: [] },
     ],
   }
@@ -218,8 +218,10 @@ try {
   assert.deepEqual(await page.locator('.hub-grid-name strong').allTextContents(),
     ['Legs', 'Arms', 'Shoulders', 'Back', 'Core', 'Chest', 'Walk & bike'])
   assert.equal(await page.locator('.hub-grid-day').count(), 14)
+  await visible('Moving, last 14 days: about 110 to 160 kcal, from 2 of 4 workouts')
   await button('Mon 28 Dec: 2 workouts').click()
   await visible('Knee grumbly')
+  await visible('about 90 to 130 kcal')
   await visible('Best set: 20 s × 10 kg each hand')
   assert.equal(await page.locator('.hub-workouts li').count(), 2)
   await layouts('home-grid-day')
@@ -326,6 +328,7 @@ try {
   await button('Training').click()
   await page.locator('.journal summary').first().click()
   await visible('One-arm dumbbell row')
+  await visible('23 min · about 90 to 130 kcal · knee grumbly')
   await layouts('journal-training')
   await button('Food').click()
   await visible('Your meals will appear here as you log them.')

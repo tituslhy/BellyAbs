@@ -56,6 +56,14 @@ test('workouts are one line each, and open to their moves', () => {
   assert.equal(page.match(/<details/g)?.length, 1)
 })
 
+test('a workout with an estimate shows it beside the minutes, and one without says nothing', () => {
+  const [gym, walk] = training.workouts
+  const page = text(render({ training: { ...training, workouts: [{ ...gym, estimated_calories: [60, 90] }, walk] } }))
+  assert.match(page, /Gym 15 min · about 60 to 90 kcal · knee good/)
+  assert.match(page, /Walk \? min · knee unknown/)
+  assert.doesNotMatch(text(render()), /kcal/)
+})
+
 test('older workouts are listed too, and a short history says it is short', () => {
   const earlier = [{ date: '2028-03-02', type: 'home' as const, minutes_actual: 9, knee: null, areas: ['core'], moves: [] }]
   const whole = text(render({ training: { ...training, earlier } }))

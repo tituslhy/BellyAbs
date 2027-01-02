@@ -39,6 +39,10 @@ export function setsText({ sets, best_set_only }: Move) {
   return best_set_only ? 'Best set: ' + setText(best_set_only) : ''
 }
 
+/** Dad Band’s own words for a range. Always a range: one number would sound surer than it is. */
+export const aboutKcal = ([low, high]: [low: number, high: number]) =>
+  `about ${low.toLocaleString('en-SG')} to ${high.toLocaleString('en-SG')} kcal`
+
 /** His pose in the basket. Three take turns, one day each, and the proud one is earned by training today. */
 export function coachPicture(today: string, training: TrainingState) {
   if (typeof training !== 'string' && training.days === 0) return '/cheong-fun-proud.webp'
@@ -176,6 +180,14 @@ export function mostWorked(workouts: Workout[]) {
   return days ? { areas: counts.filter((c) => c.days === days).map((c) => c.area), days } : null
 }
 
+/** What these workouts took together, and how many of them that covers. Nothing if none has an estimate. */
+function moving(workouts: Workout[]) {
+  const known = workouts.flatMap((w) => (w.estimated_calories ? [w.estimated_calories] : []))
+  if (!known.length) return null
+  const sum = (end: 0 | 1) => known.reduce((total, range) => total + range[end], 0)
+  return { range: [sum(0), sum(1)] as [low: number, high: number], known: known.length, of: workouts.length }
+}
+
 const SHOWN = 14
 
 /** Two weeks of training, `page` two-week steps back from Dad Band's today. */
@@ -200,6 +212,7 @@ export function grid(training: Exclude<TrainingState, string>, page: number) {
     days,
     rows,
     outings: row(isOuting),
+    moving: moving(history.filter((w) => w.date >= days[0] && w.date <= end)),
     // Without the older ones, don't step back past the 30 days that came.
     older: history.some((w) => w.date < days[0]) && (!!earlier || shiftDate(days[0], -SHOWN) >= shiftDate(today, -29)),
   }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Diary, Feeling } from '../src/diary'
 import {
-  baoIsLifting, builtInLines, coachSays, grid, keepTurn, mostWorked, readTurns, singaporeDay, type TrainingState,
+  aboutKcal, baoIsLifting, builtInLines, coachSays, grid, keepTurn, mostWorked, readTurns, singaporeDay, type TrainingState,
   type Turns,
 } from '../src/training'
 
@@ -132,6 +132,23 @@ test('the most trained body part comes first, with days trained in view and days
   // Walks and rides keep to their own row, and a ride isn't counted as leg day.
   assert.deepEqual([...outings.days].sort(), ['2027-03-13', '2027-03-15'])
   assert.deepEqual([outings.count, outings.since], [2, 0])
+})
+
+test('the calorie total adds both ends for the two weeks in view, and says how many workouts it covers', () => {
+  const range = (date: string, low: number, high: number, type?: Workout['type']): Workout =>
+    ({ ...workout(date, [], type), estimated_calories: [low, high] })
+  const data = dad(1, [
+    range('2027-03-15', 60, 90), range('2027-03-15', 50, 80, 'walk'), workout('2027-03-10'), range('2027-03-02', 0, 10),
+  ], { earlier: [range('2027-03-01', 700, 900), range('2027-02-16', 600, 800), workout('2027-02-01')] })
+  assert.deepEqual(grid(data, 0).moving, { range: [110, 180], known: 3, of: 4 })
+  // It follows the page, and a workout on the edge counts once.
+  assert.deepEqual(grid(data, 1).moving, { range: [1300, 1700], known: 2, of: 2 })
+  // No estimate at all is nothing to show, not zero. So is an empty stretch, or an older function that sends none.
+  assert.equal(grid(data, 2).moving, null)
+  assert.equal(grid(data, 3).moving, null)
+  assert.equal(grid({ days: 1, today, workouts: [workout('2027-03-14')] }, 0).moving, null)
+  assert.equal(aboutKcal([60, 90]), 'about 60 to 90 kcal')
+  assert.equal(aboutKcal([1300, 1700]), 'about 1,300 to 1,700 kcal')
 })
 
 test('with only 30 days from an older Dad Band link, nothing further back is claimed', () => {
