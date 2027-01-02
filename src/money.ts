@@ -104,6 +104,22 @@ export function firstMonth(day: number, today: string): string {
   return due >= Number(today.slice(8)) ? month : shiftMonth(month, 1)
 }
 
+/** A month's payment of a regular bill, as `add_due_bills` writes it. One logged by hand isn't marked. */
+export const isBill = ({ id }: { id: string }) => id.startsWith('bill-')
+
+/**
+ * The books as Har Kow's sums show them unless asked for everything: without what the regular bills added, so the
+ * first of a month doesn't open on rent. Nothing is changed or deleted.
+ */
+export function withoutBills<T extends Books>(books: T): T {
+  const { money } = books
+  return money ? { ...books, money: { ...money, expenses: money.expenses.filter((e) => !isBill(e)) } } : books
+}
+
+/** Whether any regular bill was paid in these days, which is when leaving bills out makes a difference. */
+export const billsIn = (books: Books, from: string, to: string) =>
+  !!books.money?.expenses.some((e) => isBill(e) && from <= e.date && e.date <= to)
+
 export type Spend = {
   id: string
   source: 'meal' | 'feeling' | 'expense'

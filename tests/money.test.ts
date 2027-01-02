@@ -4,7 +4,7 @@ import { blankEntry, repeatEntry, type Diary, type Entry, type Feeling } from '.
 import { kowLine, monthLine } from '../src/kow'
 import {
   biggest, cardName, firstMonth, lastWeek, monday, monthEnd, monthPicture, monthsWithSpending, origin, paidLabel, isMethod,
-  shiftMonth, spends, tally, type Card, type Expense, type Money,
+  shiftMonth, spends, tally, withoutBills, type Card, type Expense, type Money,
 } from '../src/money'
 
 const meal = (id: string, date: string, cents: number | null, more: Partial<Entry> = {}): Entry => ({
@@ -157,4 +157,28 @@ test('Har Kow keeps quiet when asked, wishes a happy birthday, and claims only w
   assert.match(kowLine(diary(), '2028-07-11'), /Nothing in the books/)
   assert.match(monthLine(monthPicture(books, '2028-07', '2028-07-11'), books, '2028-07-11'), /month isn’t over/)
   assert.match(monthLine(monthPicture(diary(), '2028-06', '2028-07-11'), books, '2028-07-11'), /Nothing in the books for June/)
+})
+
+test('regular bills are left out unless asked for, and he doesn’t call a month of them empty', () => {
+  const rent = (month: string) => bill(`bill-rent-${month}`, month + '-01', 100_000)
+  const books = diary({
+    entries: [meal('laksa', '2028-07-03', 800)],
+    money: money([rent('2028-06'), rent('2028-07'), bill('by-hand', '2028-07-02', 500)]),
+  })
+  const july = (of: Diary) => tally(of, '2028-07-01', '2028-07-14')
+  // One logged by hand isn't marked as a regular bill, so it still counts.
+  assert.equal(july(withoutBills(books)).total, 1_300)
+  assert.equal(july(books).total, 101_300)
+  assert.equal(books.money!.expenses.length, 3) // nothing is taken from the books themselves
+
+  const onlyBills = diary({ money: money([rent('2028-07')]) })
+  assert.equal(kowLine(onlyBills, '2028-07-02'), 'Only regular bills so far this month. I’ve set them aside.')
+  assert.match(kowLine(onlyBills, '2028-07-02', true), /S\$1,000 noted so far/)
+  const picture = monthPicture(withoutBills(onlyBills), '2028-07', '2028-07-14')
+  assert.equal(picture.total, 0)
+  assert.equal(monthLine(picture, onlyBills, '2028-07-14'), 'Only regular bills in July. I’ve set them aside.')
+  // A bill doesn't lead last week's line unless bills are counted.
+  const week = diary({ entries: [meal('laksa', '2028-07-03', 800)], money: money([bill('bill-rent-2028-07', '2028-07-04', 100_000)]) })
+  assert.match(kowLine(week, '2028-07-10'), /Last week S\$8 walked out. laksa led/)
+  assert.match(kowLine(week, '2028-07-10', true), /Last week S\$1,008 walked out. bill-rent/)
 })

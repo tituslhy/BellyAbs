@@ -7,7 +7,7 @@ import { doctorMessage, doctorPicture } from './clinic'
 import type { Diary } from './diary'
 import { baoNow } from './friends'
 import { kowLine } from './kow'
-import { dollars as sgd, monthOf, monthStart, tally } from './money'
+import { billsIn, dollars as sgd, monthOf, monthStart, tally, withoutBills } from './money'
 import { bodyNow, foodToday, sickLine, week, type Body } from './home'
 import {
   coachPicture, coachSays, keepTurn, mostWorked, readTurns, singaporeDay, trainingStatus, type TrainingState,
@@ -29,7 +29,7 @@ const short = (value: number) => (value >= 1000 ? (value / 1000).toFixed(1) + 'k
 const dollars = (cents: number) => (cents > 0 && cents < 50 ? '<$1' : '$' + short(cents / 100))
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-function Friends({ diary, today, now, training }: Readonly<CoachProps & { now: Date }>) {
+function Friends({ diary, today, now, training, withBills }: Readonly<CoachProps & { now: Date; withBills: boolean }>) {
   const [speaker, setSpeaker] = useState(0)
   const [hopping, setHopping] = useState<number>()
   const bao = baoNow(diary, today, today, now)
@@ -46,7 +46,7 @@ function Friends({ diary, today, now, training }: Readonly<CoachProps & { now: D
   const friends = [
     { name: 'Bao', ...bao },
     { name: 'Dr. Siew Mai', picture: doctorPicture(diary, today), line: doctorMessage(diary, today) ?? 'I’m here if you need me.' },
-    { name: 'Har Kow, CPA', picture: KOW, line: kowLine(diary, today) },
+    { name: 'Har Kow, CPA', picture: KOW, line: kowLine(diary, today, withBills) },
     { name: 'Coach Cheong Fun', picture: coachPicture(today, training), line: coach.line },
   ]
   // The poorly picture already has the doctor in it, so it takes both places and she isn't drawn twice.
@@ -165,12 +165,17 @@ function bodyCard(body: Body): { metric?: ReactNode; detail: string } {
 }
 
 /** This month, as Har Kow's page adds it up. Records that couldn't be read are never shown as nothing. */
-function moneyCard(diary: Diary, today: string): { metric?: ReactNode; detail: string } {
+function moneyCard(diary: Diary, today: string, withBills: boolean): { metric?: ReactNode; detail: string } {
   if (!diary.money) return { detail: 'Your money records couldn’t be loaded' }
-  const { total, unpriced, byCategory: { food, medical } } = tally(diary, monthStart(monthOf(today)), today)
+  const start = monthStart(monthOf(today))
+  const { total, unpriced, byCategory: { food, medical } } = tally(withBills ? diary : withoutBills(diary), start, today)
+  const leftOut = !withBills && billsIn(diary, start, today)
   // A meal with no price, or bills that couldn't be read, make the total a minimum.
   const least = unpriced > 0 || !diary.feelings
-  if (!total) return { detail: least ? 'Nothing with a price this month yet' : 'Nothing recorded this month yet' }
+  if (!total) {
+    if (leftOut) return { detail: 'Only regular bills so far this month' }
+    return { detail: least ? 'Nothing with a price this month yet' : 'Nothing recorded this month yet' }
+  }
   return {
     metric: (
       <>
@@ -178,7 +183,7 @@ function moneyCard(diary: Diary, today: string): { metric?: ReactNode; detail: s
         {sgd(total)} <small>this month</small>
       </>
     ),
-    detail: `Food ${sgd(food)}` + (medical ? ` · Medical ${sgd(medical)}` : '') + (diary.feelings ? '' : ' · Bills not loaded'),
+    detail: `Food ${sgd(food)}` + (medical ? ` · Medical ${sgd(medical)}` : '') + (diary.feelings ? '' : ' · Medical not loaded') + (leftOut ? ' · Without regular bills' : ''),
   }
 }
 
@@ -371,8 +376,11 @@ function Chart({ data, today, training }: Readonly<{ data: Week; today: string; 
   )
 }
 
-export function Home({ diary, today, training, now, notices, nav, goHome, openFood, openBody, openMoney, openWeek }: CoachProps & {
+export function Home({
+  diary, today, training, now, withBills = false, notices, nav, goHome, openFood, openBody, openMoney, openWeek,
+}: CoachProps & {
   now: Date
+  withBills?: boolean // whether Har Kow is counting the regular bills, as set on his pages
   notices: ReactNode
   nav: ReactNode
   goHome: () => void
@@ -400,7 +408,7 @@ export function Home({ diary, today, training, now, notices, nav, goHome, openFo
           </time>
         </header>
         {notices}
-        <Friends diary={diary} today={today} now={now} training={training} />
+        <Friends diary={diary} today={today} now={now} training={training} withBills={withBills} />
         <section className="hub-doors" aria-label="Today">
           <Door
             tone="food"
@@ -421,7 +429,7 @@ export function Home({ diary, today, training, now, notices, nav, goHome, openFo
             open={openFood}
           />
           <Door tone="body" icon={<HeartPulse size={26} />} title="Body" {...body} open={openBody} />
-          <Door tone="money" icon={<Wallet size={26} />} title="Money" {...moneyCard(diary, today)} open={openMoney} />
+          <Door tone="money" icon={<Wallet size={26} />} title="Money" {...moneyCard(diary, today, withBills)} open={openMoney} />
           <TrainingDoor training={training} />
         </section>
         <section className="hub-week" aria-labelledby="hub-week-title">

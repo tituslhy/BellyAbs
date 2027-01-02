@@ -34,7 +34,7 @@ Tap **Body** on Home for Dr. Siew Mai’s page, which shows the current year. Ta
 
 ## Money
 
-Tap **Money** on Home, or **+** and then **I spent something**, for Har Kow’s page. Food and medical bills are already there, read from your meals and check-ins. Add anything else with **add one by hand**, or set up a regular bill such as rent, which then adds itself each month. Tap **See the whole month** for categories and how you paid.
+Tap **Money** on Home, or **+** and then **I spent something**, for Har Kow’s page. Food and medical bills are already there, read from your meals and check-ins. Add anything else with **add one by hand**, or set up a regular bill such as rent, which then adds itself each month. Tap **See the whole month** for categories and how you paid. His totals leave regular bills out, so you see everyday spending first; switch on **Include regular bills** for the full figure.
 
 Meals, medical bills and other spending can record PayNow, cash, NETS or a credit card. Save your cards’ nicknames under You, never their numbers.
 

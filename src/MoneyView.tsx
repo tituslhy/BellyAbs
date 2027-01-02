@@ -9,8 +9,8 @@ import { icons } from './category-icons'
 import type { Diary } from './diary'
 import { kowLine, monthLine, monthName } from './kow'
 import {
-  biggest, categories, dollars, lastWeek, monthOf, monthPicture, monthsWithSpending, monthStart, origin, paidLabel, share,
-  spends, tally, type Bill, type Card, type CategoryId, type MonthPicture, type Spend,
+  biggest, billsIn, categories, dollars, lastWeek, monthEnd, monthOf, monthPicture, monthsWithSpending, monthStart, origin,
+  paidLabel, share, spends, tally, withoutBills, type Bill, type Card, type CategoryId, type MonthPicture, type Spend,
 } from './money'
 import { CardRewards, WhichCard } from './RewardsView'
 import { dateLabel } from './summary'
@@ -92,6 +92,17 @@ function Says({ line }: { line: string }) {
   )
 }
 
+/** Says whether the sums above have the regular bills in them, and changes it. */
+function BillSwitch({ on, set }: Readonly<{ on: boolean; set: (on: boolean) => void }>) {
+  return (
+    <label className="kow-switch">
+      <Repeat size={16} aria-hidden="true" />
+      <span>Include regular bills</span>
+      <input type="checkbox" role="switch" checked={on} onChange={(event) => set(event.target.checked)} />
+    </label>
+  )
+}
+
 const FromDiary = () => (
   <p className="kow-note">
     <BookOpen size={18} />
@@ -118,9 +129,43 @@ const Unavailable = () => (
   </section>
 )
 
-export function MoneyPage({ diary, today, notices, nav, viewOnly, add, open, addBill, openBill, openMonth, saveMileValue }: {
+/** This month's total, over what of it came from the diary. */
+function SoFar({ diary, counted, today, children }: Readonly<{ diary: Diary; counted: Diary; today: string; children: ReactNode }>) {
+  const start = monthStart(monthOf(today))
+  const { from, total, unpriced, byCategory: { food, medical } } = tally(counted, start, today)
+  // With nothing else in the month, say that bills were left out, not that nothing was spent.
+  const none = counted !== diary && billsIn(diary, start, today) ? 'Only bills so far' : 'Nothing yet'
+  return (
+    <section className="kow-total" aria-label="This month so far">
+      <span className="kow-tile" aria-hidden="true">
+        <Wallet size={28} />
+      </span>
+      <h2>This month so far</h2>
+      <span className="kow-when">{range(from, today)}</span>
+      <strong>{total ? dollars(total) : none}</strong>
+      <p>
+        {food || medical ? (
+          <>
+            From your diary · Food <b>{dollars(food)}</b>
+            {medical > 0 && <> · Medical <b>{dollars(medical)}</b></>}
+          </>
+        ) : (
+          'Nothing with a price in your diary this month'
+        )}
+      </p>
+      <Gaps unpriced={unpriced} medical={!diary.feelings} />
+      {children}
+    </section>
+  )
+}
+
+export function MoneyPage({
+  diary, today, withBills, setWithBills, notices, nav, viewOnly, add, open, addBill, openBill, openMonth, saveMileValue,
+}: Readonly<{
   diary: Diary
   today: string
+  withBills: boolean
+  setWithBills: (on: boolean) => void
   notices: ReactNode
   nav: ReactNode
   viewOnly: boolean
@@ -130,15 +175,18 @@ export function MoneyPage({ diary, today, notices, nav, viewOnly, add, open, add
   openBill: (bill: Bill) => void
   openMonth: (month: string) => void
   saveMileValue: (cardId: string, value: number) => Promise<void>
-}) {
+}>) {
   const [shown, setShown] = useState(5)
   const month = monthOf(today)
-  const soFar = tally(diary, monthStart(month), today)
-  const week = lastWeek(diary, today)
+  // What is added up. The list of entries, the card rewards and the bills themselves always have everything.
+  const counted = withBills ? diary : withoutBills(diary)
+  const week = lastWeek(counted, today)
+  const billsThisMonth = billsIn(diary, monthStart(month), today)
+  const billsLastWeek = billsIn(diary, week.from, week.to)
+  const quietWeek = billsLastWeek && !withBills ? 'Only regular bills last week.' : 'Nothing with a price for last week.'
   const { top, rest } = biggest(week)
   const all = spends(diary)
   const finished = monthsWithSpending(diary, today).filter((m) => m < month).at(-1)
-  const { food, medical } = soFar.byCategory
   const bills = diary.money?.bills ?? []
   const cards = diary.money?.cards ?? []
   return (
@@ -151,30 +199,14 @@ export function MoneyPage({ diary, today, notices, nav, viewOnly, add, open, add
           </time>
         </header>
         {notices}
-        <Says line={kowLine(diary, today)} />
+        <Says line={kowLine(diary, today, withBills)} />
         {!diary.money ? (
           <Unavailable />
         ) : (
           <>
-            <section className="kow-total" aria-label="This month so far">
-              <span className="kow-tile" aria-hidden="true">
-                <Wallet size={28} />
-              </span>
-              <h2>This month so far</h2>
-              <span className="kow-when">{range(soFar.from, today)}</span>
-              <strong>{soFar.total ? dollars(soFar.total) : 'Nothing yet'}</strong>
-              <p>
-                {food || medical ? (
-                  <>
-                    From your diary · Food <b>{dollars(food)}</b>
-                    {medical > 0 && <> · Medical <b>{dollars(medical)}</b></>}
-                  </>
-                ) : (
-                  'Nothing with a price in your diary this month'
-                )}
-              </p>
-              <Gaps unpriced={soFar.unpriced} medical={!diary.feelings} />
-            </section>
+            <SoFar diary={diary} counted={counted} today={today}>
+              {(billsThisMonth || billsLastWeek) && <BillSwitch on={withBills} set={setWithBills} />}
+            </SoFar>
 
             <section className="kow-card">
               <div className="kow-heading small">
@@ -189,7 +221,7 @@ export function MoneyPage({ diary, today, notices, nav, viewOnly, add, open, add
               </div>
               {top.length === 0 ? (
                 <>
-                  <p>Nothing with a price for last week.</p>
+                  <p>{quietWeek}</p>
                   <Gaps unpriced={week.unpriced} medical={!diary.feelings} />
                 </>
               ) : (
@@ -366,17 +398,23 @@ function MonthSteps({ diary, month, today, openMonth }: {
   )
 }
 
-export function MonthPage({ diary, month, today, notices, nav, back, openMonth }: {
+export function MonthPage({ diary, month, today, withBills, setWithBills, notices, nav, back, openMonth }: Readonly<{
   diary: Diary
   month: string
   today: string
+  withBills: boolean
+  setWithBills: (on: boolean) => void
   notices: ReactNode
   nav: ReactNode
   back: () => void
   openMonth: (month: string) => void
-}) {
-  const picture = monthPicture(diary, month, today)
+}>) {
+  const picture = monthPicture(withBills ? diary : withoutBills(diary), month, today)
   const { before, total } = picture
+  const end = monthEnd(month)
+  const billsThisMonth = billsIn(diary, monthStart(month), end < today ? end : today)
+  const billsCompared = !!before && billsIn(diary, before.from, before.to)
+  const none = billsThisMonth && !withBills ? 'Only regular bills' : 'Nothing recorded'
   const rows = (Object.keys(categories) as CategoryId[])
     .map((id) => ({ id, cents: picture.byCategory[id], was: before?.byCategory[id] ?? 0 }))
     .filter((row) => row.cents || row.was)
@@ -401,10 +439,11 @@ export function MonthPage({ diary, month, today, notices, nav, back, openMonth }
                 <Wallet size={28} />
               </span>
               <h2>{picture.finished ? 'Total spent' : 'Spent so far'}</h2>
-              <strong>{total ? dollars(total) : 'Nothing recorded'}</strong>
+              <strong>{total ? dollars(total) : none}</strong>
               <Compared picture={picture} />
               <Gaps unpriced={picture.unpriced} medical={!diary.feelings} />
               <EarlierGap before={before} />
+              {(billsThisMonth || billsCompared) && <BillSwitch on={withBills} set={setWithBills} />}
             </section>
 
             {rows.length > 0 && (

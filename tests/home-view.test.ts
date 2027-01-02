@@ -211,3 +211,15 @@ test('a Dad Band date that differs from this phone is never counted as a week wi
   const table = renderToStaticMarkup(createElement(WeekTotals, { diary, today, training: ahead }))
   assert.match(text(table), /so training isn’t counted by day/)
 })
+
+test('Home leaves regular bills out of the month until Har Kow is told to count them', () => {
+  const rent = { id: 'bill-rent-2027-01', name: 'Rent', category: 'home' as const, date: today, cents: 100_000, note: '' }
+  const books = { money: { expenses: [rent], bills: [], cards: [] } }
+  assert.match(text(home(books)), /S\$2\.80 this month Food S\$2\.80 · Without regular bills/)
+  const full = renderToStaticMarkup(createElement(Home, {
+    diary: { ...diary, ...books }, today, now, training: 'loading', withBills: true, notices: null, nav: null,
+    goHome: nothing, openFood: nothing, openBody: nothing, openMoney: nothing, openWeek: nothing,
+  }))
+  assert.match(text(full), /S\$1,002\.80 this month/)
+  assert.match(text(home({ ...books, entries: [] })), /Only regular bills so far this month/)
+})
