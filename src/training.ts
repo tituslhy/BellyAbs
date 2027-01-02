@@ -205,6 +205,18 @@ export function grid(training: Exclude<TrainingState, string>, page: number) {
   }
 }
 
+/**
+ * The last answer, held while Dad Band is asked again, so Bao doesn't put the barbell down each time the app
+ * comes back. It stays in memory only, and is dropped when `keep` is false.
+ */
+export function useLastAnswer(state: TrainingState, keep: boolean) {
+  const [last, setLast] = useState(state)
+  let held = state === 'loading' ? last : state
+  if (!keep) held = 'loading'
+  if (held !== last) setLast(held)
+  return held
+}
+
 // Only the open Home screen, its week sheet, Bao's page and the Journal share this read. Never put it in a Diary.
 export function useTraining(active: boolean, today: string, copy: boolean): TrainingState {
   const [state, setState] = useState<TrainingState>('loading')
