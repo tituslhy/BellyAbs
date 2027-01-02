@@ -17,3 +17,4 @@ Already in the app, from its own copy in `public/`:
 - `sleeping-basket.png`: everyone asleep in the steamer, on Home at night.
 - `family-portrait.png`: the four friends posing, on the sign-in page.
 - `new-year.png`: everyone on a rooftop garden, on Home on 1 and 2 January.
+- `hari-raya-puasa.png`, `good-friday.png`, `labour-day.png`, `hari-raya-haji.png`, `vesak-day.png`, `national-day.png`, `childrens-day.png`, `deepavali.png`, `christmas.png`: everyone on each festival, on Home that day.

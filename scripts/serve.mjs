@@ -23,7 +23,6 @@ const types = {
   '/icon-512.png': 'image/png',
   '/bao.webp': 'image/webp',
   '/dumplings-asleep.webp': 'image/webp',
-  '/new-year.webp': 'image/webp',
   '/dumplings-family.webp': 'image/webp',
   '/bao-morning.webp': 'image/webp',
   '/bao-afternoon.webp': 'image/webp',
@@ -50,6 +49,10 @@ const types = {
   '/har-kow-evening.webp': 'image/webp',
   '/har-kow-night.webp': 'image/webp',
   '/food.webp': 'image/webp',
+}
+
+for (const { id } of JSON.parse(await readFile(new URL('../src/festivals.json', import.meta.url), 'utf8'))) {
+  types[`/${id}.webp`] = 'image/webp'
 }
 
 const server = createServer(async (request, response) => {

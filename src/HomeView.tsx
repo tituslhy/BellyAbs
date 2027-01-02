@@ -35,7 +35,7 @@ const bedtime = [[5, 'up'], [22, 'asleep']] as const
 const sleeping: Scene = {
   picture: 'dumplings-asleep',
   alt: 'Everyone asleep in the steamer under a quilt',
-  places: [[25, 24, 36, 47], [0, 24, 25, 15], [61, 24, 19, 71], [80, 24, 20, 90]],
+  places: [[25, 24, 36, 76, 47], [0, 24, 25, 76, 15], [61, 24, 19, 76, 71], [80, 24, 20, 76, 90]],
 }
 
 function Friends({ diary, today, now, training, withBills }: Readonly<CoachProps & { now: Date; withBills: boolean }>) {
@@ -87,7 +87,7 @@ function Friends({ diary, today, now, training, withBills }: Readonly<CoachProps
         className="hub-speech"
         aria-live="polite"
         aria-atomic="true"
-        style={{ '--tip': (scene?.places[speaker][3] ?? ((speaker + 0.5) * 100) / friends.length) + '%' } as CSSProperties}
+        style={{ '--tip': (scene?.places[speaker][4] ?? ((speaker + 0.5) * 100) / friends.length) + '%' } as CSSProperties}
       >
         <div className="hub-byline">
           <strong>{friends[speaker].name}</strong>
@@ -102,10 +102,10 @@ function Friends({ diary, today, now, training, withBills }: Readonly<CoachProps
           <img src={`/${scene.picture}.webp`} alt={scene.alt} />
           {/* Left to right, so the keyboard moves the way the eye does. */}
           {scene.places
-            .map(([left, top, width], i) => ({ i, left, top, width }))
+            .map(([left, top, width, height], i) => ({ i, left, top, width, height }))
             .sort((a, b) => a.left - b.left)
-            .map(({ i, left, top, width }) => (
-              <button key={friends[i].name} {...tap(i)} style={{ left: left + '%', top: top + '%', width: width + '%' }} />
+            .map(({ i, left, top, width, height }) => (
+              <button key={friends[i].name} {...tap(i)} style={{ left: left + '%', top: top + '%', width: width + '%', height: height + '%' }} />
             ))}
         </div>
       ) : (

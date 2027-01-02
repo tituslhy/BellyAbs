@@ -59,14 +59,16 @@ const files = {
 }
 for (const file of outputFiles) files[basename(file.path)] = file.contents
 
+const festivals = JSON.parse(await readFile('src/festivals.json', 'utf8'))
 const bao = ['bao', 'bao-morning', 'bao-afternoon', 'bao-dinner', 'bao-night', 'bao-company', 'bao-dashboard', 'bao-unwell']
 const kow = ['', '-morning', '-lunch', '-evening', '-night'].map((outfit) => 'har-kow' + outfit)
 const coach = ['', '-folded', '-whistle', '-proud'].map((pose) => 'cheong-fun' + pose)
 const doctor = ['', '-clipboard', '-kopi', '-night', '-soup', '-unimpressed', '-celebrating'].map((pose) => 'doctor-siu-mai' + pose)
-for (const [name, width] of [...[...bao, ...doctor, ...kow, ...coach].map((name) => [name, 640]), ['food', 1050], ['dumplings-asleep', 1200], ['new-year', 1200], ['bao-deadlift', 960], ['dumplings-family', 1050]]) {
+// A third number is the quality, lower for the big festival pictures: every update downloads them all.
+for (const [name, width, quality = 93] of [...[...bao, ...doctor, ...kow, ...coach].map((name) => [name, 640]), ['food', 1050], ['dumplings-asleep', 1200], ['bao-deadlift', 960], ...festivals.map(({ id }) => [id, 1200, 85]), ['dumplings-family', 1050]]) {
   files[`${name}.webp`] = await sharp(`public/${name}.png`)
     .resize(width)
-    .webp({ quality: 93, alphaQuality: 100, effort: 5 })
+    .webp({ quality, alphaQuality: 100, effort: 5 })
     .toBuffer()
 }
 for (const size of [192, 512]) {
