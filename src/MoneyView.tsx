@@ -1,10 +1,11 @@
 // Har Kow's two pages: the books as they stand, and one month's picture. Food and medical bills are worked out
 // from the diary each time, so there is nothing to keep in step.
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import {
   BookOpen, CalendarCheck, CalendarDays, ChartColumn, ChevronLeft, ChevronRight, MessageCircle, MoveDown, MoveUp,
   Pencil, Plus, Repeat, Wallet,
 } from 'lucide-react'
+import { kowQuestions } from './ask-kow'
 import { icons } from './category-icons'
 import type { Diary } from './diary'
 import { kowLine, kowPicture, monthLine, monthName } from './kow'
@@ -13,6 +14,7 @@ import {
   paidLabel, share, spends, tally, withoutBills, type Bill, type Card, type CategoryId, type MonthPicture, type Spend,
 } from './money'
 import { CardRewards, WhichCard } from './RewardsView'
+import { useShake } from './shake'
 import { dateLabel } from './summary'
 import './money.css'
 
@@ -78,15 +80,82 @@ function Row({ spend, cards, today, tag, open }: {
   )
 }
 
-function Says({ line, now }: Readonly<{ line: string; now: Date }>) {
-  return (
-    <section className="kow-says">
-      <img src={kowPicture(now)} alt="" />
-      <div>
+/** Where he can be asked things, the whole row is the button. */
+function Says({ line, now, ask }: Readonly<{ line: string; now: Date; ask?: () => void }>) {
+  const { className, shake, settle } = useShake()
+  const id = useId()
+  const row = (
+    <>
+      <img src={kowPicture(now)} alt="" className={className} onAnimationEnd={settle} />
+      <span className="kow-words">
         <strong>Har Kow, CPA</strong>
-        <p>{line}</p>
+        <span className="kow-line" id={id}>{line}</span>
+        {ask && (
+          <small>
+            <MessageCircle size={14} /> Ask Har Kow
+          </small>
+        )}
+      </span>
+    </>
+  )
+  if (!ask) return <section className="kow-says">{row}</section>
+  return (
+    <button
+      type="button"
+      className="kow-says"
+      aria-label="Ask Har Kow"
+      aria-describedby={id}
+      onClick={() => {
+        shake()
+        ask()
+      }}
+    >
+      {row}
+    </button>
+  )
+}
+
+export function AskKow({ diary, today, withBills }: Readonly<{ diary: Diary; today: string; withBills: boolean }>) {
+  const [picked, setPicked] = useState<number>()
+  const questions = kowQuestions(diary, today, withBills)
+  const answer = picked === undefined ? undefined : questions[picked].answer
+  return (
+    <div className="ask ask-kow">
+      <p>{monthName(monthOf(today), { month: 'long', year: 'numeric' })} so far</p>
+      {questions.map(({ question }, i) => (
+        <button key={question} aria-pressed={picked === i} onClick={() => setPicked(i)}>
+          {question}
+          <ChevronRight size={17} />
+        </button>
+      ))}
+      <div role="status">
+        {answer && (
+          <>
+            <p>{answer.lead}</p>
+            {answer.lists.map(({ title, total, rows }) => (
+              <section key={title ?? ''}>
+                {title && (
+                  <h3>
+                    <span>{title}</span>
+                    <span>{total}</span>
+                  </h3>
+                )}
+                <ul>
+                  {rows.map((row, i) => (
+                    <li key={i}>
+                      <span>{row.name}</span>
+                      <b>{row.amount}</b>
+                      {row.more && <small>{row.more}</small>}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+            {answer.notes.map((note) => <small key={note}>{note}</small>)}
+          </>
+        )}
       </div>
-    </section>
+    </div>
   )
 }
 
@@ -158,7 +227,7 @@ function SoFar({ diary, counted, today, children }: Readonly<{ diary: Diary; cou
 }
 
 export function MoneyPage({
-  diary, today, now, withBills, setWithBills, notices, nav, viewOnly, add, open, addBill, openBill, openMonth, saveMileValue,
+  diary, today, now, withBills, setWithBills, notices, nav, viewOnly, ask, add, open, addBill, openBill, openMonth, saveMileValue,
 }: Readonly<{
   diary: Diary
   today: string
@@ -168,6 +237,7 @@ export function MoneyPage({
   notices: ReactNode
   nav: ReactNode
   viewOnly: boolean
+  ask: () => void
   add: () => void
   open: (spend: Spend) => void
   addBill: () => void
@@ -198,7 +268,7 @@ export function MoneyPage({
           </time>
         </header>
         {notices}
-        <Says now={now} line={kowLine(diary, today, withBills)} />
+        <Says now={now} line={kowLine(diary, today, withBills)} ask={ask} />
         {!diary.money ? (
           <Unavailable />
         ) : (

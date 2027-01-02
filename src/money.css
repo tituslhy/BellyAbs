@@ -47,13 +47,17 @@ body:has(.kow) {
   align-items: center;
   gap: 14px;
 }
+.kow button.kow-says {
+  width: 100%;
+  text-align: left;
+}
 .kow-says img {
   width: 34%;
   max-width: 150px;
   height: auto;
   flex: none;
 }
-.kow-says > div {
+.kow-words {
   position: relative;
   min-width: 0;
   flex: 1;
@@ -62,7 +66,7 @@ body:has(.kow) {
   background: #fffef9;
   box-shadow: 0 4px 0 #ad622321;
 }
-.kow-says > div::before {
+.kow-words::before {
   content: '';
   position: absolute;
   left: -7px;
@@ -76,11 +80,20 @@ body:has(.kow) {
   color: var(--tone);
   font: 600 16px var(--display);
 }
-.hub.kow .kow-says p {
+.kow-line {
+  display: block;
   color: var(--ink);
   font: 600 18px/1.3 var(--display);
   margin-top: 4px;
   overflow-wrap: anywhere;
+}
+.kow-words small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--tone);
+  font: 850 14px Nunito;
 }
 
 .kow-tile {
@@ -568,4 +581,33 @@ body:has(.kow) {
 }
 .kow-mile label {
   margin-top: 2px;
+}
+
+/* His answers, in the sheet. */
+.ask-kow [role='status'] h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+  font-size: 17px;
+}
+.ask-kow ul {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+.ask-kow li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 10px;
+  padding: 4px 0;
+}
+.ask-kow li small {
+  width: 100%;
+  text-align: right;
+}
+.ask-kow [role='status'] > small {
+  display: block;
+  margin-top: 10px;
 }

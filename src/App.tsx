@@ -5,7 +5,7 @@ import { BookOpen, House, MessageCircle, Plus, UserRound, X } from 'lucide-react
 import { useTraining } from './training'
 import { baoNow } from './friends'
 import { Home, LogChoices, WeekTotals } from './HomeView'
-import { MoneyPage, MonthPage } from './MoneyView'
+import { AskKow, MoneyPage, MonthPage } from './MoneyView'
 import { BillForm, ExpenseForm, type BillDraft, type ExpenseDraft } from './MoneyForms'
 import type { Expense, Spend } from './money'
 import { Clinic } from './ClinicView'
@@ -49,9 +49,9 @@ type Panel =
   | { title: 'Edit entry'; feeling: Feeling }
   | { title: 'Add expense' | 'Edit expense'; expense: ExpenseDraft }
   | { title: 'Add regular bill' | 'Edit regular bill'; bill: BillDraft }
-  | { title: 'Ask Bao' | 'Daily details' | 'What happened?' | 'Your week' }
+  | { title: 'Ask Bao' | 'Ask Har Kow' | 'Daily details' | 'What happened?' | 'Your week' }
 const warmSheets = new Set<Panel['title']>([
-  'What happened?', 'Your week', 'Add expense', 'Edit expense', 'Add regular bill', 'Edit regular bill',
+  'What happened?', 'Your week', 'Ask Har Kow', 'Add expense', 'Edit expense', 'Add regular bill', 'Edit regular bill',
 ])
 const tabs = [
   ['Home', House],
@@ -491,6 +491,7 @@ export function App() {
         notices={notices}
         nav={nav}
         viewOnly={viewOnly}
+        ask={() => setPanel({ title: 'Ask Har Kow' })}
         add={addExpense}
         open={openSpend}
         addBill={() => setPanel({
@@ -766,6 +767,7 @@ export function App() {
           {panel.title === 'Your week' && diary && <WeekTotals diary={diary} today={today} training={training} />}
           {panel.title === 'Daily details' && <Details items={items} />}
           {panel.title === 'Ask Bao' && <AskBao entries={entries} day={day} />}
+          {panel.title === 'Ask Har Kow' && diary && <AskKow diary={diary} today={today} withBills={withBills} />}
         </Sheet>
       )}
     </>
