@@ -166,6 +166,6 @@ test('Bao is still lifting for three hours after a workout ends, until his pyjam
   // An unknown length counts as none.
   shows(lifted({ time: '06:00', minutes_actual: null }), [['08:59', true], ['09:00', false]])
   // Without a time there is no telling how long ago it was.
-  shows(lifted({}), [['14:30', false]])
+  for (const time of [undefined, null, 'later']) shows(lifted({ time }), [['14:30', false]])
   shows('offline', [['14:30', false]])
 })
