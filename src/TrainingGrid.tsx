@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { dateLabel } from './summary'
-import { grid, setsText, workoutTypes, type Move, type TrainingState } from './training'
+import { aboutKcal, grid, setsText, workoutTypes, type Move, type TrainingState } from './training'
 
 type Workout = Exclude<TrainingState, string>['workouts'][number]
 
@@ -38,7 +38,7 @@ export function Moves({ moves }: Readonly<{ moves: Move[] }>) {
 }
 
 export function WorkoutLine({ workout }: Readonly<{ workout: Workout }>) {
-  const { date, type, minutes_actual, knee, areas, moves } = workout
+  const { date, type, minutes_actual, estimated_calories, knee, areas, moves } = workout
   const done = highlights(moves)
   const line = (
     <>
@@ -46,6 +46,7 @@ export function WorkoutLine({ workout }: Readonly<{ workout: Workout }>) {
       <strong>{workoutTypes[type]}</strong>
       <span>{minutes_actual === null ? '?' : Math.max(1, Math.round(minutes_actual))} min</span>
       <span>Knee {knee ?? 'unknown'}</span>
+      {estimated_calories && <em>{aboutKcal(estimated_calories)}</em>}
       {areas.length > 0 && <em>{areas.map(capital).join(' · ')}</em>}
       {done && <em className="hub-moves">{done}</em>}
     </>
@@ -98,7 +99,7 @@ export function TrainingGrid({ training }: Readonly<{ training: TrainingState }>
   const [page, setPage] = useState(0)
   const [day, setDay] = useState('')
   if (typeof training === 'string') return null
-  const { days, rows, outings, older } = grid(training, page)
+  const { days, rows, outings, moving, older } = grid(training, page)
   const lines = [
     ...rows.map((r) => ({ ...r, name: capital(r.area) })),
     { ...outings, name: 'Walk & bike' },
@@ -109,13 +110,14 @@ export function TrainingGrid({ training }: Readonly<{ training: TrainingState }>
     setPage(page + step)
     setDay('')
   }
+  const period = `${short(days[0])} – ${short(days.at(-1)!)}`
   const column = (date: string) => (date === training.today ? ' today' : '')
   return (
     <section className="hub-workouts training" aria-labelledby="workouts-title">
       <div className="hub-week-heading">
         <div>
           <h2 id="workouts-title">Dad Band</h2>
-          <p aria-live="polite">{page ? `${short(days[0])} – ${short(days.at(-1)!)}` : 'Last 2 weeks'}</p>
+          <p aria-live="polite">{page ? period : 'Last 2 weeks'}</p>
         </div>
         <span className="hub-pager">
           <button type="button" aria-label="Earlier 2 weeks" disabled={!older} onClick={() => turn(1)}>
@@ -162,6 +164,12 @@ export function TrainingGrid({ training }: Readonly<{ training: TrainingState }>
           </div>
         ))}
       </div>
+      {moving && (
+        <p className="hub-note">
+          Moving, {page ? period : 'last 14 days'}: {aboutKcal(moving.range)}
+          {moving.known < moving.of && `, from ${moving.known} of ${moving.of} workouts`}
+        </p>
+      )}
       {day ? (
         <div aria-live="polite">
           <DayDetail key={day} day={day} workouts={on(day)} />

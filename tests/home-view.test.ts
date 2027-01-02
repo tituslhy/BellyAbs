@@ -8,7 +8,7 @@ import { baoNow } from '../src/friends'
 import { kowLine } from '../src/kow'
 import { coachPicture, coachSays, type TrainingState } from '../src/training'
 import { Home, WeekTotals } from '../src/HomeView'
-import { WorkoutLine } from '../src/TrainingGrid'
+import { TrainingGrid, WorkoutLine } from '../src/TrainingGrid'
 
 const today = '2027-01-01'
 const now = new Date('2027-01-01T04:00:00Z') // noon in Singapore
@@ -217,6 +217,23 @@ test('the grid names each body part, most trained first, with days trained and d
   assert.match(home({}, data), /aria-label="Thu 31 Dec: no workout"/)
   // No streaks, targets or scores.
   assert.doesNotMatch(page, /streak|target|score|goal/i)
+})
+
+test('calories burnt stay with the training, as a range, and say when some workouts have none', () => {
+  const gym = (date: string, estimated_calories?: [number, number]) =>
+    ({ date, type: 'gym' as const, minutes_actual: 15, knee: null, areas: [], moves: [], estimated_calories })
+  const shown = (...workouts: ReturnType<typeof gym>[]): TrainingState => ({ days: 0, today, workouts, earlier: [] })
+  const line = (training: TrainingState) => text(renderToStaticMarkup(createElement(TrainingGrid, { training })))
+  const some = shown(gym(today, [60, 90]), gym('2026-12-30', [50, 80]), gym('2026-12-28'))
+  assert.match(line(some), /Moving, last 14 days: about 110 to 170 kcal, from 2 of 3 workouts/)
+  assert.match(line(shown(gym(today, [60, 90]))), /Moving, last 14 days: about 60 to 90 kcal Tap a day/)
+  assert.doesNotMatch(line(shown(gym(today))), /Moving|kcal/)
+  assert.match(text(renderToStaticMarkup(createElement(WorkoutLine, { workout: gym(today, [60, 90]) }))), /15 min Knee unknown about 60 to 90 kcal/)
+  assert.doesNotMatch(text(renderToStaticMarkup(createElement(WorkoutLine, { workout: gym(today) }))), /kcal/)
+  // Home says it once, in the grid, and the week’s table with the food in it never does.
+  assert.equal(text(home({}, some)).match(/about \d/g)?.length, 1)
+  const table = (training: TrainingState) => renderToStaticMarkup(createElement(WeekTotals, { diary, today, training }))
+  assert.equal(table(some), table(shown(gym(today), gym('2026-12-30'), gym('2026-12-28'))))
 })
 
 test('the week says which body parts were worked most, and how evenly', () => {

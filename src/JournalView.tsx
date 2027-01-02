@@ -7,12 +7,12 @@ import { journalDays, journalFilters, type JournalFilter, type Workout } from '.
 import { categories, origin, paidLabel, type Card, type Expense } from './money'
 import { dateLabel, money } from './summary'
 import { Moves } from './TrainingGrid'
-import { trainingStatus, workoutTypes, type TrainingState } from './training'
+import { aboutKcal, trainingStatus, workoutTypes, type TrainingState } from './training'
 
 const outingIcons: Partial<Record<Workout['type'], typeof Bike>> = { walk: Footprints, bike: Bike }
 
 function WorkoutRow({ workout }: Readonly<{ workout: Workout }>) {
-  const { type, minutes_actual, knee, areas, moves } = workout
+  const { type, minutes_actual, estimated_calories, knee, areas, moves } = workout
   const Icon = outingIcons[type] ?? Dumbbell
   const row = (
     <>
@@ -20,7 +20,8 @@ function WorkoutRow({ workout }: Readonly<{ workout: Workout }>) {
       <span className="meal-text">
         <strong>{workoutTypes[type]}</strong>
         <span>
-          {minutes_actual === null ? '?' : Math.max(1, Math.round(minutes_actual))} min · knee {knee ?? 'unknown'}
+          {minutes_actual === null ? '?' : Math.max(1, Math.round(minutes_actual))} min
+          {estimated_calories && ' · ' + aboutKcal(estimated_calories)} · knee {knee ?? 'unknown'}
         </span>
       </span>
     </>

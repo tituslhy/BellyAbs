@@ -16,6 +16,14 @@ const set = z.object({
 })
 // Warm-ups and stretches are a name only. Older workouts kept the best set of a move, not all of them.
 const move = z.object({ name: z.string(), sets: z.array(set).optional(), best_set_only: set.nullable().optional() })
+// Dad Band works the range out and sends it as words: “about 60 to 90 kcal”. Only those exact words become numbers.
+// It sends none when it can’t tell, and wording this doesn’t know is the same: unknown, never zero, never a failed read.
+const range = z.string().regex(/^about \d{1,4} to \d{1,4} kcal$/)
+  .transform((words): [low: number, high: number] => {
+    const [low, high] = words.match(/\d+/g)!.map(Number)
+    return [low, high]
+  })
+  .refine(([low, high]) => low < high)
 const page = z.object({
   from: z.iso.date(),
   to: z.iso.date(),
@@ -28,6 +36,7 @@ const page = z.object({
     type: z.enum(['gym', 'home', 'girls', 'walk', 'bike', 'unknown']),
     // Dad Band sends 0 for a length it doesn't know.
     minutes_actual: z.number().nonnegative().nullable().default(null).transform((n) => n || null),
+    estimated_calories: range.optional().catch(undefined),
     knee: z.enum(['good', 'grumbly', 'angry']).nullable().default(null),
     areas: z.array(z.string()).default([]),
     moves: z.array(move).default([]),
