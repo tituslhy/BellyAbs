@@ -235,26 +235,25 @@ dialog.warm :focus-visible {
 .hub-pair.hop img {
   animation: hub-hop 0.38s ease-out;
 }
-/* At night they share one picture, with a place to tap for each. */
-.hub-bed {
+/* At night and on festivals they share one picture, with a place to tap for each. */
+.hub-scene {
   position: relative;
   margin: 18px 0 16px;
   border-radius: 23px;
   overflow: hidden;
   box-shadow: 0 8px 20px #1a1c4a38;
 }
-.hub-bed img {
+.hub-scene img {
   display: block;
   width: 100%;
   aspect-ratio: 1672 / 941;
 }
-.hub-bed button {
+.hub-scene button {
   position: absolute;
-  top: 24%;
   bottom: 0;
   border-radius: 23px;
 }
-.hub .hub-bed button:focus-visible {
+.hub .hub-scene button:focus-visible {
   outline-color: #fff;
   outline-offset: -4px;
 }

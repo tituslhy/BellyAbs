@@ -25,7 +25,8 @@ const cough: Feeling = { ...headache, id: 'cough', name: 'Cough', type: 'cold', 
 const nothing = () => {}
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
 const home = (changes: Partial<Diary> = {}, training: TrainingState = 'loading') => renderToStaticMarkup(createElement(Home, {
-  diary: { ...diary, ...changes }, today, now, training, notices: null, nav: null, goHome: nothing,
+  // The 1st is New Year, with its own picture, so Home's friends are looked at on another day.
+  diary: { ...diary, ...changes }, today, now: new Date('2027-01-05T04:00:00Z'), training, notices: null, nav: null, goHome: nothing,
   openFood: nothing, openBody: nothing, openMoney: nothing, openWeek: nothing,
 }))
 
@@ -94,7 +95,7 @@ test('Bao on Home is Bao on the food page, and the doctor is not drawn twice', (
 
 test('from 10 pm to 5 am Singapore time everyone is asleep in one picture, and each can still be heard', () => {
   const at = (time: string) => renderToStaticMarkup(createElement(Home, {
-    diary, today, now: new Date(`2027-01-01T${time}:00+08:00`), training: 'loading', notices: null, nav: null,
+    diary, today, now: new Date(`2027-01-05T${time}:00+08:00`), training: 'loading', notices: null, nav: null,
     goHome: nothing, openFood: nothing, openBody: nothing, openMoney: nothing, openWeek: nothing,
   }))
   for (const time of ['05:00', '21:59']) {
@@ -110,6 +111,29 @@ test('from 10 pm to 5 am Singapore time everyone is asleep in one picture, and e
       ['Dr. Siew Mai', 'Bao', 'Har Kow, CPA', 'Coach Cheong Fun'])
     assert.match(page, /--tip:47%/) // Bao speaks first, from the middle
   }
+})
+
+test('on New Year’s Day and the 2nd one festival picture takes the steamer’s place until bedtime', () => {
+  const at = (when: string, changes: Partial<Diary> = {}) => renderToStaticMarkup(createElement(Home, {
+    diary: { ...diary, ...changes }, today, now: new Date(`${when}+08:00`), training: 'loading', notices: null, nav: null,
+    goHome: nothing, openFood: nothing, openBody: nothing, openMoney: nothing, openWeek: nothing,
+  }))
+  for (const when of ['2027-01-01T05:00', '2027-01-02T21:59', '2028-01-01T12:00']) {
+    const page = at(when)
+    assert.match(page, /src="\/new-year\.webp"/)
+    assert.doesNotMatch(page, /hub-cast|dumplings-asleep/)
+    assert.deepEqual([...page.matchAll(/aria-label="Hear from ([^"]+)"/g)].map((m) => m[1]),
+      ['Dr. Siew Mai', 'Bao', 'Coach Cheong Fun', 'Har Kow, CPA'])
+    assert.match(page, /--tip:45%/) // Bao speaks first
+  }
+  // Being unwell doesn't put the festival away, and Bao still says how things are.
+  const poorly = at('2027-01-01T12:00', { feelings: [cough] })
+  assert.match(poorly, /src="\/new-year\.webp"/)
+  assert.doesNotMatch(poorly, /bao-unwell/)
+  // They sleep as on any night, and the 3rd is an ordinary day.
+  assert.match(at('2027-01-01T04:59'), /dumplings-asleep/)
+  assert.match(at('2027-01-02T22:00'), /dumplings-asleep/)
+  assert.doesNotMatch(at('2027-01-03T12:00'), /new-year/)
 })
 
 test('money that couldn’t be read is never shown as nothing spent', () => {

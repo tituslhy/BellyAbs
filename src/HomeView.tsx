@@ -5,6 +5,7 @@ import { version } from '../package.json'
 import { baoPicture, dressedAt } from './bao'
 import { doctorMessage, doctorPicture } from './clinic'
 import type { Diary } from './diary'
+import { festivalOn, type Scene } from './festivals'
 import { baoNow } from './friends'
 import { kowLine, kowPicture } from './kow'
 import { billsIn, dollars as sgd, monthOf, monthStart, tally, withoutBills } from './money'
@@ -30,10 +31,12 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 // They turn in when Bao gets into his pyjamas, and wake when he does.
 const bedtime = [[5, 'up'], [22, 'asleep']] as const
 
-// Where each friend lies in the sleeping picture, as [left edge, width, face] in percent, by their place in the list.
 // They lie in another order than they stand: the doctor, Bao with two baby buns, Har Kow, then the Coach.
-const beds = [[25, 36, 47], [0, 25, 15], [61, 19, 71], [80, 20, 90]]
-const lyingOrder = [1, 0, 2, 3]
+const sleeping: Scene = {
+  picture: 'dumplings-asleep',
+  alt: 'Everyone asleep in the steamer under a quilt',
+  places: [[25, 24, 36, 47], [0, 24, 25, 15], [61, 24, 19, 71], [80, 24, 20, 90]],
+}
 
 function Friends({ diary, today, now, training, withBills }: Readonly<CoachProps & { now: Date; withBills: boolean }>) {
   const [speaker, setSpeaker] = useState(0)
@@ -66,7 +69,8 @@ function Friends({ diary, today, now, training, withBills }: Readonly<CoachProps
       setHopping(i)
     },
   })
-  const asleep = dressedAt(bedtime, now) === 'asleep'
+  // A festival has its own picture from waking until bedtime.
+  const scene = dressedAt(bedtime, now) === 'asleep' ? sleeping : festivalOn(now)
   const alone = (i: number, extra = '') => (
     <button
       key={friends[i].name}
@@ -83,7 +87,7 @@ function Friends({ diary, today, now, training, withBills }: Readonly<CoachProps
         className="hub-speech"
         aria-live="polite"
         aria-atomic="true"
-        style={{ '--tip': (asleep ? beds[speaker][2] : ((speaker + 0.5) * 100) / friends.length) + '%' } as CSSProperties}
+        style={{ '--tip': (scene?.places[speaker][3] ?? ((speaker + 0.5) * 100) / friends.length) + '%' } as CSSProperties}
       >
         <div className="hub-byline">
           <strong>{friends[speaker].name}</strong>
@@ -93,12 +97,16 @@ function Friends({ diary, today, now, training, withBills }: Readonly<CoachProps
         </div>
         <p>{friends[speaker].line}</p>
       </div>
-      {asleep ? (
-        <div className="hub-bed">
-          <img src="/dumplings-asleep.webp" alt="Everyone asleep in the steamer under a quilt" />
-          {lyingOrder.map((i) => (
-            <button key={friends[i].name} {...tap(i)} style={{ left: beds[i][0] + '%', width: beds[i][1] + '%' }} />
-          ))}
+      {scene ? (
+        <div className="hub-scene">
+          <img src={`/${scene.picture}.webp`} alt={scene.alt} />
+          {/* Left to right, so the keyboard moves the way the eye does. */}
+          {scene.places
+            .map(([left, top, width], i) => ({ i, left, top, width }))
+            .sort((a, b) => a.left - b.left)
+            .map(({ i, left, top, width }) => (
+              <button key={friends[i].name} {...tap(i)} style={{ left: left + '%', top: top + '%', width: width + '%' }} />
+            ))}
         </div>
       ) : (
         <div className="hub-cast">
