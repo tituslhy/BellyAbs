@@ -92,6 +92,26 @@ test('Bao on Home is Bao on the food page, and the doctor is not drawn twice', (
   assert.doesNotMatch(baoNow({ ...diary, feelings: [cough] }, '2026-12-31', today, now).line, /cough|Rest up/i)
 })
 
+test('from 10 pm to 5 am Singapore time everyone is asleep in one picture, and each can still be heard', () => {
+  const at = (time: string) => renderToStaticMarkup(createElement(Home, {
+    diary, today, now: new Date(`2027-01-01T${time}:00+08:00`), training: 'loading', notices: null, nav: null,
+    goHome: nothing, openFood: nothing, openBody: nothing, openMoney: nothing, openWeek: nothing,
+  }))
+  for (const time of ['05:00', '21:59']) {
+    assert.match(at(time), /hub-cast/)
+    assert.doesNotMatch(at(time), /dumplings-asleep/)
+  }
+  for (const time of ['22:00', '04:59']) {
+    const page = at(time)
+    assert.match(page, /src="\/dumplings-asleep\.webp"/)
+    assert.doesNotMatch(page, /hub-cast|hub-basket/)
+    // The tap places run left to right as the friends lie.
+    assert.deepEqual([...page.matchAll(/aria-label="Hear from ([^"]+)"/g)].map((m) => m[1]),
+      ['Dr. Siew Mai', 'Bao', 'Har Kow, CPA', 'Coach Cheong Fun'])
+    assert.match(page, /--tip:47%/) // Bao speaks first, from the middle
+  }
+})
+
 test('money that couldn’t be read is never shown as nothing spent', () => {
   const page = text(home({ money: undefined }))
   assert.match(page, /Your money records couldn’t be loaded/)
