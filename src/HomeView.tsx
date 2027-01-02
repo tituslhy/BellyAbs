@@ -43,7 +43,7 @@ function Friends({ diary, today, now, training, withBills }: Readonly<CoachProps
   }, [day, group, at])
   const friends = [
     { name: 'Bao', ...bao },
-    { name: 'Dr. Siew Mai', picture: doctorPicture(diary, today), line: doctorMessage(diary, today) ?? 'I’m here if you need me.' },
+    { name: 'Dr. Siew Mai', picture: doctorPicture(diary, today, now), line: doctorMessage(diary, today) ?? 'I’m here if you need me.' },
     { name: 'Har Kow, CPA', picture: kowPicture(now), line: kowLine(diary, today, withBills) },
     { name: 'Coach Cheong Fun', picture: coachPicture(today, training), line: coach.line },
   ]

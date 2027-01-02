@@ -15,7 +15,7 @@ const diary: Diary = {
   entries: [{ ...blankEntry(today), name: 'Toast', cents: 280 }], favourites: [],
   preferences: { name: '', quiet: false, birthday: '' }, feelings: [headache],
 }
-const props = { today, diary, viewOnly: true, save: async () => {}, edit: () => {} }
+const props = { today, now: new Date(today + 'T12:00:00+08:00'), diary, viewOnly: true, save: async () => {}, edit: () => {} }
 const render = (changes: Partial<Diary> = {}) => renderToStaticMarkup(createElement(Clinic, {
   ...props, diary: { ...diary, ...changes }, children: 'Clinic',
 }))

@@ -624,7 +624,7 @@ export function App() {
           )}
           {page === 'Trends' && <Trends entries={entries} today={today} visit={(date) => go('Today', date)} />}
           {page === 'Clinic' && (
-            <Clinic diary={diary} viewOnly={viewOnly} edit={editFeeling} save={saveFeeling} today={today}>
+            <Clinic diary={diary} viewOnly={viewOnly} edit={editFeeling} save={saveFeeling} today={today} now={now}>
               <h1>Clinic</h1>
             </Clinic>
           )}
@@ -758,7 +758,7 @@ export function App() {
           {expenseForm}
           {billForm}
           {panel.title === 'What happened?' && diary && (
-            <LogChoices now={now} doctor={doctorPicture(diary, today)} ate={() => add(today)} felt={() => add(today, true)} spent={() => {
+            <LogChoices now={now} doctor={doctorPicture(diary, today, now)} ate={() => add(today)} felt={() => add(today, true)} spent={() => {
               setPanel(undefined)
               go('Money')
             }} />
