@@ -18,7 +18,7 @@ const iso = (year, month, day) => `${year}-${String(month).padStart(2, '0')}-${S
 export function fromMom(page, year) {
   const found = {}
   for (const [id, name] of Object.entries(moving)) {
-    const row = new RegExp(`${name}\\s*<span class="text-date-mobile">\\s*(\\d{1,2}) (\\w+) ${year},`, 'g')
+    const row = new RegExp(String.raw`${name}\s*<span class="text-date-mobile">\s*(\d{1,2}) (\w+) ${year},`, 'g')
     const dates = [...page.matchAll(row)].map(([, day, month]) => iso(year, months.indexOf(month) + 1, day))
     if (!dates.length) return undefined
     found[id] = dates
@@ -30,7 +30,7 @@ export function fromMom(page, year) {
 export function fromMoe(page, year) {
   const words = page.replace(/<[^>]+>/g, ' ').replace(/&#39;|&rsquo;|’/g, "'").replace(/\s+/g, ' ')
   if (!new RegExp(`school holidays and public holidays for ${year}`, 'i').test(words)) return undefined
-  const day = /Children's Day[^)]{0,100}\)?\s*(?:Fri )?(\d{1,2}) Oct/.exec(words)?.[1]
+  const day = /Children's Day(?: \([^)]*\))? (?:Fri )?(\d{1,2}) Oct/.exec(words)?.[1]
   return day && iso(year, 10, day)
 }
 
