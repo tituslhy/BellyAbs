@@ -16,3 +16,4 @@ Already in the app, from its own copy in `public/`:
 - `deadlifting-bao.png`: Bao at the barbell on his own page, just after a workout.
 - `sleeping-basket.png`: everyone asleep in the steamer, on Home at night.
 - `family-portrait.png`: the four friends posing, on the sign-in page.
+- `new-year.png`: everyone on a rooftop garden, on Home on 1 and 2 January.

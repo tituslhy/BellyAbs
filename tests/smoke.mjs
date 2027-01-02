@@ -449,12 +449,21 @@ try {
   // From 10 pm everyone shares one sleeping picture, and each can still be heard.
   await page.clock.setFixedTime(new Date(now).setUTCHours(15))
   await focus()
-  await shown('.hub-bed img[src="/dumplings-asleep.webp"]')
+  await shown('.hub-scene img[src="/dumplings-asleep.webp"]')
   for (const name of ['Dr. Siew Mai', 'Har Kow, CPA', 'Coach Cheong Fun', 'Bao']) {
     await button('Hear from ' + name).click()
     await page.locator('.hub-byline').getByText(name, { exact: true }).waitFor()
   }
   await layouts('home-night')
+  // On New Year's Day the festival picture takes that place.
+  await page.clock.setFixedTime(new Date(now).setUTCHours(28))
+  await focus()
+  await shown('.hub-scene img[src="/new-year.webp"]')
+  for (const name of ['Dr. Siew Mai', 'Har Kow, CPA', 'Coach Cheong Fun', 'Bao']) {
+    await button('Hear from ' + name).click()
+    await page.locator('.hub-byline').getByText(name, { exact: true }).waitFor()
+  }
+  await layouts('home-new-year')
   await page.clock.setFixedTime(now)
   await focus()
   await page.locator('.hub-cast').waitFor()
