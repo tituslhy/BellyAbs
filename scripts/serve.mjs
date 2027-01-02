@@ -31,6 +31,8 @@ const types = {
   '/bao-dashboard.webp': 'image/webp',
   '/doctor-siu-mai.webp': 'image/webp',
   '/doctor-siu-mai-clipboard.webp': 'image/webp',
+  '/doctor-siu-mai-kopi.webp': 'image/webp',
+  '/doctor-siu-mai-night.webp': 'image/webp',
   '/doctor-siu-mai-soup.webp': 'image/webp',
   '/doctor-siu-mai-unimpressed.webp': 'image/webp',
   '/doctor-siu-mai-celebrating.webp': 'image/webp',

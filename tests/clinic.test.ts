@@ -81,9 +81,9 @@ test('Dr. Siew Mai respects missing data, quiet and a daily line before her defa
 })
 
 test('her pose follows how the person is, whatever line was left for her', () => {
-  const pose = (feelings?: Feeling[], day = today) => doctorPicture({
+  const pose = (feelings?: Feeling[], day = today, time = '12:00') => doctorPicture({
     entries: [], favourites: [], preferences: { name: '', birthday: '', quiet: false }, feelings, doctorLines: { [day]: 'Hello' },
-  }, day).replace('/doctor-siu-mai', '').replace('.webp', '')
+  }, day, new Date(`${day}T${time}:00+08:00`)).replace('/doctor-siu-mai', '').replace('.webp', '')
   assert.equal(pose([{ ...head, date: '2027-12-28' }]), '-unimpressed') // day 7
   assert.equal(pose([{ ...head, date: '2027-12-29' }]), '-soup') // day 6
   assert.equal(pose([{ ...head, level: 'awful' }]), '-soup')
@@ -93,4 +93,16 @@ test('her pose follows how the person is, whatever line was left for her', () =>
   assert.equal(pose([{ ...head, type: 'checkup', over: true }], '2028-01-04'), '-clipboard') // a check-up clears nothing
   // Feelings that couldn't load say nothing about the person, so she stands as usual on any day.
   assert.deepEqual(['2028-01-03', '2028-01-04'].map(day => pose(undefined, day)), ['', ''])
+})
+
+test('her coat is for work hours, but news of the person shows at any hour', () => {
+  const at = (time: string, feelings: Feeling[] | undefined = []) => doctorPicture({
+    entries: [], favourites: [], preferences: { name: '', birthday: '', quiet: false }, feelings,
+  }, '2028-01-03', new Date(`2028-01-03T${time}:00+08:00`))
+  assert.deepEqual(['04:59', '05:00', '10:59', '11:00', '17:59', '18:00'].map(time => at(time)), [
+    '/doctor-siu-mai-night.webp', '/doctor-siu-mai-kopi.webp', '/doctor-siu-mai-kopi.webp',
+    '/doctor-siu-mai.webp', '/doctor-siu-mai.webp', '/doctor-siu-mai-night.webp',
+  ])
+  assert.equal(at('23:00', [{ ...head, date: '2028-01-03' }]), '/doctor-siu-mai-soup.webp')
+  assert.equal(at('08:00', undefined), '/doctor-siu-mai-kopi.webp')
 })
