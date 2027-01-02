@@ -14,7 +14,7 @@ const settings = {
   SUPABASE_URL: 'https://bellyabs.test', SUPABASE_ANON_KEY: 'public',
   DADBAND_OWNER_ID: owner, DADBAND_URL: 'https://training.test/functions/v1/claude', DADBAND_KEY: 'fictional',
 }
-const first = { date: '2028-07-12', type: 'home', minutes_actual: 14.5, knee: 'grumbly' }
+const first = { date: '2028-07-12', type: 'home', time: '07:45', minutes_actual: 14.5, knee: 'grumbly' }
 const second = { date: '2028-07-10', type: 'walk', minutes_actual: 10 }
 const range = { from: '2028-06-15', to: '2028-07-14' }
 

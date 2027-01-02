@@ -2,7 +2,7 @@ import { version } from '../package.json'
 import { DiaryCalendar } from './DiaryCalendar'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, House, MessageCircle, Plus, UserRound, X } from 'lucide-react'
-import { useTraining } from './training'
+import { baoIsLifting, useLastAnswer, useTraining } from './training'
 import { baoNow } from './friends'
 import { Home, LogChoices, WeekTotals } from './HomeView'
 import { AskKow, MoneyPage, MonthPage } from './MoneyView'
@@ -349,7 +349,8 @@ export function App() {
   // The browser's own bar matches the page: warm on Home, white at the clinic, purple with Bao.
   const money = page === 'Money' || page === 'Month'
   const warm = access === 'open' && (page === 'Home' || money)
-  const training = useTraining(access === 'open' && (page === 'Home' || page === 'Journal') && !!diary, today, viewOnly)
+  const training = useTraining(access === 'open' && (page === 'Home' || page === 'Today' || page === 'Journal') && !!diary, today, viewOnly)
+  const heldTraining = useLastAnswer(training, access === 'open' && !!diary && !viewOnly)
   const barColour = warm ? '#ffebc6' : access === 'open' && page === 'Clinic' ? '#ffffff' : '#f3e5ff'
   useEffect(() => {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', barColour)
@@ -463,6 +464,7 @@ export function App() {
     </>
   )
   const bao = diary && baoNow(diary, day, today, now)
+  const lifting = day === today && baoIsLifting(heldTraining, now)
   // Har Kow's two pages. They keep Home's bottom bar.
   const moneyPage = (diary: Diary) => {
     const nav = <Navigation page="Home" go={go} viewOnly={viewOnly} add={() => setPanel({ title: 'What happened?' })} />
@@ -572,8 +574,12 @@ export function App() {
                 </button>
               )}
             </div>
-            <button className="bao" aria-label="Ask Bao" onClick={() => setPanel({ title: 'Ask Bao' })}>
-              <img src={bao.picture} alt="" />
+            <button
+              className={lifting ? 'bao lifting' : 'bao'}
+              aria-label="Ask Bao"
+              onClick={() => setPanel({ title: 'Ask Bao' })}
+            >
+              <img src={lifting ? '/bao-deadlift.webp' : bao.picture} alt="" />
               <i aria-hidden="true">✦</i>
               <span className="bubble">
                 {bao.line}

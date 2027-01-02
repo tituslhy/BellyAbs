@@ -32,6 +32,7 @@ const types = {
   '/bao-unwell.webp': 'image/webp',
   '/bao-company.webp': 'image/webp',
   '/bao-dashboard.webp': 'image/webp',
+  '/bao-deadlift.webp': 'image/webp',
   '/doctor-siu-mai.webp': 'image/webp',
   '/doctor-siu-mai-clipboard.webp': 'image/webp',
   '/doctor-siu-mai-kopi.webp': 'image/webp',
