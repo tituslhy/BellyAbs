@@ -472,6 +472,7 @@ export function App() {
           diary={diary}
           month={month}
           today={today}
+          now={now}
           withBills={withBills}
           setWithBills={setWithBills}
           notices={notices}
@@ -484,6 +485,7 @@ export function App() {
       <MoneyPage
         diary={diary}
         today={today}
+        now={now}
         withBills={withBills}
         setWithBills={setWithBills}
         notices={notices}

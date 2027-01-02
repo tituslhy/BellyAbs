@@ -200,7 +200,7 @@ dialog.warm :focus-visible {
   translate: 0 -15%;
 }
 .hub-friend.coach img {
-  /* He sits a little smaller in his picture than the others, and is lifted so the whistle clears the rim. */
+  /* Nudged up so the words on his tracksuit, and the whistle, clear the rim. */
   scale: 1.06;
   translate: 0 -5%;
 }

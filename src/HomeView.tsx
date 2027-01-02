@@ -6,7 +6,7 @@ import { baoPicture } from './bao'
 import { doctorMessage, doctorPicture } from './clinic'
 import type { Diary } from './diary'
 import { baoNow } from './friends'
-import { kowLine } from './kow'
+import { kowLine, kowPicture } from './kow'
 import { billsIn, dollars as sgd, monthOf, monthStart, tally, withoutBills } from './money'
 import { bodyNow, foodToday, sickLine, week, type Body } from './home'
 import {
@@ -14,8 +14,6 @@ import {
 } from './training'
 import { TrainingGrid } from './TrainingGrid'
 import { dateLabel, displayTime, money, totalText } from './summary'
-
-const KOW = '/har-kow.webp'
 
 type Week = ReturnType<typeof week>
 type Day = Week['days'][number]
@@ -46,7 +44,7 @@ function Friends({ diary, today, now, training, withBills }: Readonly<CoachProps
   const friends = [
     { name: 'Bao', ...bao },
     { name: 'Dr. Siew Mai', picture: doctorPicture(diary, today), line: doctorMessage(diary, today) ?? 'I’m here if you need me.' },
-    { name: 'Har Kow, CPA', picture: KOW, line: kowLine(diary, today, withBills) },
+    { name: 'Har Kow, CPA', picture: kowPicture(now), line: kowLine(diary, today, withBills) },
     { name: 'Coach Cheong Fun', picture: coachPicture(today, training), line: coach.line },
   ]
   // The poorly picture already has the doctor in it, so it takes both places and she isn't drawn twice.
@@ -501,7 +499,7 @@ export function LogChoices({ now, doctor, ate, felt, spent }: {
   const choices = [
     ['food', baoPicture(now), 'I ate something', ate],
     ['body', doctor, 'I feel something', felt],
-    ['money', KOW, 'I spent something', spent],
+    ['money', kowPicture(now), 'I spent something', spent],
   ] as const
   return (
     <div className="hub-choices">

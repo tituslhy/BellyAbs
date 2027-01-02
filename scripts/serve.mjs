@@ -39,6 +39,10 @@ const types = {
   '/cheong-fun-whistle.webp': 'image/webp',
   '/cheong-fun-proud.webp': 'image/webp',
   '/har-kow.webp': 'image/webp',
+  '/har-kow-morning.webp': 'image/webp',
+  '/har-kow-lunch.webp': 'image/webp',
+  '/har-kow-evening.webp': 'image/webp',
+  '/har-kow-night.webp': 'image/webp',
   '/food.webp': 'image/webp',
 }
 
