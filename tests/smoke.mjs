@@ -802,6 +802,13 @@ try {
   await visible('Medical bills · S$32.80 across 1 entry')
   await visible('I’ve seen worse. I’ve been steamed.')
   await layouts('clinic')
+  // She shakes at every touch, and says what she was saying.
+  for (let touch = 0; touch < 2; touch++) {
+    await button('Dr. Siew Mai').click()
+    await page.locator('.portrait.shaking').waitFor()
+    await page.locator('.portrait.shaking').waitFor({ state: 'detached' })
+  }
+  await visible('I’ve seen worse. I’ve been steamed.')
   await button('December, 2 entries').click()
   const month = page.getByRole('dialog', { name: 'December 2026' })
   await month.getByRole('button', { name: /30 Dec, No entry/ }).click()
@@ -992,6 +999,21 @@ try {
   await page.getByRole('button', { name: 'Save', exact: true }).waitFor({ state: 'detached' })
   assert.equal(books.card_rates.find((row) => row.mile_value != null).mile_value, 0.02)
   await layouts('rewards')
+  // Har Kow shakes too, and answers three questions.
+  await button('Ask Har Kow').click()
+  await page.locator('.kow-says img.shaking').waitFor()
+  const asked = page.getByRole('dialog', { name: 'Ask Har Kow' })
+  const answers = async (question, ...expected) => {
+    await asked.getByRole('button', { name: question }).click()
+    for (const text of expected) await asked.locator('.kow-answer').filter({ hasText: text }).waitFor()
+  }
+  await answers('How much on food this month?', 'food')
+  await answers('How much on each card this month?', 'Blue card', 'Sky card')
+  await layouts('ask-kow-cards')
+  await answers('Where did it go, by category?', 'Everyday spending', 'Regular bills', '%')
+  await layouts('ask-kow-categories')
+  await button('Close').click()
+  await asked.waitFor({ state: 'detached' })
   await page.locator('.kow-month').click()
   await visible('How you paid')
   await visible('Blue card')

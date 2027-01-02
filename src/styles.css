@@ -77,6 +77,29 @@ button:disabled {
   outline: 3px solid #a954cc;
   outline-offset: 3px;
 }
+/* A friend shakes when touched. `rotate` leaves their own transforms alone. */
+.shaking {
+  animation: friend-shake 0.45s ease-in-out;
+}
+@keyframes friend-shake {
+  20% {
+    rotate: -6deg;
+  }
+  40% {
+    rotate: 5deg;
+  }
+  60% {
+    rotate: -4deg;
+  }
+  80% {
+    rotate: 2deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shaking {
+    animation: none;
+  }
+}
 /* A sheet's title takes focus when it opens. Only someone using a keyboard needs to see that. */
 :root[data-touched] #sheet-title {
   outline: none;

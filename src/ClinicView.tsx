@@ -4,6 +4,7 @@ import { cameBefore, clinicYear, doctorMessage, doctorPicture, levels, weekdayCo
 import { feelingTypes, type Diary, type Entry, type Feeling } from './diary'
 import { ongoing, typeNames } from './feelings'
 import { Ongoing, TypeMark } from './FeelingList'
+import { useShake } from './shake'
 import { dateLabel, displayTime, money } from './summary'
 
 type Filter = Feeling['type'] | null
@@ -204,15 +205,22 @@ export function Clinic({ diary, now, children, ...props }: ClinicProps & { now: 
   const going = ongoing(diary.feelings, today)
   const line = doctorMessage(diary, today)
   const level = worstLevel(going)
+  const { className, shake, settle } = useShake()
   return (
     <div className="clinic">
       <div className="hero">
         {children}
         <div className="doctor">
-          <div className="portrait">
-            <img src={doctorPicture(diary, today, now)} alt="Dr. Siew Mai" />
+          <button
+            type="button"
+            className={className ? 'portrait ' + className : 'portrait'}
+            aria-label="Dr. Siew Mai"
+            onClick={shake}
+            onAnimationEnd={settle}
+          >
+            <img src={doctorPicture(diary, today, now)} alt="" />
             {level && <span className={'glow ' + level} />}
-          </div>
+          </button>
           {line && <div className="bubble">{line}</div>}
         </div>
       </div>
