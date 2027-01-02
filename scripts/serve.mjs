@@ -22,6 +22,7 @@ const types = {
   '/icon-192.png': 'image/png',
   '/icon-512.png': 'image/png',
   '/bao.webp': 'image/webp',
+  '/dumplings-asleep.webp': 'image/webp',
   '/bao-morning.webp': 'image/webp',
   '/bao-afternoon.webp': 'image/webp',
   '/bao-dinner.webp': 'image/webp',

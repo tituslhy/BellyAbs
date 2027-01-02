@@ -2,7 +2,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { ArrowUpRight, CalendarDays, ChevronRight, Dumbbell, Expand, Hand, HeartPulse, Soup, Wallet } from 'lucide-react'
 import { version } from '../package.json'
-import { baoPicture } from './bao'
+import { baoPicture, dressedAt } from './bao'
 import { doctorMessage, doctorPicture } from './clinic'
 import type { Diary } from './diary'
 import { baoNow } from './friends'
@@ -26,6 +26,14 @@ function amount(day: Day, value: number | null, missing: number, text: (value: n
 const short = (value: number) => (value >= 1000 ? (value / 1000).toFixed(1) + 'k' : String(Math.round(value)))
 const dollars = (cents: number) => (cents > 0 && cents < 50 ? '<$1' : '$' + short(cents / 100))
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+
+// They turn in when Bao gets into his pyjamas, and wake when he does.
+const bedtime = [[5, 'up'], [22, 'asleep']] as const
+
+// Where each friend lies in the sleeping picture, as [left edge, width, face] in percent, by their place in the list.
+// They lie in another order than they stand: the doctor, Bao with two baby buns, Har Kow, then the Coach.
+const beds = [[25, 36, 47], [0, 25, 15], [61, 19, 71], [80, 20, 90]]
+const lyingOrder = [1, 0, 2, 3]
 
 function Friends({ diary, today, now, training, withBills }: Readonly<CoachProps & { now: Date; withBills: boolean }>) {
   const [speaker, setSpeaker] = useState(0)
@@ -58,6 +66,7 @@ function Friends({ diary, today, now, training, withBills }: Readonly<CoachProps
       setHopping(i)
     },
   })
+  const asleep = dressedAt(bedtime, now) === 'asleep'
   const alone = (i: number, extra = '') => (
     <button
       key={friends[i].name}
@@ -74,7 +83,7 @@ function Friends({ diary, today, now, training, withBills }: Readonly<CoachProps
         className="hub-speech"
         aria-live="polite"
         aria-atomic="true"
-        style={{ '--tip': ((speaker + 0.5) * 100) / friends.length + '%' } as CSSProperties}
+        style={{ '--tip': (asleep ? beds[speaker][2] : ((speaker + 0.5) * 100) / friends.length) + '%' } as CSSProperties}
       >
         <div className="hub-byline">
           <strong>{friends[speaker].name}</strong>
@@ -84,23 +93,32 @@ function Friends({ diary, today, now, training, withBills }: Readonly<CoachProps
         </div>
         <p>{friends[speaker].line}</p>
       </div>
-      <div className="hub-cast">
-        {together ? (
-          <div
-            className={hopping === 0 || hopping === 1 ? 'hub-pair hop' : 'hub-pair'}
-            onAnimationEnd={() => setHopping(undefined)}
-          >
-            <img src={bao.picture} alt="" />
-            <button {...tap(0)} />
-            <button {...tap(1)} />
-          </div>
-        ) : (
-          [alone(0), alone(1)]
-        )}
-        {alone(2, ' kow')}
-        {alone(3, ' coach')}
-        <Steamer />
-      </div>
+      {asleep ? (
+        <div className="hub-bed">
+          <img src="/dumplings-asleep.webp" alt="Everyone asleep in the steamer under a quilt" />
+          {lyingOrder.map((i) => (
+            <button key={friends[i].name} {...tap(i)} style={{ left: beds[i][0] + '%', width: beds[i][1] + '%' }} />
+          ))}
+        </div>
+      ) : (
+        <div className="hub-cast">
+          {together ? (
+            <div
+              className={hopping === 0 || hopping === 1 ? 'hub-pair hop' : 'hub-pair'}
+              onAnimationEnd={() => setHopping(undefined)}
+            >
+              <img src={bao.picture} alt="" />
+              <button {...tap(0)} />
+              <button {...tap(1)} />
+            </div>
+          ) : (
+            [alone(0), alone(1)]
+          )}
+          {alone(2, ' kow')}
+          {alone(3, ' coach')}
+          <Steamer />
+        </div>
+      )}
     </section>
   )
 }

@@ -423,6 +423,18 @@ try {
   await button('Journal').click()
   await visible('Test iced latte')
   await button('Home').click()
+  // From 10 pm everyone shares one sleeping picture, and each can still be heard.
+  await page.clock.setFixedTime(new Date(now).setUTCHours(15))
+  await focus()
+  await shown('.hub-bed img[src="/dumplings-asleep.webp"]')
+  for (const name of ['Dr. Siew Mai', 'Har Kow, CPA', 'Coach Cheong Fun', 'Bao']) {
+    await button('Hear from ' + name).click()
+    await page.locator('.hub-byline').getByText(name, { exact: true }).waitFor()
+  }
+  await layouts('home-night')
+  await page.clock.setFixedTime(now)
+  await focus()
+  await page.locator('.hub-cast').waitFor()
   await trends()
   await visible('S$8.50')
   await button('You').click()
