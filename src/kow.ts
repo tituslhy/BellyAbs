@@ -1,10 +1,22 @@
 // What Har Kow, CPA says. Cheeky, never scolding, and nothing the books can't back up.
+import { dressedAt } from './bao'
 import type { Diary, Preferences } from './diary'
 import {
   biggest, billsIn, categories, dollars, isBill, lastWeek, monday, monthOf, monthStart, ranked, share, tally,
   withoutBills, type MonthPicture,
 } from './money'
 import type { CardMonth } from './rewards'
+
+// He changes at the same hours as Bao.
+const outfits = [
+  [5, 'har-kow-morning'],
+  [11, 'har-kow-lunch'],
+  [14, 'har-kow'],
+  [18, 'har-kow-evening'],
+  [22, 'har-kow-night'],
+] as const
+/** The picture of Har Kow for the time of day in Singapore. */
+export const kowPicture = (now: Date) => `/${dressedAt(outfits, now)}.webp`
 
 const MONTH_ONLY: Intl.DateTimeFormatOptions = { month: 'long' }
 export const monthName = (month: string, options = MONTH_ONLY) =>

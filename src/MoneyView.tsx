@@ -7,7 +7,7 @@ import {
 } from 'lucide-react'
 import { icons } from './category-icons'
 import type { Diary } from './diary'
-import { kowLine, monthLine, monthName } from './kow'
+import { kowLine, kowPicture, monthLine, monthName } from './kow'
 import {
   biggest, billsIn, categories, dollars, lastWeek, monthEnd, monthOf, monthPicture, monthsWithSpending, monthStart, origin,
   paidLabel, share, spends, tally, withoutBills, type Bill, type Card, type CategoryId, type MonthPicture, type Spend,
@@ -15,8 +15,6 @@ import {
 import { CardRewards, WhichCard } from './RewardsView'
 import { dateLabel } from './summary'
 import './money.css'
-
-const KOW = '/har-kow.webp'
 
 const tags = {
   diary: [BookOpen, 'From diary'],
@@ -80,10 +78,10 @@ function Row({ spend, cards, today, tag, open }: {
   )
 }
 
-function Says({ line }: { line: string }) {
+function Says({ line, now }: Readonly<{ line: string; now: Date }>) {
   return (
     <section className="kow-says">
-      <img src={KOW} alt="" />
+      <img src={kowPicture(now)} alt="" />
       <div>
         <strong>Har Kow, CPA</strong>
         <p>{line}</p>
@@ -160,10 +158,11 @@ function SoFar({ diary, counted, today, children }: Readonly<{ diary: Diary; cou
 }
 
 export function MoneyPage({
-  diary, today, withBills, setWithBills, notices, nav, viewOnly, add, open, addBill, openBill, openMonth, saveMileValue,
+  diary, today, now, withBills, setWithBills, notices, nav, viewOnly, add, open, addBill, openBill, openMonth, saveMileValue,
 }: Readonly<{
   diary: Diary
   today: string
+  now: Date
   withBills: boolean
   setWithBills: (on: boolean) => void
   notices: ReactNode
@@ -199,7 +198,7 @@ export function MoneyPage({
           </time>
         </header>
         {notices}
-        <Says line={kowLine(diary, today, withBills)} />
+        <Says now={now} line={kowLine(diary, today, withBills)} />
         {!diary.money ? (
           <Unavailable />
         ) : (
@@ -398,10 +397,11 @@ function MonthSteps({ diary, month, today, openMonth }: {
   )
 }
 
-export function MonthPage({ diary, month, today, withBills, setWithBills, notices, nav, back, openMonth }: Readonly<{
+export function MonthPage({ diary, month, today, now, withBills, setWithBills, notices, nav, back, openMonth }: Readonly<{
   diary: Diary
   month: string
   today: string
+  now: Date
   withBills: boolean
   setWithBills: (on: boolean) => void
   notices: ReactNode
@@ -429,7 +429,7 @@ export function MonthPage({ diary, month, today, withBills, setWithBills, notice
           <h1>{monthName(month, { month: 'long', year: 'numeric' })}</h1>
         </header>
         {notices}
-        <Says line={monthLine(picture, diary, today)} />
+        <Says now={now} line={monthLine(picture, diary, today)} />
         {!diary.money ? (
           <Unavailable />
         ) : (

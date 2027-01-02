@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { baoPicture } from '../src/bao'
 import { blankEntry, type Feeling } from '../src/diary'
+import { kowPicture } from '../src/kow'
 import { baoMessage } from '../src/Views'
 
 test('Bao changes at the agreed times in Singapore', () => {
@@ -14,6 +15,13 @@ test('Bao changes at the agreed times in Singapore', () => {
     ['22:00', 'bao-night'], ['23:59', 'bao-night'],
   ])
     assert.equal(baoPicture(new Date(`2028-07-14T${time}:30+08:00`)), `/${picture}.webp`, time)
+})
+
+test('Har Kow changes at the same hours as Bao', () => {
+  for (const [time, outfit] of [
+    ['04:59', '-night'], ['05:00', '-morning'], ['11:00', '-lunch'], ['14:00', ''], ['18:00', '-evening'], ['22:00', '-night'],
+  ])
+    assert.equal(kowPicture(new Date(`2028-07-14T${time}:30+08:00`)), `/har-kow${outfit}.webp`, time)
 })
 
 test('Bao says Claude’s line, unless he is kept quiet or it is a birthday', () => {

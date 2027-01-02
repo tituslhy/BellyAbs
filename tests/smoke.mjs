@@ -748,7 +748,7 @@ try {
   await input('Password').fill(password)
   await button('Sign in').click()
   await shown('.hub-pair img[src="/bao-unwell.webp"]')
-  await shown('.hub-friend img[src="/har-kow.webp"]')
+  await shown('.hub-friend.kow img[src^="/har-kow"]')
   assert.equal(await page.locator('.hub-cast img[src^="/doctor-siu-mai"]').count(), 0)
   await page.locator('.hub-speech').getByText(/Any news on the cough/).waitFor()
   await button('Hear from Dr. Siew Mai').click()
