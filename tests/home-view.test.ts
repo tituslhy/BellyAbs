@@ -136,6 +136,24 @@ test('on New Year’s Day and the 2nd one festival picture takes the steamer’s
   assert.doesNotMatch(at('2027-01-03T12:00'), /new-year/)
 })
 
+test('each festival has its day, and a year with no dates yet keeps only the ones that never move', () => {
+  const picture = (day: string) => /class="hub-scene"><img src="\/([a-z-]+)\.webp"/.exec(renderToStaticMarkup(createElement(Home, {
+    diary, today, now: new Date(`${day}T12:00+08:00`), training: 'loading', notices: null, nav: null,
+    goHome: nothing, openFood: nothing, openBody: nothing, openMoney: nothing, openWeek: nothing,
+  })))?.[1]
+  const in2027 = {
+    'hari-raya-puasa': '03-10', 'good-friday': '03-26', 'labour-day': '05-01', 'hari-raya-haji': '05-17',
+    'vesak-day': '05-20', 'national-day': '08-09', 'childrens-day': '10-08', deepavali: '10-28', christmas: '12-25',
+  }
+  for (const [id, day] of Object.entries(in2027)) assert.equal(picture('2027-' + day), id)
+  // Chinese New Year has its eve and both days.
+  for (const day of ['02-05', '02-06', '02-07']) assert.equal(picture('2027-' + day), 'chinese-new-year')
+  for (const day of ['02-04', '02-08', '03-11']) assert.equal(picture('2027-' + day), undefined)
+  // 2029 hasn't been added.
+  assert.equal(picture('2029-03-10'), undefined)
+  assert.equal(picture('2029-12-25'), 'christmas')
+})
+
 test('money that couldn’t be read is never shown as nothing spent', () => {
   const page = text(home({ money: undefined }))
   assert.match(page, /Your money records couldn’t be loaded/)

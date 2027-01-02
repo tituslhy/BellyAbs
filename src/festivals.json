@@ -1,0 +1,61 @@
+[
+  {
+    "id": "new-year",
+    "alt": "New Year’s Day: everyone on a rooftop garden among streamers and confetti",
+    "days": ["01-01", "01-02"],
+    "places": [[34, 22, 25, 48, 45], [4, 28, 29, 52, 19], [71, 38, 25, 48, 84], [60, 2, 16, 57, 69]]
+  },
+  {
+    "id": "chinese-new-year",
+    "alt": "Chinese New Year: the whole family in red at the reunion dinner, round a plate of dumplings",
+    "places": [[20, 26, 21, 44, 29], [0, 33, 21, 57, 12], [64, 26, 18, 44, 72], [82, 7, 18, 77, 90]]
+  },
+  {
+    "id": "hari-raya-puasa",
+    "alt": "Hari Raya Puasa: everyone in green on a woven mat, making ketupat cases",
+    "places": [[28, 23, 25, 46, 37], [2, 28, 26, 52, 15], [53, 16, 23, 52, 65], [76, 22, 23, 57, 90]]
+  },
+  {
+    "id": "good-friday",
+    "alt": "Good Friday: everyone on a blanket on a hilltop, watching the sunrise",
+    "places": [[37, 40, 18, 40, 44], [13, 42, 15, 37, 21], [61, 36, 15, 41, 68], [76, 29, 14, 45, 82]]
+  },
+  {
+    "id": "labour-day",
+    "alt": "Labour Day: everyone lying flat in the living room while the Coach holds a sign saying REST",
+    "days": ["05-01"],
+    "places": [[34, 18, 30, 42, 44], [2, 53, 30, 42, 15], [55, 52, 40, 40, 71], [72, 3, 25, 49, 89]]
+  },
+  {
+    "id": "hari-raya-haji",
+    "alt": "Hari Raya Haji: everyone sharing boxes of food with the neighbours along the corridor",
+    "places": [[46, 3, 22, 78, 61], [13, 34, 16, 39, 21], [74, 33, 16, 40, 82], [30, 22, 16, 48, 36]]
+  },
+  {
+    "id": "vesak-day",
+    "alt": "Vesak Day: everyone by a pond at dusk, setting lotus candles on the water",
+    "places": [[38, 24, 22, 41, 48], [5, 30, 21, 45, 21], [62, 26, 18, 44, 71], [80, 20, 19, 52, 89]]
+  },
+  {
+    "id": "national-day",
+    "alt": "National Day: everyone in red and white on a picnic mat under fireworks at Marina Bay",
+    "days": ["08-09"],
+    "places": [[33, 35, 25, 50, 46], [5, 35, 28, 57, 21], [60, 38, 21, 50, 70], [81, 15, 18, 65, 89]]
+  },
+  {
+    "id": "childrens-day",
+    "alt": "Children’s Day: the baby buns on a throne of cushions while everyone does as they say",
+    "places": [[24, 59, 28, 36, 33], [3, 37, 22, 43, 15], [58, 45, 25, 47, 71], [69, 3, 25, 42, 80]]
+  },
+  {
+    "id": "deepavali",
+    "alt": "Deepavali: everyone around a steamer-shaped rangoli among little oil lamps",
+    "places": [[40, 20, 21, 35, 48], [2, 31, 21, 54, 14], [60, 30, 22, 31, 69], [81, 16, 18, 59, 90]]
+  },
+  {
+    "id": "christmas",
+    "alt": "Christmas: the Coach dressed as the tree while everyone decorates him",
+    "days": ["12-25"],
+    "places": [[23, 27, 22, 58, 32], [5, 41, 20, 48, 16], [68, 37, 27, 51, 79], [46, 2, 18, 84, 55]]
+  }
+]

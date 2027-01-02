@@ -250,7 +250,6 @@ dialog.warm :focus-visible {
 }
 .hub-scene button {
   position: absolute;
-  bottom: 0;
   border-radius: 23px;
 }
 .hub .hub-scene button:focus-visible {
