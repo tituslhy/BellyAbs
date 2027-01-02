@@ -69,7 +69,7 @@ test('the build goes to the chosen folder', async () => {
   assert.doesNotMatch(worker, /dadband|workouts/i)
   assert.doesNotMatch(await readFile(join(out, 'app.js'), 'utf8'), /DADBAND_(KEY|URL|OWNER_ID)|get_workouts|get_stats/)
   const doctor = ['-celebrating', '-clipboard', '-kopi', '-night', '-soup', '-unimpressed', ''].map((pose) => `doctor-siu-mai${pose}.webp`)
-  for (const image of ['bao-unwell.webp', 'dumplings-asleep.webp', 'dumplings-family.webp', ...doctor, ...['', '-morning', '-lunch', '-evening', '-night'].map((outfit) => `har-kow${outfit}.webp`), 'cheong-fun.webp']) {
+  for (const image of ['bao-unwell.webp', 'bao-deadlift.webp', 'dumplings-asleep.webp', 'dumplings-family.webp', ...doctor, ...['', '-morning', '-lunch', '-evening', '-night'].map((outfit) => `har-kow${outfit}.webp`), 'cheong-fun.webp']) {
     assert.ok(files.includes(image))
     assert.ok(worker.includes('/' + image))
   }

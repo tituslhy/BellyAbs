@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Diary, Feeling } from '../src/diary'
 import {
-  builtInLines, coachSays, grid, keepTurn, mostWorked, readTurns, singaporeDay, type TrainingState, type Turns,
+  baoIsLifting, builtInLines, coachSays, grid, keepTurn, mostWorked, readTurns, singaporeDay, type TrainingState,
+  type Turns,
 } from '../src/training'
 
 const today = '2027-03-15'
@@ -151,4 +152,20 @@ test('the week’s most trained body parts, and how many days they had', () => {
     { areas: ['legs'], days: 2 },
   )
   assert.deepEqual(mostWorked([workout('2027-03-14', ['back', 'legs', 'core'])]), { areas: ['legs', 'back', 'core'], days: 1 })
+})
+
+test('Bao is still lifting for three hours after a workout ends, until his pyjamas', () => {
+  const at = (time: string) => new Date(`${today}T${time}:00+08:00`)
+  const lifted = (more: object) => dad(0, [{ ...workout(today), ...more }])
+  const shows = (training: TrainingState, times: [string, boolean][]) => {
+    for (const [time, lifting] of times) assert.equal(baoIsLifting(training, at(time)), lifting, time)
+  }
+  // 14:30 for 15 minutes, so the three hours run out at 17:45.
+  shows(lifted({ time: '14:30' }), [['14:29', false], ['14:30', true], ['17:44', true], ['17:45', false]])
+  shows(lifted({ time: '20:00' }), [['21:59', true], ['22:00', false]])
+  // An unknown length counts as none.
+  shows(lifted({ time: '06:00', minutes_actual: null }), [['08:59', true], ['09:00', false]])
+  // Without a time there is no telling how long ago it was.
+  for (const time of [undefined, null, 'later']) shows(lifted({ time }), [['14:30', false]])
+  shows('offline', [['14:30', false]])
 })

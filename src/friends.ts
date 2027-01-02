@@ -1,4 +1,5 @@
 // What the friends look like and say, shared so Home and their own pages can't disagree.
+// The one exception is on Bao's page: just after a workout he is shown lifting there, and not on Home.
 import { baoPicture } from './bao'
 import type { Diary } from './diary'
 import { ongoing } from './feelings'

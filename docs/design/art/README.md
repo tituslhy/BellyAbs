@@ -1,7 +1,18 @@
-# Pictures for later
+# Titus's pictures
 
-Titus's pictures that the app doesn't use yet. Nothing in this folder is served or downloaded with the app. To use one, move it to `public/` and list it in `scripts/build.mjs` and `scripts/serve.mjs`.
+Every picture Titus has made of the friends, at full size, kept for later. Nothing in this folder is served or downloaded with the app. To use one, move or copy it to `public/` and list it in `scripts/build.mjs` and `scripts/serve.mjs`.
+
+Not in the app yet:
 
 - `coach-at-the-beach.png`: Coach Cheong Fun in a deck chair, ringed by footprints.
 - `japan-train.png`: everyone on a train past Mount Fuji.
 - `giant-steamed-egg.png`: Bao, Har Kow and the baby buns at a kopitiam table.
+- `har-kow-spring-onion.png`: Har Kow, CPA on a podium at the checkout, holding up one spring onion.
+- `clinic-tummy-check.png`: Dr. Siew Mai listening to Bao's tummy, which is thinking about noodles.
+- `new-year-reunion.png`: the whole family at a Chinese New Year reunion dinner, and a plate of dumplings.
+
+Already in the app, from its own copy in `public/`:
+
+- `deadlifting-bao.png`: Bao at the barbell on his own page, just after a workout.
+- `sleeping-basket.png`: everyone asleep in the steamer, on Home at night.
+- `family-portrait.png`: the four friends posing, on the sign-in page.

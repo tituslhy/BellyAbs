@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Training } from '../supabase/functions/dadband/handler'
+import { baoPicture } from './bao'
 import { COACH_TURNS } from './device-copy'
 import { shiftDate, type Diary, type Feeling } from './diary'
 import { daysBetween, isGoing } from './feelings'
@@ -47,6 +48,22 @@ export function coachPicture(today: string, training: TrainingState) {
 
 /** Today where Dad Band and Claude keep their dates. Singapore never changes its clocks. */
 export const singaporeDay = (now: Date) => new Date(now.getTime() + 8 * 3_600_000).toISOString().slice(0, 10)
+
+const STILL_LIFTING = 3 * 3_600_000
+
+/**
+ * Whether Bao is still at the barbell on his own page: from a workout's time until 3 hours after it ends.
+ * Feeling unwell doesn't stop him, and Home never shows it. His pyjamas do.
+ */
+export function baoIsLifting(training: TrainingState, now: Date) {
+  if (typeof training === 'string' || baoPicture(now) === '/bao-night.webp') return false
+  return training.workouts.some(({ date, time, minutes_actual }) => {
+    if (!time) return false
+    const began = Date.parse(`${date}T${time}+08:00`)
+    const since = now.getTime() - began
+    return since >= 0 && since < (minutes_actual ?? 0) * 60_000 + STILL_LIFTING
+  })
+}
 
 /** The Coach's own lines, by situation. The first situation that fits is the one he speaks to. */
 export const builtInLines = {
@@ -188,7 +205,19 @@ export function grid(training: Exclude<TrainingState, string>, page: number) {
   }
 }
 
-// Only the open Home screen, its week sheet and the Journal share this read. Never put it in a Diary.
+/**
+ * The last answer, held while Dad Band is asked again, so Bao doesn't put the barbell down each time the app
+ * comes back. It stays in memory only, and is dropped when `keep` is false.
+ */
+export function useLastAnswer(state: TrainingState, keep: boolean) {
+  const [last, setLast] = useState(state)
+  let held = state === 'loading' ? last : state
+  if (!keep) held = 'loading'
+  if (held !== last) setLast(held)
+  return held
+}
+
+// Only the open Home screen, its week sheet, Bao's page and the Journal share this read. Never put it in a Diary.
 export function useTraining(active: boolean, today: string, copy: boolean): TrainingState {
   const [state, setState] = useState<TrainingState>('loading')
   useEffect(() => {

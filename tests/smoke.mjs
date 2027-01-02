@@ -49,6 +49,7 @@ try {
     expires_in: 3600,
   })
   let trainingStatus = 200
+  let slow // while set, Dad Band’s answer waits for it
   const training = {
     days: 3,
     today: '2026-12-31',
@@ -88,6 +89,7 @@ try {
       const token = (await request.allHeaders()).authorization.split('.')[1]
       const owner = JSON.parse(Buffer.from(token, 'base64url')).sub === 'sam'
       const status = owner ? trainingStatus : 403
+      await slow
       return route.fulfill({ status, headers, json: status === 200 ? training : {} })
     }
     if (hold && request.method() === 'POST') await hold
@@ -244,6 +246,27 @@ try {
   await layouts('home-training')
   Object.assign(training, { days: 3, today: '2026-12-31' })
   await focus()
+  await visible('3 days ago')
+  // Just after a workout Bao is at the barbell on his own page.
+  const untouched = training.workouts
+  const lifted = { date: '2026-12-31', time: '11:00', type: 'gym', minutes_actual: 20, knee: 'good', areas: ['back'], moves: [] }
+  Object.assign(training, { days: 0, workouts: [lifted, ...untouched] })
+  await focus()
+  await food()
+  await shown('.bao.lifting img[src="/bao-deadlift.webp"]')
+  await layouts('bao-lifting')
+  // Coming back to the app asks Dad Band again, and he stays at the barbell while it answers.
+  let answer
+  slow = new Promise((done) => { answer = done })
+  await focus()
+  await page.waitForTimeout(300)
+  assert.equal(await page.locator('.bao.lifting').count(), 1)
+  slow = undefined
+  answer()
+  Object.assign(training, { days: 3, workouts: untouched })
+  await focus()
+  await page.locator('.bao:not(.lifting)').waitFor()
+  await button('Home').click()
   await visible('3 days ago')
   await bar()
   await button('Add entry').click()
