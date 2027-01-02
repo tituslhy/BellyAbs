@@ -8,6 +8,7 @@ description: Use when Titus asks to update, recalculate or add the festival date
 On a festival, Home shows one picture of everyone from 5 am to 10 pm, Singapore time. Read [AGENTS.md](../../../AGENTS.md) and [the brief](../../../docs/PRODUCT.md) first.
 
 - `src/festivals.json` is the list of festivals. One with `days` keeps the same date every year.
+- Chinese New Year covers its eve and both days. The script adds the eve from the first official day.
 - `src/festival-dates.json` holds the dates of the ones that move, by year. Never type a date into it from memory or work one out.
 
 **When to run it:** each August, for the next year. By then the Ministry of Manpower (around June) and the Ministry of Education (around July) have published. A year that hasn't been added shows only the fixed festivals, and the usual steamer on the others.

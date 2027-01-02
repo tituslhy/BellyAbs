@@ -8,6 +8,7 @@ const row = (name, date) => `<td>\n ${name}<span class="text-date-mobile">${date
 
 // Made-up dates, laid out as the two ministries lay theirs out.
 const mom = [
+  row('Chinese New Year', '23 January 2031 - 24 January 2031, Thursday - Friday'),
   row('Hari Raya Puasa', '1 April 2030, Monday'),
   row('Hari Raya Puasa ', '5 January 2031, Sunday'),
   row('Good Friday', '11 April 2031, Friday'),
@@ -21,6 +22,7 @@ const moe = '<p>The scheduled school holidays and public holidays for 2031 will 
 
 test('the moving holidays are read for the year asked, and an unpublished year gives nothing', () => {
   assert.deepEqual(fromMom(mom, '2031'), {
+    'chinese-new-year': ['2031-01-22', '2031-01-23', '2031-01-24'],
     'hari-raya-puasa': ['2031-01-05', '2031-12-25'],
     'good-friday': ['2031-04-11'],
     'hari-raya-haji': ['2031-06-02'],

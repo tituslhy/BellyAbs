@@ -146,7 +146,9 @@ test('each festival has its day, and a year with no dates yet keeps only the one
     'vesak-day': '05-20', 'national-day': '08-09', 'childrens-day': '10-08', deepavali: '10-28', christmas: '12-25',
   }
   for (const [id, day] of Object.entries(in2027)) assert.equal(picture('2027-' + day), id)
-  assert.equal(picture('2027-03-11'), undefined)
+  // Chinese New Year has its eve and both days.
+  for (const day of ['02-05', '02-06', '02-07']) assert.equal(picture('2027-' + day), 'chinese-new-year')
+  for (const day of ['02-04', '02-08', '03-11']) assert.equal(picture('2027-' + day), undefined)
   // 2029 hasn't been added.
   assert.equal(picture('2029-03-10'), undefined)
   assert.equal(picture('2029-12-25'), 'christmas')

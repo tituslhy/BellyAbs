@@ -14,9 +14,20 @@ const moving = {
 const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const iso = (year, month, day) => `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
 
+// Chinese New Year is listed as its two days. The picture shows on those and on the eve, the day before.
+function chineseNewYear(page, year) {
+  const row = new RegExp(String.raw`Chinese New Year\s*<span class="text-date-mobile">\s*(\d{1,2}) (\w+) ${year} - (\d{1,2}) (\w+) ${year},`).exec(page)
+  if (!row) return undefined
+  const [first, second] = [[row[1], row[2]], [row[3], row[4]]].map(([day, month]) => iso(year, months.indexOf(month) + 1, day))
+  const eve = new Date(Date.parse(first) - 86_400_000).toISOString().slice(0, 10)
+  return [eve, first, second]
+}
+
 /** The public holidays that move, from the Ministry of Manpower's page. Undefined until it lists them all. */
 export function fromMom(page, year) {
-  const found = {}
+  const days = chineseNewYear(page, year)
+  if (!days) return undefined
+  const found = { 'chinese-new-year': days }
   for (const [id, name] of Object.entries(moving)) {
     const row = new RegExp(String.raw`${name}\s*<span class="text-date-mobile">\s*(\d{1,2}) (\w+) ${year},`, 'g')
     const dates = [...page.matchAll(row)].map(([, day, month]) => iso(year, months.indexOf(month) + 1, day))
@@ -28,7 +39,7 @@ export function fromMom(page, year) {
 
 /** Children's Day, a school holiday and so not on that page, from the Ministry of Education's release. */
 export function fromMoe(page, year) {
-  const words = page.replace(/<[^>]+>/g, ' ').replace(/&#39;|&rsquo;|’/g, "'").replace(/\s+/g, ' ')
+  const words = page.replace(/<[^<>]+>/g, ' ').replace(/&#39;|&rsquo;|’/g, "'").replace(/\s+/g, ' ')
   if (!new RegExp(`school holidays and public holidays for ${year}`, 'i').test(words)) return undefined
   const day = /Children's Day(?: \([^)]*\))? (?:Fri )?(\d{1,2}) Oct/.exec(words)?.[1]
   return day && iso(year, 10, day)
