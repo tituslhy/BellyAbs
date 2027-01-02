@@ -101,7 +101,7 @@ test('money that couldn’t be read is never shown as nothing spent', () => {
 test('a bout that cleared the day it began has her celebrating on Home and at the clinic, beside a line left for her', () => {
   const cleared = { ...diary, feelings: [{ ...cough, over: true }], doctorLines: { [today]: 'Well, that was quick.' } }
   const clinic = renderToStaticMarkup(createElement(Clinic, {
-    diary: cleared, today, viewOnly: true, save: async () => {}, edit: nothing, children: 'Clinic',
+    diary: cleared, today, now, viewOnly: true, save: async () => {}, edit: nothing, children: 'Clinic',
   }))
   for (const page of [home(cleared), clinic]) assert.match(page, /src="\/doctor-siu-mai-celebrating\.webp"/)
   assert.match(clinic, /Well, that was quick\./)

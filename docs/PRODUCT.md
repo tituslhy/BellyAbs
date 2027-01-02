@@ -16,7 +16,7 @@ Spending on food matters as much as the food itself. Food spending covers meals 
 
 ### Open on Home
 
-The app opens on a warm home page with four friends in a steamer: Bao for food, Dr. Siew Mai for the body, Har Kow, CPA for money and Coach Cheong Fun for training. Three cards lead to Bao’s page, the doctor’s page and Har Kow’s page. A fourth card, Training, opens Dad Band. Below the cards, one week shows food, aches, food spending and training together. Bao’s page has two sides, Today and Trends. The bottom bar holds Home, Log, Journal and You. Bao and the doctor look and speak as they do on their own pages. Har Kow changes outfit at the same hours as Bao: kopi and the paper from 5 am, economy rice from 11 am, the office shirt from 2 pm, batik from 6 pm and pyjamas from 10 pm, Singapore time, on Home and on his pages. Dr. Siew Mai’s pose follows how the person is, as her lines do. See [the design brief](design/home/brief.md).
+The app opens on a warm home page with four friends in a steamer: Bao for food, Dr. Siew Mai for the body, Har Kow, CPA for money and Coach Cheong Fun for training. Three cards lead to Bao’s page, the doctor’s page and Har Kow’s page. A fourth card, Training, opens Dad Band. Below the cards, one week shows food, aches, food spending and training together. Bao’s page has two sides, Today and Trends. The bottom bar holds Home, Log, Journal and You. Bao and the doctor look and speak as they do on their own pages. Har Kow changes outfit at the same hours as Bao: kopi and the paper from 5 am, economy rice from 11 am, the office shirt from 2 pm, batik from 6 pm and pyjamas from 10 pm, Singapore time, on Home and on his pages. Dr. Siew Mai’s pose follows how the person is, as her lines do. With no news to show, she wears her white coat only from 11 am to 6 pm, has her kopi from 5 am and is in her nightie from 6 pm, Singapore time. See [the design brief](design/home/brief.md).
 
 ### See training from Dad Band
 
@@ -51,7 +51,7 @@ Bao’s food page and Journal bring meals, drinks and physical check-ins togethe
 
 Treat one bout as one entry. **Still there** confirms it through today. **Better** keeps the last confirmed date and asks when it ended if that date was more than a day ago. Bao can gently ask once a day for up to a week without an answer. Birthday greetings, quiet and a line left for Bao take priority.
 
-Dr. Siew Mai has her own page, reached from **Body** on Home, with ongoing bouts and the year map. It isn’t part of Trends, which covers food only. Colour only confirmed days. Empty days mean nothing was logged. Report an unavailable diary section clearly. Show medical spending for the year of the visit, or of the start if there was no visit, and count only entries with a known bill. Leave the line out while the total is zero. Keep bills out of Bao’s lines and Food trends.
+Dr. Siew Mai has her own page, reached from **Body** on Home, with ongoing bouts and the year map. It isn’t part of Trends, which covers food only. Colour only confirmed days. Empty days mean nothing was logged. Report an unavailable diary section clearly. Show medical spending for the year of the visit, or of the start if there was no visit, and count only entries with a known bill. Leave the line out while the total is zero. Keep bills out of Bao’s lines and Food trends. Tapping her there makes her shake. She says what she was saying, and has no questions yet.
 
 For example, a cough from 30 December to 2 January is one bout. The new year shows 1 and 2 January. A S$24 visit on 2 January counts towards that year’s medical bills. A S$4 lunch that day still adds just S$4 to food spending.
 
@@ -68,6 +68,8 @@ The Journal shows what kind of day it was, newest first: meals and drinks, physi
 ### Keep the money straight
 
 Har Kow’s page shows this month so far, last week’s three biggest (with the rest and the total), recent spending, regular bills and a way to add by hand. A month page shows where the money went and how it was paid, and moves between months. The approved look is in [the money pictures](design/harkow/). Take only the design from them. Their numbers are made up.
+
+Tapping Har Kow on his page (not the month page) makes him shake and offers three questions, answered for the month so far: **food**, **each saved card** and **where it went by category**. The figures are worked out like the page’s own. Card lines follow **Include regular bills**, and show what bills put on a card when they are left out. The category answer always lists everyday spending and regular bills apart. The questions are fixed in the app, with no AI calls.
 
 - **Nothing is entered twice.** Food is read from the meals and medical bills from check-ins, as they are now. Changing or deleting one in the app or through Claude changes the money too. Neither is ever stored as a separate expense. A medical bill counts on the day of the visit, or the start if there was none. The money pages don’t say what was wrong.
 - **Categories:** Food & drinks, Home & bills, Family & kids, Transport, Groceries, Shopping, Medical bills and Fun. They are listed in one place, `src/money.ts`. Food and medical bills can’t be picked by hand.

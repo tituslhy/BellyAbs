@@ -1,3 +1,4 @@
+import { dressedAt } from './bao'
 import { feelingTypes, shiftDate, visitDay, type Diary, type Entry, type Feeling } from './diary'
 import { dayNumber, newestFeeling, ongoing } from './feelings'
 
@@ -17,12 +18,21 @@ function condition(feelings: Feeling[], today: string) {
   return 'well'
 }
 
-export function doctorPicture({ feelings }: Diary, today: string) {
-  const now = feelings && condition(feelings, today)
-  // With nothing going on, two poses take turns, one day each. Unread feelings say nothing about the person.
-  const turn = Date.parse(today) / 86_400_000 % 2 ? '-clipboard' : ''
-  const pose = now && { week: '-unimpressed', awful: '-soup', going: '-soup', cleared: '-celebrating', well: turn }[now]
-  return `/doctor-siu-mai${pose ?? ''}.webp`
+// Her coat is for work hours. Before them she has her kopi, and after them she is in her nightie.
+const hours = [
+  [5, '-kopi'],
+  [11, ''],
+  [18, '-night'],
+] as const
+const ailing = { week: '-unimpressed', awful: '-soup', going: '-soup', cleared: '-celebrating' }
+
+/** News of the person shows at any hour. With none, she is dressed for the time of day in Singapore. */
+export function doctorPicture({ feelings }: Diary, today: string, now: Date) {
+  const state = feelings && condition(feelings, today)
+  if (state && state !== 'well') return `/doctor-siu-mai${ailing[state]}.webp`
+  // At work two poses take turns, one day each. Unread feelings say nothing about the person.
+  const turn = state && Date.parse(today) / 86_400_000 % 2 ? '-clipboard' : ''
+  return `/doctor-siu-mai${dressedAt(hours, now) || turn}.webp`
 }
 
 export function doctorMessage(diary: Diary, today: string) {

@@ -200,7 +200,7 @@ function Year({ feelings, meals, today, edit }: {
   )
 }
 
-export function Clinic({ diary, children, ...props }: ClinicProps & { children: React.ReactNode }) {
+export function Clinic({ diary, now, children, ...props }: ClinicProps & { now: Date; children: React.ReactNode }) {
   const { today, edit } = props
   const going = ongoing(diary.feelings, today)
   const line = doctorMessage(diary, today)
@@ -218,7 +218,7 @@ export function Clinic({ diary, children, ...props }: ClinicProps & { children: 
             onClick={shake}
             onAnimationEnd={settle}
           >
-            <img src={doctorPicture(diary, today)} alt="" />
+            <img src={doctorPicture(diary, today, now)} alt="" />
             {level && <span className={'glow ' + level} />}
           </button>
           {line && <div className="bubble">{line}</div>}
